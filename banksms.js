@@ -5,6 +5,31 @@
 // local date format, and a running balance that continues from the previous alert.
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// Network label shown under each alert in the Messages app (Bammi, 2026-11-29).
+// He withdrew to an India bank and the alert still read "MTN NG", which is a Nigerian
+// network. Every alert now carries the carrier of the country the money went to, so an
+// India withdrawal reads Airtel IN, a Ghana one MTN GH, and so on. The user's own saved
+// carrier is only used when the destination country is unknown.
+const BANKSMS_CARRIER = {
+  'India': 'Airtel IN', 'Nigeria': 'MTN NG', 'Ghana': 'MTN GH', 'Kenya': 'Safaricom KE',
+  'South Africa': 'Vodacom ZA', 'United Kingdom': 'O2 UK', 'United States': 'T-Mobile US', 'Canada': 'Rogers CA',
+  'Germany': 'Telekom DE', 'France': 'Orange FR', 'Netherlands': 'KPN NL', 'Spain': 'Movistar ES',
+  'Italy': 'TIM IT', 'Belgium': 'Proximus BE', 'Portugal': 'MEO PT', 'Ireland': 'Vodafone IE',
+  'Austria': 'A1 AT', 'Switzerland': 'Swisscom CH', 'Sweden': 'Telia SE', 'Norway': 'Telenor NO',
+  'Denmark': 'TDC DK', 'Poland': 'Orange PL', 'Turkey': 'Turkcell TR', 'United Arab Emirates': 'Etisalat AE',
+  'Saudi Arabia': 'STC SA', 'Qatar': 'Ooredoo QA', 'Kuwait': 'Zain KW', 'Bahrain': 'Batelco BH',
+  'Oman': 'Omantel OM', 'Egypt': 'Vodafone EG', 'Morocco': 'Maroc Telecom MA', 'Pakistan': 'Jazz PK',
+  'Bangladesh': 'Grameenphone BD', 'Sri Lanka': 'Dialog LK', 'Nepal': 'Ncell NP', 'Philippines': 'Globe PH',
+  'Indonesia': 'Telkomsel ID', 'Malaysia': 'Maxis MY', 'Vietnam': 'Viettel VN', 'Thailand': 'AIS TH',
+  'Singapore': 'Singtel SG', 'China': 'China Mobile', 'Hong Kong': 'CSL HK', 'Japan': 'NTT Docomo JP',
+  'South Korea': 'SKT KR', 'Taiwan': 'Chunghwa TW', 'Australia': 'Telstra AU', 'New Zealand': 'Vodafone NZ',
+  'Brazil': 'Vivo BR', 'Mexico': 'Telcel MX', 'Argentina': 'Claro AR', 'Chile': 'Entel CL',
+  'Colombia': 'Claro CO', 'Peru': 'Claro PE', 'Israel': 'Cellcom IL', 'Jordan': 'Zain JO',
+  'Kazakhstan': 'Beeline KZ', 'Uzbekistan': 'Ucell UZ', 'Russia': 'MTS RU', 'Ukraine': 'Kyivstar UA',
+  'Ethiopia': 'Ethio Telecom ET', 'Tanzania': 'Vodacom TZ', 'Uganda': 'MTN UG', 'Rwanda': 'MTN RW',
+  'Zambia': 'MTN ZM', 'Botswana': 'Mascom BW', 'Cameroon': 'MTN CM', 'Ivory Coast': 'Orange CI',
+  'Senegal': 'Orange SN'
+};
 const BANKSMS_CUR = {
   'India': ['INR', 'Rs.'], 'Nigeria': ['NGN', 'NGN'], 'Ghana': ['GHS', 'GHS'], 'Kenya': ['KES', 'KES'],
   'South Africa': ['ZAR', 'R'], 'United Kingdom': ['GBP', '£'], 'United States': ['USD', '$'], 'Canada': ['CAD', '$'],
@@ -248,4 +273,4 @@ function buildBankSms(opts) {
   const body = (bankFm && bankFm[side]) ? bankFm[side](x) : (fm[side] ? fm[side](x) : bsmsGeneric(x, side));
   return { body, balance: bal, currency: cur, country };
 }
-module.exports = { buildBankSms, BANKSMS_CUR, BANKSMS_FMT, BANKSMS_TZ, BANKSMS_BANK };
+module.exports = { buildBankSms, BANKSMS_CUR, BANKSMS_CARRIER, BANKSMS_FMT, BANKSMS_TZ, BANKSMS_BANK };

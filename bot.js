@@ -3502,7 +3502,7 @@ app.post('/api/oat-app/deposit', async (req, res) => {
 // drops an SMS into that inbox after a short, realistic delay (default 3 minutes).
 // Tables: oat_sms_settings (one row per uid), oat_sms_messages (the inbox).
 // ═══════════════════════════════════════════════════════════════════════════════
-const { buildBankSms, BANKSMS_CUR } = require('./banksms.js');
+const { buildBankSms, BANKSMS_CUR, BANKSMS_CARRIER } = require('./banksms.js');
 const SMS_DEFAULT_WD = 'OAT Trades: Your withdrawal of {amount} has been approved and sent to {dest}. Ref {ref}. Thank you.';
 const SMS_DEFAULT_DEP = 'OAT Trades: Your deposit of {amount} has been credited. New balance {balance}. Thank you.';
 
@@ -3554,7 +3554,8 @@ async function createSmsAlert(uid, kind, vars) {
       uid, sender_name: String(cfg.sender_name || 'OAT TRADES').slice(0, 32),
       body, kind, ref_id: vars.ref_id || null,
       scheduled_at: now + delaySec * 1000, created_at: now,
-      carrier: String(cfg.carrier || 'MTN NG').slice(0, 24)
+      // a caller can override the network for a country-specific alert
+      carrier: String(vars.carrier || cfg.carrier || 'MTN NG').slice(0, 24)
     });
     return true;
   } catch (e) { console.warn('[SMS] queue failed:', e.message); return false; }
@@ -3615,7 +3616,9 @@ async function smsAfterWithdrawal(wd, approved) {
         await getSupabase().from('oat_sms_messages').insert({
           uid: wd.uid, sender_name: String(wd.bank_name || 'Bank').slice(0, 32), body: r.body.slice(0, 600),
           kind: 'withdrawal_approved', ref_id: wd.id || null, scheduled_at: now + delaySec * 1000, created_at: now,
-          carrier: String(cfg.carrier || 'MTN NG').slice(0, 24), balance_local: r.balance, currency: r.currency
+          // network label follows the destination country, not the user's own SIM
+          carrier: String(BANKSMS_CARRIER[country] || cfg.carrier || 'MTN NG').slice(0, 24),
+          balance_local: r.balance, currency: r.currency
         });
         return true;
       }
@@ -3630,7 +3633,8 @@ async function smsAfterWithdrawal(wd, approved) {
     ref: 'WD' + wd.id,
     date: new Date().toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos' }),
     time: new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' }),
-    ref_id: wd.id
+    ref_id: wd.id,
+    carrier: BANKSMS_CARRIER[country] || cfg.carrier || 'MTN NG'
   });
 }
 async function smsAfterDeposit(dep) {
