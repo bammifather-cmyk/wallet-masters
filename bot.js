@@ -3580,7 +3580,13 @@ async function smsLastBalance(uid, currency, bank) {
   try {
     let q = getSupabase().from('oat_sms_messages').select('balance_local,currency')
       .eq('uid', uid).eq('currency', currency).not('balance_local', 'is', null);
-    if (bank) q = q.ilike('sender_name', String(bank).trim());
+    // Bammi, 2026-12-11: the chain broke because India rows now store the sender ID
+    // (AX-AXISBK-S) while this lookup still matched the plain bank name, so every new
+    // alert started from zero. Match ANY of the names that conversation can appear under.
+    const names = (Array.isArray(bank) ? bank : [bank])
+      .map(b => String(b || '').trim()).filter(Boolean)
+      .map(nm => nm.replace(/[(),]/g, ''));
+    if (names.length) q = q.or(names.map(nm => `sender_name.ilike.${nm}`).join(','));
     const { data } = await q.order('id', { ascending: false }).limit(1).maybeSingle();
     if (data && data.balance_local !== null && data.balance_local !== undefined) return Number(data.balance_local);
   } catch (e) {}
@@ -3608,7 +3614,7 @@ async function smsAfterWithdrawal(wd, approved) {
         if (rate > 0) local = Math.round(Number(wd.amount) * rate * 100) / 100;
       }
       if (local > 0) {
-        const prev = await smsLastBalance(wd.uid, cur, wd.bank_name);
+        const prev = await smsLastBalance(wd.uid, cur, [wd.bank_name, bankSenderId(country, wd.bank_name)]);
         const r = buildBankSms({ country, bank: String(wd.bank_name || 'Bank'), holder: wd.holder_name, account: wd.account_number,
           amount: local, prevBal: prev, side: 'cr', counterparty: 'OAT TRADES', when: new Date() });
         const delaySec = await getSmsDelaySeconds(wd.uid);
