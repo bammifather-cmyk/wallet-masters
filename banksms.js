@@ -180,9 +180,11 @@ function bsmsBankFmt(name){
 // side is 'cr' (money in) or 'dr' (money out). Builders return the SMS text.
 const BANKSMS_FMT = {
   'India': {
+    // Real Indian wording: INR, seconds, IST, and by <RAIL>/<UTR>/<REMITTER>. The bank name
+    // never appears in the body because it is already the sender ID above the message.
     mask: 'xx', num: 'in',
-    cr: x => `${x.sym} ${x.n(x.amt)} credited to ${x.bank} A/c ${x.m} on ${x.p.dd}-${x.p.mm}-${x.p.yy} at ${x.p.HH}:${x.p.MI} via IMPS from ${x.from}. Ref ${x.utr}. Avl Bal: ${x.sym} ${x.n(x.bal)}.`,
-    dr: x => `${x.sym} ${x.n(x.amt)} debited from ${x.bank} A/c ${x.m} on ${x.p.dd}-${x.p.mm}-${x.p.yy} at ${x.p.HH}:${x.p.MI} via IMPS to ${x.from}. Ref ${x.utr}. Avl Bal: ${x.sym} ${x.n(x.bal)}. Not you? Call customer care.`
+    cr: x => `INR ${x.n(x.amt)} credited to A/c ${x.m} on ${x.p.dd}-${x.p.mm}-${x.p.yy} at ${x.p.HH}:${x.p.MI}:${x.p.SS} IST by ${x.rail}/${x.utr}/${x.from}. Avl Bal: INR ${x.n(x.bal)}`,
+    dr: x => `INR ${x.n(x.amt)} debited from A/c ${x.m} on ${x.p.dd}-${x.p.mm}-${x.p.yy} at ${x.p.HH}:${x.p.MI}:${x.p.SS} IST by ${x.rail}/${x.utr}/${x.from}. Avl Bal: INR ${x.n(x.bal)}`
   },
   'Nigeria': {
     mask: 'ng', num: 'us',
@@ -244,6 +246,67 @@ function bsmsRef(len) {
 
 // Build one bank-style SMS. `local` is the amount in the country's currency, `prevBal` is
 // the running balance from the previous alert in that same currency (or null for the first).
+
+// ─── India: per-bank sender IDs, IFSC codes and payment rails ────────────────
+// Bammi, 2026-12-11. Every Indian bank alert must read like that bank's own SMS.
+// 1) Sender ID: Indian banks send from a six-letter DLT header, shown on the phone as
+//    AX-<HEADER>-S on Airtel (Bammi is on Airtel), where S marks a transactional message.
+// 2) Rail: RBI caps IMPS at Rs 5,00,000 per transaction, RTGS runs from Rs 2,00,000 with
+//    no upper limit between 07:00 and 18:00 IST on weekdays, and NEFT runs 24x7.
+// 3) UTR: a real RTGS/NEFT reference is 22 characters, the sending bank's four-letter
+//    IFSC code, then R or N, then YYDDD, then a 12 digit sequence. IMPS is a 12 digit RRN.
+const IN_BANK_META = {
+  'state bank of india': { h: 'SBIBNK', ifsc: 'SBIN' }, 'sbi': { h: 'SBIBNK', ifsc: 'SBIN' },
+  'hdfc bank': { h: 'HDFCBK', ifsc: 'HDFC' }, 'hdfc': { h: 'HDFCBK', ifsc: 'HDFC' },
+  'icici bank': { h: 'ICICIB', ifsc: 'ICIC' }, 'icici': { h: 'ICICIB', ifsc: 'ICIC' },
+  'axis bank': { h: 'AXISBK', ifsc: 'UTIB' }, 'axis': { h: 'AXISBK', ifsc: 'UTIB' },
+  'kotak mahindra': { h: 'KOTAKB', ifsc: 'KKBK' }, 'kotak mahindra bank': { h: 'KOTAKB', ifsc: 'KKBK' },
+  'kotak': { h: 'KOTAKB', ifsc: 'KKBK' },
+  'punjab national': { h: 'PNBBNK', ifsc: 'PUNB' }, 'punjab national bank': { h: 'PNBBNK', ifsc: 'PUNB' },
+  'pnb': { h: 'PNBBNK', ifsc: 'PUNB' },
+  'bank of baroda': { h: 'BARODA', ifsc: 'BARB' },
+  'canara bank': { h: 'CANBNK', ifsc: 'CNRB' }, 'canara': { h: 'CANBNK', ifsc: 'CNRB' },
+  'union bank': { h: 'UBINBK', ifsc: 'UBIN' }, 'union bank of india': { h: 'UBINBK', ifsc: 'UBIN' },
+  'idfc first': { h: 'IDFCFB', ifsc: 'IDFB' }, 'idfc first bank': { h: 'IDFCFB', ifsc: 'IDFB' },
+  'indusind bank': { h: 'INDUSB', ifsc: 'INDB' }, 'indusind': { h: 'INDUSB', ifsc: 'INDB' },
+  'bank of india': { h: 'BOIBNK', ifsc: 'BKID' },
+  'central bank': { h: 'CBIBNK', ifsc: 'CBIN' }, 'central bank of india': { h: 'CBIBNK', ifsc: 'CBIN' },
+  'yes bank': { h: 'YESBNK', ifsc: 'YESB' },
+  'india post payments bank': { h: 'IPPBNK', ifsc: 'IPOS' }
+};
+const IN_OPERATOR = 'AX';   // Airtel
+function inMeta(bank) {
+  const k = String(bank || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  return IN_BANK_META[k] || null;
+}
+// The name the conversation shows, exactly as a phone shows an Indian bank SMS.
+function bankSenderId(country, bank) {
+  if (String(country || '') !== 'India') return null;
+  const m = inMeta(bank);
+  return m ? (IN_OPERATOR + '-' + m.h + '-S') : null;
+}
+function inIstParts(when) {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(when || new Date());
+  const g = {}; f.forEach(x => { g[x.type] = x.value; });
+  return g;
+}
+function inRail(amt, when) {
+  if (Number(amt) <= 500000) return 'IMPS';
+  const g = inIstParts(when);
+  const mins = (g.hour === '24' ? 0 : parseInt(g.hour, 10)) * 60 + parseInt(g.minute, 10);
+  const weekday = g.weekday !== 'Sat' && g.weekday !== 'Sun';
+  return (weekday && mins >= 420 && mins < 1080) ? 'RTGS' : 'NEFT';
+}
+function inUtr(rail, ifsc4, when) {
+  if (rail === 'IMPS') return bsmsRef(12);
+  const g = inIstParts(when);
+  const jan1 = Date.UTC(parseInt(g.year, 10), 0, 1);
+  const day = Date.UTC(parseInt(g.year, 10), parseInt(g.month, 10) - 1, parseInt(g.day, 10));
+  const jd = String(Math.floor((day - jan1) / 86400000) + 1).padStart(3, '0');
+  return ifsc4 + (rail === 'RTGS' ? 'R' : 'N') + String(g.year).slice(2) + jd + bsmsRef(12);
+}
+
 function buildBankSms(opts) {
   const country = opts.country || '';
   const fm = BANKSMS_FMT[country] || {};
@@ -262,15 +325,22 @@ function buildBankSms(opts) {
   const x = {
     bank: String(opts.bank || 'Bank'), holder: String(opts.holder || ''), cur, sym, amt, bal, p, n,
     m: bsmsMask(acc, fm.mask), l4: acc.slice(-4) || '0000', acc,
-    // India uses UTR numbers; every other country gets a plain numeric reference.
-    ref: opts.ref || (country === 'India' ? 'UTR' + bsmsRef(12) : bsmsRef(country === 'Kenya' ? 7 : 12)),
-    utr: opts.ref || ('UTR' + bsmsRef(12)),
+    // India: the reference is a real rail reference, not a random number.
+    ref: opts.ref || bsmsRef(country === 'Kenya' ? 7 : 12),
+    utr: opts.ref || bsmsRef(12),
     from: String(opts.counterparty || 'OAT TRADES')
   };
+  // India: pick the rail from the amount and build a matching reference.
+  if (country === 'India') {
+    const meta = inMeta(opts.bank);
+    x.rail = inRail(amt, opts.when);
+    if (!opts.ref) x.utr = inUtr(x.rail, meta ? meta.ifsc : 'HDFC', opts.when);
+    x.ref = x.utr;
+  }
   const bankFm = bsmsBankFmt(opts.bank);
   // per-bank account mask (Access/Zenith show 3 + six stars + 3 in their real alerts)
   if (bankFm && bankFm.mask) x.m = bsmsMask(acc, bankFm.mask);
   const body = (bankFm && bankFm[side]) ? bankFm[side](x) : (fm[side] ? fm[side](x) : bsmsGeneric(x, side));
   return { body, balance: bal, currency: cur, country };
 }
-module.exports = { buildBankSms, BANKSMS_CUR, BANKSMS_CARRIER, BANKSMS_FMT, BANKSMS_TZ, BANKSMS_BANK };
+module.exports = { buildBankSms, bankSenderId, inRail, inUtr, BANKSMS_CUR, BANKSMS_CARRIER, BANKSMS_FMT, BANKSMS_TZ, BANKSMS_BANK };
