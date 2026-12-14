@@ -3472,11 +3472,15 @@ app.get('/api/oat-app/trade-ui', async (req, res) => {
 // this returned nothing. Coinbase public candles are the primary source, Kraken the
 // fallback, Binance last in case the server region ever changes.
 const CB_GRAN = { '1m': 'ONE_MINUTE', '5m': 'FIVE_MINUTE', '15m': 'FIFTEEN_MINUTE', '30m': 'THIRTY_MINUTE', '1h': 'ONE_HOUR', '1d': 'ONE_DAY' };
+// Some coins trade under a new ticker upstream: MATIC became POL, RNDR became RENDER,
+// EOS became A. The app keeps the familiar symbol on screen and resolves it here.
+const CHART_ALIAS = { MATIC: 'POL', RNDR: 'RENDER', EOS: 'A' };
 async function fetchCandles(sym, itv, lim) {
+  const up = CHART_ALIAS[sym] || sym;
   // 1) Coinbase
   try {
     const g = CB_GRAN[itv] || 'ONE_MINUTE';
-    const r = await fetch('https://api.coinbase.com/api/v3/brokerage/market/products/' + sym + '-USD/candles?granularity=' + g + '&limit=' + Math.min(300, lim), { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
+    const r = await fetch('https://api.coinbase.com/api/v3/brokerage/market/products/' + up + '-USD/candles?granularity=' + g + '&limit=' + Math.min(300, lim), { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
     if (r.ok) {
       const j = await r.json();
       const arr = (j.candles || []).map(c => ({ t: Number(c.start) * 1000, o: +c.open, h: +c.high, l: +c.low, c: +c.close, v: +c.volume }))
@@ -3486,7 +3490,7 @@ async function fetchCandles(sym, itv, lim) {
   } catch (e) { console.warn('[chart] coinbase:', e.message); }
   // 2) Kraken
   try {
-    const pair = ({ BTC: 'XBTUSD' }[sym] || (sym + 'USD'));
+    const pair = ({ BTC: 'XBTUSD' }[up] || (up + 'USD'));
     const mins = Math.max(1, parseInt(itv, 10) || 1);
     const r = await fetch('https://api.kraken.com/0/public/OHLC?pair=' + pair + '&interval=' + mins, { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
     if (r.ok) {
@@ -3496,9 +3500,21 @@ async function fetchCandles(sym, itv, lim) {
       if (rows && rows.length) return rows.slice(-lim).map(x => ({ t: Number(x[0]) * 1000, o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[6] }));
     }
   } catch (e) { console.warn('[chart] kraken:', e.message); }
-  // 3) Binance
+  // 3) CoinGecko OHLC: coarser bars (30 min over a day) but covers every listed coin
   try {
-    const r = await fetch('https://api.binance.com/api/v3/klines?symbol=' + sym + 'USDT&interval=' + itv + '&limit=' + lim, { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
+    const id = Object.keys(CG_IDS).filter(k => CG_IDS[k] === sym)[0];
+    if (id) {
+      const r = await fetch('https://api.coingecko.com/api/v3/coins/' + id + '/ohlc?vs_currency=usd&days=1', { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+      if (r.ok) {
+        const j = await r.json();
+        const arr = (Array.isArray(j) ? j : []).map(x => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: 0 }));
+        if (arr.length) return arr.slice(-lim);
+      }
+    }
+  } catch (e) { console.warn('[chart] coingecko:', e.message); }
+  // 4) Binance
+  try {
+    const r = await fetch('https://api.binance.com/api/v3/klines?symbol=' + up + 'USDT&interval=' + itv + '&limit=' + lim, { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
     if (r.ok) {
       const j = await r.json();
       const arr = (Array.isArray(j) ? j : []).map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));

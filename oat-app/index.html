@@ -282,7 +282,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   /* ── Crypto trading screen (added 2026-12-14; classic screen untouched) ── */
   .ct-top{display:flex;justify-content:space-between;align-items:flex-start;margin:2px 0 10px}
   .ct-pair{display:flex;gap:11px;align-items:center}
-  .ct-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;color:#0b0f14;background:#f7931a}
+  .ct-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;letter-spacing:.2px;color:#fff;background:#f7931a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
   .ct-sym{font-size:14px;font-weight:700;letter-spacing:.2px;color:#c9d4e4}
   .ct-price{font-size:26px;font-weight:800;letter-spacing:-.8px;line-height:1.15;color:#fff}
   .ct-right{text-align:right}
@@ -527,6 +527,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <div class="ct-trend" id="ctTrend">TREND</div>
     </div>
     <div class="ct-chartwrap"><canvas id="ctChart" width="700" height="330"></canvas></div>
+    <input id="ctSearch" class="amount-input" type="text" placeholder="Search pairs: BTC, SOL, PEPE..."
+      oninput="ctSearch(this.value)" style="text-align:left;font-weight:500;font-size:12.5px;padding:9px 13px;margin:10px 0 0;width:100%;box-sizing:border-box">
     <div class="ct-pairs" id="ctPairs"></div>
     <div class="ct-amtrow">
       <div class="ct-amt">
@@ -1302,13 +1304,19 @@ function enterApp(){
    Added alongside the classic trade page, never replacing it. Bammi can switch
    back with the link on this screen, or the admin command OATUI:CLASSIC. */
 let ctCandles = [], ctMode = 'candles', ctSym = 'BTC', ctItv = '1m', ctTimer = null, ctPrevClose = null;
-const CT_PAIRS = [
-  { s:'BTC', n:'Bitcoin',  c:'#f7931a', g:'&#8383;' },
-  { s:'ETH', n:'Ethereum', c:'#627eea', g:'&#926;' },
-  { s:'SOL', n:'Solana',   c:'#14f195', g:'S' },
-  { s:'BNB', n:'BNB',      c:'#f3ba2f', g:'B' },
-  { s:'XRP', n:'XRP',      c:'#23292f', g:'X' }
-];
+const CT_COLOR = { BTC:'#f7931a', ETH:'#627eea', BNB:'#f3ba2f', SOL:'#14f195', XRP:'#4a90d9',
+  ADA:'#0033ad', DOGE:'#c2a633', TRX:'#ef0027', TON:'#0098ea', LINK:'#2a5ada', AVAX:'#e84142', DOT:'#e6007a',
+  MATIC:'#8247e5', LTC:'#345d9d', SHIB:'#f00500', NEAR:'#00ec97', ATOM:'#4b5c8c', UNI:'#ff007a', XLM:'#7d00ff',
+  ETC:'#3ab83a', FIL:'#0090ff', APT:'#06b6d4', ARB:'#28a0f0', OP:'#ff0420', INJ:'#00f2fe', SUI:'#4da2ff',
+  PEPE:'#4caf50', ICP:'#29abe2', HBAR:'#6b7a8f', VET:'#15bdff', ALGO:'#5a6b7d', AAVE:'#b6509e', GRT:'#6747ed',
+  IMX:'#3d5afe', RUNE:'#33ff99', MKR:'#1aab9b', LDO:'#00a3ff', CRV:'#40649f', SAND:'#00adef', MANA:'#ff2d55',
+  AXS:'#0055d5', EGLD:'#1b46c2', EOS:'#8a8f98', XTZ:'#2c7df7', CHZ:'#cd0124', XMR:'#ff6600', ZEC:'#f4b728',
+  TIA:'#7b2bf9', SEI:'#9e1f19', KAS:'#70c7ba', ENS:'#627eea', BONK:'#f7931a', RNDR:'#ff4d00' };
+const CT_PAIRS = ['BTC','ETH','BNB','SOL','XRP','ADA','DOGE','TRX','TON','LINK','AVAX','DOT','MATIC','LTC','SHIB',
+  'NEAR','ATOM','UNI','XLM','ETC','FIL','APT','ARB','OP','INJ','SUI','PEPE','ICP','HBAR','VET','ALGO','AAVE','GRT',
+  'IMX','RUNE','MKR','LDO','CRV','SAND','MANA','AXS','EGLD','EOS','XTZ','CHZ','XMR','ZEC','TIA','SEI','KAS','ENS',
+  'BONK','RNDR'].map(function(s){ return { s: s, c: CT_COLOR[s] || '#3b4a5f' }; });
+let ctFilter = '';
 function tradeUiMode(){
   const o = localStorage.getItem('oat_trade_ui');
   if(o === 'crypto' || o === 'classic') return o;
@@ -1332,16 +1340,21 @@ function ctEquiv(){
 }
 function ctPaintPairs(){
   const box = $('ctPairs'); if(!box) return;
-  box.innerHTML = CT_PAIRS.map(function(p){
-    return '<button class="ct-pairbtn' + (p.s === ctSym ? ' act' : '') + '" onclick="ctPickPair(\'' + p.s + '\')">'
-      + '<b style="background:' + p.c + '"></b>' + p.s + '</button>';
-  }).join('');
+  const q = ctFilter.trim().toUpperCase();
+  const list = q ? CT_PAIRS.filter(function(p){ return p.s.indexOf(q) === 0 || p.s.indexOf(q) > -1; }) : CT_PAIRS;
+  box.innerHTML = list.length
+    ? list.map(function(p){
+        return '<button class="ct-pairbtn' + (p.s === ctSym ? ' act' : '') + '" onclick="ctPickPair(\'' + p.s + '\')">'
+          + '<b style="background:' + p.c + '"></b>' + p.s + '</button>';
+      }).join('')
+    : '<span style="color:#7f8ea6;font-size:12px;padding:6px 2px">No pair matches</span>';
   const meta = CT_PAIRS.filter(function(x){ return x.s === ctSym; })[0] || CT_PAIRS[0];
   const ic = $('ctIc');
-  if(ic){ ic.innerHTML = meta.g; ic.style.background = meta.c; }
+  if(ic){ ic.textContent = ctSym; ic.style.background = meta.c; }
   $('ctSymLbl').textContent = ctSym + ' / USD';
   const cl = $('ctCurLbl'); if(cl) cl.textContent = userCur();
 }
+function ctSearch(v){ ctFilter = v || ''; ctPaintPairs(); }
 async function ctBoot(){
   if(!U) return;
   ctPaintPairs();
