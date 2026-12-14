@@ -1591,8 +1591,10 @@ function ctPaintBars(){
   if(panel) panel.classList.toggle('hidden', !!a || ctTab !== 'algo');
   const liveP = $('ctLivePanel'), liveC = $('ctLiveCard');
   const hasPos = !!(ctLive && ctLive.position);
-  if(liveP) liveP.classList.toggle('hidden', !!a || ctTab !== 'live' || hasPos);
-  if(liveC) liveC.classList.toggle('hidden', !!a || ctTab !== 'live' || !hasPos);
+  if(liveP) liveP.classList.toggle('hidden', ctTab !== 'live' || hasPos);
+  if(liveC) liveC.classList.toggle('hidden', ctTab !== 'live' || !hasPos);
+  const cardEl = $('ctActive');
+  if(cardEl) cardEl.classList.toggle('hidden', !a || ctTab === 'live');
   const tm = $('ctTabManual'), ta = $('ctTabAlgo'), tl = $('ctTabLive');
   if(tm) tm.classList.toggle('act', ctTab === 'manual');
   if(ta) ta.classList.toggle('act', ctTab === 'algo');
