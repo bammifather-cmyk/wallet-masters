@@ -3529,6 +3529,94 @@ app.post('/api/oat-app/algo', async (req, res) => {
   } catch (e) { console.error('[algo]', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
+// ── LIVE position trading: real market prices, real profit and loss ──────────
+const OAT_LIVE_MIN = 100;
+const _livePriceCache = new Map();
+async function oatLivePrice(sym) {
+  const k = String(sym || 'BTC').toUpperCase();
+  const hit = _livePriceCache.get(k);
+  if (hit && Date.now() - hit.ts < 4000) return hit.p;
+  const arr = await fetchCandles(k, '1m', 3);
+  const p = arr && arr.length ? Number(arr[arr.length - 1].c) : 0;
+  if (p > 0) _livePriceCache.set(k, { ts: Date.now(), p: p });
+  return p;
+}
+async function oatPosGet(uid) {
+  const { data } = await getSupabase().from('app_settings').select('value').eq('key', 'oat_pos_' + uid).maybeSingle();
+  try { return data && data.value ? JSON.parse(data.value) : null; } catch (e) { return null; }
+}
+async function oatPosSet(uid, obj) {
+  const supa = getSupabase();
+  const key = 'oat_pos_' + uid;
+  const val = JSON.stringify(obj);
+  const { data } = await supa.from('app_settings').select('id').eq('key', key).maybeSingle();
+  if (data) await supa.from('app_settings').update({ value: val, updated_at: new Date().toISOString() }).eq('id', data.id);
+  else await supa.from('app_settings').insert({ key: key, value: val });
+}
+function oatPnlOf(pos, mark) {
+  if (!pos || !mark) return 0;
+  const amount = Number(pos.amount || 0);
+  const entry = Number(pos.entry || 0);
+  if (!entry) return 0;
+  const ratio = pos.side === 'short' ? (entry - mark) / entry : (mark - entry) / entry;
+  return amount * ratio;
+}
+app.get('/api/oat-app/position', async (req, res) => {
+  try {
+    const uid = String(req.query.uid || '');
+    if (!uid) return res.status(400).json({ success: false, error: 'UID required.' });
+    const pos = await oatPosGet(uid);
+    if (!pos) return res.json({ success: true, position: null });
+    const mark = await oatLivePrice(pos.asset);
+    const pnl = oatPnlOf(pos, mark);
+    res.json({ success: true, position: pos, mark: mark, pnl: pnl, pnlPct: Number(pos.amount) ? (pnl / Number(pos.amount)) * 100 : 0 });
+  } catch (e) { console.error('[POS] get:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
+app.post('/api/oat-app/position', async (req, res) => {
+  try {
+    const { uid, action, asset, side, amount } = req.body || {};
+    const u = await oatAppFindUser(uid);
+    if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
+    const supa = getSupabase();
+    const existing = await oatPosGet(u.uid);
+
+    if (action === 'open') {
+      if (existing) return res.status(400).json({ success: false, error: 'Close your open position first.' });
+      const amt = parseFloat(amount);
+      if (!amt || amt < OAT_LIVE_MIN) return res.status(400).json({ success: false, error: 'Minimum live position is ' + OAT_LIVE_MIN + ' USDT.' });
+      if (Number(u.balance) < amt) return res.status(400).json({ success: false, error: 'Insufficient balance.' });
+      const sym = String(asset || 'BTC').toUpperCase();
+      const entry = await oatLivePrice(sym);
+      if (!entry) return res.status(400).json({ success: false, error: 'No live price for ' + sym + '.' });
+      await supa.from('oat_app_users').update({ balance: Number(u.balance) - amt }).eq('uid', u.uid);
+      const pos = { asset: sym, side: side === 'short' ? 'short' : 'long', amount: amt, entry: entry, qty: amt / entry, opened_at: Date.now() };
+      await oatPosSet(u.uid, pos);
+      return res.json({ success: true, position: pos, mark: entry, pnl: 0 });
+    }
+
+    if (action === 'close') {
+      if (!existing) return res.status(400).json({ success: false, error: 'No open position.' });
+      const mark = await oatLivePrice(existing.asset);
+      if (!mark) return res.status(400).json({ success: false, error: 'No live price to settle at.' });
+      let pnl = oatPnlOf(existing, mark);
+      const amt = Number(existing.amount);
+      if (pnl < -amt) pnl = -amt;
+      const credit = amt + pnl;
+      const u2 = await oatAppFindUser(u.uid);
+      const newBal = Number(u2.balance) + credit;
+      const prevProfit = Number(u2.total_profit || 0);
+      const upd = { balance: newBal };
+      if (pnl > 0) upd.total_profit = prevProfit + pnl;
+      await supa.from('oat_app_users').update(upd).eq('uid', u.uid);
+      await oatPosSet(u.uid, null);
+      return res.json({ success: true, closed: { asset: existing.asset, side: existing.side, amount: amt, entry: existing.entry, exit: mark, pnl: pnl, credit: credit } });
+    }
+
+    return res.status(400).json({ success: false, error: 'Unknown action.' });
+  } catch (e) { console.error('[POS] post:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
 // Real coin logos, names and 24h volume for the pair list, one cached call for all coins.
 let _coinMeta = { ts: 0, data: {} };
 app.get('/api/oat-app/coinmeta', async (req, res) => {
