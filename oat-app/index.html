@@ -322,6 +322,21 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .ct-zoom button{width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.14);
     background:rgba(11,15,20,.82);color:#c9d4e4;font-size:15px;font-weight:800;line-height:1;cursor:pointer}
   .ct-zoom button:active{background:rgba(40,52,68,.95)}
+  .ct-active{background:#101724;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px;margin-top:12px}
+  .ct-act-top{display:flex;align-items:center;gap:10px}
+  .ct-act-name{font-size:14px;font-weight:700}
+  .ct-act-sub{font-size:11px;color:#7f8ea6;margin-top:2px}
+  .ct-act-live{margin-left:auto;font-size:10px;color:#22c55e;display:flex;align-items:center;gap:5px;font-weight:700;letter-spacing:.4px}
+  .ct-act-live i{width:6px;height:6px;border-radius:50%;background:#22c55e;display:block}
+  .ct-act-profit{margin:14px 0 6px;text-align:center}
+  .ct-act-lbl{font-size:10.5px;color:#7f8ea6;text-transform:uppercase;letter-spacing:.6px}
+  .ct-act-val{font-size:26px;font-weight:800;color:#22c55e;letter-spacing:-.5px;margin-top:3px}
+  .ct-act-timer{text-align:center;font-size:20px;font-weight:800;letter-spacing:1px;margin-top:4px}
+  .ct-act-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 14px}
+  .ct-act-fill{height:100%;width:0;background:linear-gradient(90deg,#f5b642,#ffd97a)}
+  .ct-act-foot{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:14px}
+  .ct-act-foot .ct-act-lbl{font-weight:600;margin-bottom:3px}
+  .ct-cashout{width:100%;padding:15px;border:0;border-radius:12px;font-size:15px;font-weight:800;color:#111;background:linear-gradient(135deg,#f5b642,#ffd97a);cursor:pointer}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
@@ -550,6 +565,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     <input id="ctSearch" class="amount-input" type="text" placeholder="Search pairs: BTC, SOL, PEPE..."
       oninput="ctSearch(this.value)" style="text-align:left;font-weight:500;font-size:12.5px;padding:9px 13px;margin:10px 0 0;width:100%;box-sizing:border-box">
     <div class="ct-pairs" id="ctPairs"></div>
+    <div id="ctTradeBar">
     <div class="ct-amtrow">
       <div class="ct-amt">
         <input id="ctAmount" type="number" inputmode="decimal" placeholder="Investment amount" oninput="ctEquiv()">
@@ -562,7 +578,30 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <button class="ct-btn ct-sell" onclick="ctTrade('down')">SELL<small>90%</small></button>
       <button class="ct-btn ct-buy" onclick="ctTrade('up')">BUY<small>90%</small></button>
     </div>
-    <a class="ct-switch" onclick="setTradeUiLocal('classic')">Switch back to the classic interface</a>
+    </div>
+    
+    <div id="ctActive" class="ct-active hidden">
+      <div class="ct-act-top">
+        <div class="ct-ic" id="ctActIc"></div>
+        <div>
+          <div class="ct-act-name" id="ctActName">Bitcoin</div>
+          <div class="ct-act-sub" id="ctActSub"></div>
+        </div>
+        <div class="ct-act-live"><i></i>LIVE</div>
+      </div>
+      <div class="ct-act-profit">
+        <div class="ct-act-lbl">Live profit</div>
+        <div class="ct-act-val" id="ctActProfit">+0.00</div>
+      </div>
+      <div class="ct-act-timer" id="ctActRem">--:--:--</div>
+      <div class="ct-act-bar"><div class="ct-act-fill" id="ctActFill"></div></div>
+      <div class="ct-act-foot">
+        <div><div class="ct-act-lbl">Invested</div><div id="ctActInvested">0</div></div>
+        <div style="text-align:right"><div class="ct-act-lbl" id="ctActRetLbl">Return</div><div id="ctActPay">0</div></div>
+      </div>
+      <button class="ct-cashout hidden" id="ctActCash" onclick="primeSpeech();ctCashOut()">Cash Out</button>
+    </div>
+<a class="ct-switch" onclick="setTradeUiLocal('classic')">Switch back to the classic interface</a>
   </div>
 
   <!-- WITHDRAW -->
@@ -1423,6 +1462,43 @@ function setTradeUiLocal(m){
   window.__ctForceClassic = false;
   go('trade');
 }
+let ctActTimer = null;
+function ctActiveTrade(){ return (STATE.trades || []).find(function(t){ return t.status === 'active'; }); }
+function ctCashOut(){ claimTrade().then(function(){ ctRenderActive(); }); }
+function ctRenderActive(){
+  const a = ctActiveTrade();
+  const card = $('ctActive'), bar = $('ctTradeBar');
+  if(card) card.classList.toggle('hidden', !a);
+  if(bar) bar.classList.toggle('hidden', !!a);
+  if(ctActTimer){ clearInterval(ctActTimer); ctActTimer = null; }
+  if(!a) return;
+  const ic = $('ctActIc');
+  if(ic){ ic.style.background = 'transparent'; ic.innerHTML = ctLogo(a.asset, 'ct-ic-img'); }
+  if($('ctActName')) $('ctActName').textContent = CT_NAME[a.asset] || a.asset;
+  if($('ctActSub')) $('ctActSub').textContent = 'Invested ' + fmtInCur(a.amount);
+  if($('ctActInvested')) $('ctActInvested').textContent = fmtInCur(a.amount);
+  if($('ctActPay')) $('ctActPay').textContent = fmtInCur(a.payout_amount);
+  const total = Number(a.ends_at) - Number(a.started_at);
+  if($('ctActRetLbl')) $('ctActRetLbl').textContent = total <= 90000 ? 'Return at 1min (+20%)' : (total <= 330000 ? 'Return at 5min (+50%)' : 'Return at 24h (2x)');
+  const tick = function(){
+    const now = Date.now() + (window.SRV_OFFSET || 0);
+    const rem = Math.min(total, Number(a.ends_at) - now);
+    const elapsed = Math.min(total, Math.max(0, total - Math.max(0, rem)));
+    const accrued = Math.max(0, (Number(a.payout_amount) - Number(a.amount)) * Math.min(1, elapsed / total));
+    if($('ctActProfit')) $('ctActProfit').textContent = '+' + fmtInCur(accrued);
+    if($('ctActFill')) $('ctActFill').style.width = Math.min(100, Math.max(0, (total - rem) / total * 100)) + '%';
+    const cash = $('ctActCash');
+    if(rem <= 0){
+      if($('ctActRem')) $('ctActRem').textContent = '00:00:00';
+      if(cash) cash.classList.remove('hidden');
+    } else {
+      const h = Math.floor(rem / 3600000), m = Math.floor(rem % 3600000 / 60000), sec = Math.floor(rem % 60000 / 1000);
+      if($('ctActRem')) $('ctActRem').textContent = String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(sec).padStart(2,'0');
+      if(cash) cash.classList.add('hidden');
+    }
+  };
+  tick(); ctActTimer = setInterval(tick, 1000);
+}
 function ctErr(msg){ const e = $('ctErr'); if(e) e.textContent = msg || ''; }
 function ctSetMode(m){
   ctMode = m;
@@ -1460,6 +1536,7 @@ function ctSearch(v){ ctFilter = v || ''; ctPaintPairs(); }
 async function ctBoot(){
   if(!U) return;
   ctPaintPairs();
+  ctRenderActive();
   ctBindZoom();
   ctEquiv();
   await ctLoad();
@@ -1584,9 +1661,10 @@ async function ctTrade(side){
   const e = $('trErr') ? ($('trErr').textContent || '').trim() : '';
   if(e) return ctErr(e);
   $('ctAmount').value = ''; ctEquiv();
-  window.__ctForceClassic = true;   // the live trade card lives on the classic screen
-  go('trade');
-  window.__ctForceClassic = false;
+  // Bammi, 2026-12-14: the trade must stay on THIS screen. It used to jump to the
+  // classic page, which looked like the crypto screen had not accepted the trade.
+  ctRenderActive();
+  ctBoot();
 }
 
 function go(p){
@@ -1596,6 +1674,7 @@ function go(p){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('act', t.dataset.p===p));
   if(timer){clearInterval(timer); timer=null;}
   if(chartTimer){clearInterval(chartTimer); chartTimer=null;}
+  if(typeof ctActTimer !== 'undefined' && ctActTimer){clearInterval(ctActTimer); ctActTimer=null;}
   if(ctTimer){clearInterval(ctTimer); ctTimer=null;}
   if(p==='trade') paintTrade();
   if(p==='trade-crypto') ctBoot();
