@@ -353,6 +353,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .ct-hist-row b{color:#22c55e;font-weight:800}
   .ct-hist-title{font-size:11px;font-weight:800;letter-spacing:.5px;color:#7f8ea6;margin-bottom:7px}
   .ct-badge-algo{font-size:9px;font-weight:900;letter-spacing:.5px;padding:3px 7px;border-radius:6px;background:rgba(43,108,255,.18);color:#8fb4ff;border:1px solid rgba(43,108,255,.35)}
+.ct-live-pct{font-size:12px;font-weight:700;margin-top:2px}
+.ct-livecard .ct-act-val.up{color:#22c55e}
+.ct-livecard .ct-act-val.down{color:#ef4444}
+.ct-livecard .ct-act-val.up + .ct-live-pct{color:#22c55e}
+.ct-livecard .ct-act-val.down + .ct-live-pct{color:#ef4444}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
@@ -568,6 +573,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     <div class="ct-tabs" id="ctTabs">
       <button class="ct-tab act" id="ctTabManual" onclick="ctSetTab('manual')">MANUAL</button>
       <button class="ct-tab" id="ctTabAlgo" onclick="ctSetTab('algo')">ALGORITHM</button>
+      <button class="ct-tab" id="ctTabLive" onclick="ctSetTab('live')">LIVE</button>
     </div>
     <div class="ct-modes">
       <button class="ct-mode" id="ctModeLine" onclick="ctSetMode('line')">LINE</button>
@@ -638,6 +644,42 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <button class="ct-algo-stop hidden" id="ctAlgoStopBtn" onclick="ctAlgoStop()">Stop Algorithm</button>
     </div>
     <div class="ct-algo-hist hidden" id="ctAlgoHist"></div>
+    <div class="ct-live hidden" id="ctLivePanel">
+      <div class="ct-algo-head"><span class="ct-algo-dot" style="background:#38bdf8"></span> LIVE POSITION</div>
+      <p class="ct-algo-sub">Real market price. Profit moves with the market until you close. No fixed expiry, no fixed return.</p>
+      <div class="ct-amtrow">
+        <div class="ct-amt">
+          <input id="ctLiveAmount" type="number" inputmode="decimal" placeholder="Position size" oninput="ctLiveEquiv()">
+          <span id="ctLiveCurLbl">USDT</span>
+        </div>
+      </div>
+      <p class="copyhint" id="ctLiveHint" style="margin:2px 0 0"></p>
+      <div class="ct-err" id="ctLiveErr"></div>
+      <div class="ct-btns">
+        <button class="ct-btn ct-sell" onclick="ctLiveOpen('short')">SELL<small>SHORT</small></button>
+        <button class="ct-btn ct-buy" onclick="ctLiveOpen('long')">BUY<small>LONG</small></button>
+      </div>
+    </div>
+    <div class="ct-livecard hidden" id="ctLiveCard">
+      <div class="ct-act-top">
+        <div class="ct-ic" id="ctLiveIc"></div>
+        <div>
+          <div class="ct-act-name" id="ctLiveName">Bitcoin</div>
+          <div class="ct-act-sub" id="ctLiveSide">LONG</div>
+        </div>
+        <div class="ct-act-live"><i></i>LIVE</div>
+      </div>
+      <div class="ct-act-profit">
+        <div class="ct-act-lbl">Unrealized profit</div>
+        <div class="ct-act-val" id="ctLivePnl">+0.00 USD</div>
+        <div class="ct-live-pct" id="ctLivePct">0.00%</div>
+      </div>
+      <div class="ct-act-foot">
+        <div><div class="ct-act-lbl">Entry</div><div id="ctLiveEntry">—</div></div>
+        <div style="text-align:right"><div class="ct-act-lbl">Market now</div><div id="ctLiveMark">—</div></div>
+      </div>
+      <button class="ct-cashout" id="ctLiveClose" onclick="ctLiveClose()">Close position</button>
+    </div>
 <a class="ct-switch" onclick="setTradeUiLocal('classic')">Switch back to the classic interface</a>
   </div>
 
@@ -1549,11 +1591,16 @@ function ctPaintBars(){
   const bar = $('ctTradeBar'), panel = $('ctAlgoPanel');
   if(bar) bar.classList.toggle('hidden', !!a || ctTab !== 'manual');
   if(panel) panel.classList.toggle('hidden', !!a || ctTab !== 'algo');
-  const tm = $('ctTabManual'), ta = $('ctTabAlgo');
+  const liveP = $('ctLivePanel'), liveC = $('ctLiveCard');
+  const hasPos = !!(ctLive && ctLive.position);
+  if(liveP) liveP.classList.toggle('hidden', !!a || ctTab !== 'live' || hasPos);
+  if(liveC) liveC.classList.toggle('hidden', !!a || ctTab !== 'live' || !hasPos);
+  const tm = $('ctTabManual'), ta = $('ctTabAlgo'), tl = $('ctTabLive');
   if(tm) tm.classList.toggle('act', ctTab === 'manual');
   if(ta) ta.classList.toggle('act', ctTab === 'algo');
+  if(tl) tl.classList.toggle('act', ctTab === 'live');
 }
-function ctSetTab(t){ ctTab = (t === 'algo') ? 'algo' : 'manual'; ctAlgoRender(); }
+function ctSetTab(t){ ctTab = (t === 'algo' || t === 'live') ? t : 'manual'; if(ctTab === 'live') ctLiveLoad(); ctAlgoRender(); ctPaintBars(); }
 function ctAlgoEquiv(){
   const el = $('ctAlgoAmount'), hint = $('ctAlgoHint'), lbl = $('ctAlgoCurLbl');
   if(lbl) lbl.textContent = userCur();
@@ -1659,6 +1706,7 @@ async function ctBoot(){
   ctRenderActive();
   try { const ar = await fetch('/api/oat-app/algo?uid=' + encodeURIComponent(U.uid)); const aj = await ar.json(); if(aj && aj.algo) STATE.algo = aj.algo; } catch(e) {}
   ctAlgoRender();
+  ctLiveLoad();
   await ctAlgoCatchUp();
   ctBindZoom();
   ctEquiv();
@@ -1773,6 +1821,77 @@ function ctDraw(){
     tEl.classList.toggle('up', up);
   }
 }
+let ctLive = null, ctLiveTimer = null;
+
+function ctLiveEquiv(){
+  const lbl = $('ctLiveCurLbl'); const cur = userCur(); if(lbl) lbl.textContent = cur;
+  const v = parseFloat(($('ctLiveAmount').value || '').replace(/,/g, ''));
+  const hint = $('ctLiveHint');
+  if(!hint) return;
+  if(!v){ hint.textContent = 'Minimum 100 USDT.'; return; }
+  const u = usdtFromCur(v);
+  hint.textContent = '≈ ' + u.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' USDT at the live market price';
+}
+function ctLiveErr(m){ const e = $('ctLiveErr'); if(e) e.textContent = m || ''; }
+
+function ctLiveRender(){
+  const pos = ctLive && ctLive.position ? ctLive.position : null;
+  if(!pos){ ctLiveEquiv(); ctPaintBars(); return; }
+  const nm = $('ctLiveName'); if(nm) nm.textContent = CT_NAME[pos.asset] || pos.asset;
+  const ic = $('ctLiveIc'); if(ic){ ic.style.background = 'transparent'; ic.innerHTML = ctLogo(pos.asset, 'ct-ic-img'); }
+  const side = $('ctLiveSide');
+  if(side){ side.textContent = (pos.side === 'short' ? 'SHORT' : 'LONG') + ' · ' + fmtInCur(pos.amount); side.style.color = pos.side === 'short' ? '#ef4444' : '#22c55e'; }
+  const en = $('ctLiveEntry'); if(en) en.textContent = '$' + Number(pos.entry).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const mk = $('ctLiveMark'); if(mk) mk.textContent = '$' + Number(ctLive.mark || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const pnl = Number(ctLive.pnl || 0);
+  const pv = $('ctLivePnl');
+  if(pv){
+    pv.textContent = (pnl >= 0 ? '+' : '') + fmtInCur(pnl);
+    pv.classList.toggle('up', pnl >= 0);
+    pv.classList.toggle('down', pnl < 0);
+  }
+  const pc = $('ctLivePct');
+  if(pc){ const p = Number(ctLive.pnlPct || 0); pc.textContent = (p >= 0 ? '+' : '') + p.toFixed(2) + '%'; }
+  ctPaintBars();
+}
+
+async function ctLiveLoad(){
+  try {
+    const r = await fetch('/api/oat-app/position?uid=' + encodeURIComponent(U.uid));
+    const j = await r.json();
+    if(j && j.success) ctLive = j;
+  } catch(e){}
+  ctLiveRender();
+}
+
+async function ctLiveOpen(side){
+  ctLiveErr('');
+  const v = parseFloat(($('ctLiveAmount').value || '').replace(/,/g, ''));
+  if(!v) return ctLiveErr('Enter a position size.');
+  const usdt = usdtFromCur(v);
+  if(usdt < 100) return ctLiveErr('Minimum is 100 USDT.');
+  const r = await post('/api/oat-app/position', { uid:U.uid, action:'open', asset:ctSym, side:side, amount:usdt });
+  if(!r.success) return ctLiveErr(r.error || 'Could not open.');
+  $('ctLiveAmount').value = '';
+  await refreshState();
+  await ctLiveLoad();
+  toast((side === 'short' ? 'Short' : 'Long') + ' opened on ' + ctSym + '.');
+}
+
+async function ctLiveClose(){
+  const r = await post('/api/oat-app/position', { uid:U.uid, action:'close' });
+  if(!r.success) return ctLiveErr(r.error || 'Could not close.');
+  const c = r.closed || {};
+  await refreshState();
+  await ctLiveLoad();
+  toast((c.pnl >= 0 ? 'Closed for +' : 'Closed for ') + fmtInCur(c.pnl));
+}
+
+function ctLiveStartPolling(){
+  if(ctLiveTimer) clearInterval(ctLiveTimer);
+  ctLiveTimer = setInterval(function(){ if(ctTab === 'live') ctLiveLoad(); }, 3000);
+}
+
 async function ctTrade(side){
   ctErr('');
   const cur = userCur();
