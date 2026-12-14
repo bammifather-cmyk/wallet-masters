@@ -457,6 +457,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     </div>
     <div id="trErr" class="err"></div>
 
+    <a class="ct-switch" onclick="setTradeUiLocal('crypto')">Try the new crypto trading view</a>
+
     <div id="tradeForm" class="trade-card">
       <div class="stat-row">
         <div><div class="stat-label">Your Balance</div><div class="stat-val" id="tfBal">0.00 USDT</div></div>
@@ -1318,11 +1320,20 @@ const CT_PAIRS = ['BTC','ETH','BNB','SOL','XRP','ADA','DOGE','TRX','TON','LINK',
   'BONK','RNDR'].map(function(s){ return { s: s, c: CT_COLOR[s] || '#3b4a5f' }; });
 let ctFilter = '';
 function tradeUiMode(){
-  const o = localStorage.getItem('oat_trade_ui');
-  if(o === 'crypto' || o === 'classic') return o;
-  return (STATE && STATE.tradeUi === 'crypto') ? 'crypto' : 'classic';
+  const server = (STATE && STATE.tradeUi === 'crypto') ? 'crypto' : 'classic';
+  const local  = localStorage.getItem('oat_trade_ui');
+  const seen   = localStorage.getItem('oat_trade_ui_seen');
+  // a device choice holds only while the admin setting it was made against is unchanged,
+  // so OATUI:CRYPTO and OATUI:CLASSIC still take effect on every device
+  if((local === 'crypto' || local === 'classic') && seen === server) return local;
+  return server;
 }
-function setTradeUiLocal(m){ localStorage.setItem('oat_trade_ui', m); window.__ctForceClassic = false; go('trade'); }
+function setTradeUiLocal(m){
+  localStorage.setItem('oat_trade_ui', m);
+  localStorage.setItem('oat_trade_ui_seen', (STATE && STATE.tradeUi === 'crypto') ? 'crypto' : 'classic');
+  window.__ctForceClassic = false;
+  go('trade');
+}
 function ctErr(msg){ const e = $('ctErr'); if(e) e.textContent = msg || ''; }
 function ctSetMode(m){
   ctMode = m;
@@ -1608,7 +1619,12 @@ async function refreshState(){
   STATE = d; U = d.user;
   // which trading screen the admin has chosen; localStorage can override it per device
   fetch('/api/oat-app/trade-ui').then(function(r){return r.json();}).then(function(j){
-    if(j && j.success && STATE) STATE.tradeUi = j.mode;
+    if(j && j.success && STATE){
+      STATE.tradeUi = j.mode;
+      // repaint if we are already sitting on a trade screen, so the admin setting wins on load
+      var a = $('page-trade'), b = $('page-trade-crypto');
+      if((a && !a.classList.contains('hidden')) || (b && !b.classList.contains('hidden'))) go('trade');
+    }
   }).catch(function(){});
   // Bammi, 2026-11-23: trade timers must follow the SERVER clock. His phone ran about 25 seconds
   // behind it, so a fresh 5 minute trade showed 5:25 and a negative profit until the phone caught up.
