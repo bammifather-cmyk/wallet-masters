@@ -1547,11 +1547,9 @@ function ctCashOut(){ claimTrade().then(function(){ ctRenderActive(); }); }
 function ctRenderActive(){
   const a = ctActiveTrade();
   const card = $('ctActive'), bar = $('ctTradeBar');
-  if(card) card.classList.toggle('hidden', !a);
+  if(card) card.classList.toggle('hidden', !a || ctTab === 'live');
   const badge = $('ctActAlgo');
   if(badge) badge.classList.toggle('hidden', !ctAlgoState().on);
-  const tabsEl = $('ctTabs');
-  if(tabsEl) tabsEl.classList.toggle('hidden', !!a);
   ctPaintBars();
   if(ctActTimer){ clearInterval(ctActTimer); ctActTimer = null; }
   if(!a) return;
