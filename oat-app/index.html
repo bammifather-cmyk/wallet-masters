@@ -1995,25 +1995,44 @@ function skyRng(seed){ let s = seed >>> 0 || 1; return function(){ s = (s * 1664
 // down about 25 percent. Ups are bigger than downs. The whole path is then rescaled so the
 // final point equals entry * (1 + pct/100) exactly, and it never ends below where it began.
 function skyBuild(run, n){
+  // n is the number of points; each candle spans `per` points. The up/down split is decided at the
+  // CANDLE level, because that is what he sees: about 75 percent of candles green, 25 percent red.
   const r = skyRng(run.seed);
   const entry = Number(run.entry) || 1;
   const target = entry * (1 + Number(run.pct) / 100);
   const span = target - entry;
-  const raw = [0];
-  let ups = 0, downs = 0;
-  for(let i = 1; i < n; i++){
-    const up = r() < 0.75;
-    // ease in: the opening moves are small and the run gathers pace, like a market building momentum
-    const ease = 0.25 + 0.75 * Math.min(1, i / (n * 0.35));
-    const size = (up ? (0.55 + r() * 1.1) : -(0.25 + r() * 0.6)) * ease;
-    raw.push(raw[i - 1] + size);
-    if(up) ups++; else downs++;
+  const sec = Math.max(3, Math.round((run.ends_at - run.started_at) / 1000));
+  const nC = Math.max(8, Math.min(24, Math.round(sec * 0.9)));      // number of candles
+  const per = Math.max(2, Math.round(n / nC));
+  // decide each candle's direction, guaranteeing at least two red candles and a 20 to 30 percent share
+  const wantRed = Math.max(2, Math.round(nC * (0.2 + r() * 0.1)));
+  const dir = new Array(nC).fill(1);
+  const slots = [];
+  for(let i = 2; i < nC - 1; i++) slots.push(i);               // never red at the very start or the final candle
+  for(let k = slots.length - 1; k > 0; k--){ const j = Math.floor(r() * (k + 1)); const t = slots[k]; slots[k] = slots[j]; slots[j] = t; }
+  for(let k = 0; k < Math.min(wantRed, slots.length); k++) dir[slots[k]] = -1;
+  // candle bodies: green bodies bigger than red ones, small at the start (momentum builds)
+  const body = [];
+  for(let i = 0; i < nC; i++){
+    const ease = 0.3 + 0.7 * Math.min(1, i / (nC * 0.35));
+    const sz = dir[i] > 0 ? (0.7 + r() * 1.0) : (0.3 + r() * 0.6);
+    body.push(dir[i] * sz * ease);
   }
-  // rescale so the last raw value maps to exactly the target gain
-  const last = raw[n - 1] || 1;
-  const pts = raw.map(function(v){ return entry + (v / last) * span; });
-  pts[0] = entry; pts[n - 1] = target;
-  return { pts: pts, ups: ups, downs: downs };
+  const cum = [0]; for(let i = 0; i < nC; i++) cum.push(cum[i] + body[i]);
+  const last = cum[nC] || 1;
+  // expand to n points: straight within a candle with a little wobble, hitting each candle boundary exactly
+  const pts = [];
+  for(let c = 0; c < nC; c++){
+    for(let k = 0; k < per; k++){
+      const f = k / per;
+      const w = (k > 0 ? (r() - 0.5) * Math.abs(body[c]) * 0.35 : 0);
+      pts.push(entry + ((cum[c] + (cum[c + 1] - cum[c]) * f + w) / last) * span);
+    }
+  }
+  pts.push(target);
+  let ups = 0, downs = 0; for(let i = 0; i < nC; i++){ if(dir[i] > 0) ups++; else downs++; }
+  pts[0] = entry; pts[pts.length - 1] = target;
+  return { pts: pts, ups: ups, downs: downs, per: per, nC: nC };
 }
 // pair consecutive points into candles so the same series works for candle or line mode
 function skyCandles(pts, per){
@@ -2083,8 +2102,7 @@ function skyBeginRun(run){
   const sec = Math.max(3, Math.round((run.ends_at - run.started_at) / 1000));
   const nPts = Math.max(24, Math.min(160, sec * 3));
   const built = skyBuild(run, nPts);
-  const per = Math.max(2, Math.round(nPts / Math.max(8, Math.min(24, Math.round(sec * 0.9)))));
-  skySeries = { pts: built.pts, candles: skyCandles(built.pts, per) };
+  skySeries = { pts: built.pts, candles: skyCandles(built.pts, built.per) };
   // hide the controls while the chart is running so the chart is the whole screen
   const panel = $('skyPanel'); if(panel) panel.classList.add('hidden');
   const done = $('skyDone'); if(done) done.classList.add('hidden');
