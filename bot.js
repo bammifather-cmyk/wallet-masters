@@ -3477,6 +3477,16 @@ const CB_GRAN = { '1m': 'ONE_MINUTE', '5m': 'FIVE_MINUTE', '15m': 'FIFTEEN_MINUT
 const CHART_ALIAS = { MATIC: 'POL', RNDR: 'RENDER', EOS: 'A' };
 async function fetchCandles(sym, itv, lim) {
   const up = CHART_ALIAS[sym] || sym;
+  // A source can be "listed" but nearly dead: Coinbase returns 3 to 15 one-minute
+  // candles for thin pairs like SAND or EGLD while Kraken has the full 720. Only
+  // accept a source that actually has a chart worth drawing, keep the longest as a
+  // last resort, and move on otherwise.
+  const need = Math.min(20, lim);
+  let best = [];
+  const take = function (arr) {
+    if (arr && arr.length > best.length) best = arr;
+    return !!(arr && arr.length >= need);
+  };
   // 1) Coinbase
   try {
     const g = CB_GRAN[itv] || 'ONE_MINUTE';
@@ -3485,7 +3495,7 @@ async function fetchCandles(sym, itv, lim) {
       const j = await r.json();
       const arr = (j.candles || []).map(c => ({ t: Number(c.start) * 1000, o: +c.open, h: +c.high, l: +c.low, c: +c.close, v: +c.volume }))
         .filter(c => c.o && c.h && c.l && c.c);
-      if (arr.length) return arr.reverse().slice(-lim);
+      if (arr.length) { const out = arr.reverse().slice(-lim); if (take(out)) return out; }
     }
   } catch (e) { console.warn('[chart] coinbase:', e.message); }
   // 2) Kraken
@@ -3497,18 +3507,21 @@ async function fetchCandles(sym, itv, lim) {
       const j = await r.json();
       const key = j.result && Object.keys(j.result).filter(k => k !== 'last')[0];
       const rows = key ? j.result[key] : null;
-      if (rows && rows.length) return rows.slice(-lim).map(x => ({ t: Number(x[0]) * 1000, o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[6] }));
+      if (rows && rows.length) {
+        const out = rows.slice(-lim).map(x => ({ t: Number(x[0]) * 1000, o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[6] }));
+        if (take(out)) return out;
+      }
     }
   } catch (e) { console.warn('[chart] kraken:', e.message); }
-  // 3) CoinGecko OHLC: coarser bars (30 min over a day) but covers every listed coin
+  // 3) CoinGecko OHLC: coarser bars but covers coins neither exchange charts well
   try {
     const id = Object.keys(CG_IDS).filter(k => CG_IDS[k] === sym)[0];
     if (id) {
       const r = await fetch('https://api.coingecko.com/api/v3/coins/' + id + '/ohlc?vs_currency=usd&days=1', { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
       if (r.ok) {
         const j = await r.json();
-        const arr = (Array.isArray(j) ? j : []).map(x => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: 0 }));
-        if (arr.length) return arr.slice(-lim);
+        const out = (Array.isArray(j) ? j : []).map(x => ({ t: x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: 0 }));
+        if (out.length) { const sliced = out.slice(-lim); if (take(sliced)) return sliced; }
       }
     }
   } catch (e) { console.warn('[chart] coingecko:', e.message); }
@@ -3518,10 +3531,10 @@ async function fetchCandles(sym, itv, lim) {
     if (r.ok) {
       const j = await r.json();
       const arr = (Array.isArray(j) ? j : []).map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
-      if (arr.length) return arr;
+      if (arr.length) { if (take(arr)) return arr; }
     }
   } catch (e) { console.warn('[chart] binance:', e.message); }
-  return [];
+  return best;
 }
 const _chartCache = new Map();
 app.get('/api/oat-app/chart', async (req, res) => {
