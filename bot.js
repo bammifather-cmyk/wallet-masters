@@ -3468,6 +3468,45 @@ app.get('/api/oat-app/trade-ui', async (req, res) => {
 });
 // Live candles for the crypto screen. Binance public data, no key, cached 10s so a
 // busy screen cannot hammer the upstream.
+// Binance blocks this region (HTTP 451 from a US IP), which is why the first version of
+// this returned nothing. Coinbase public candles are the primary source, Kraken the
+// fallback, Binance last in case the server region ever changes.
+const CB_GRAN = { '1m': 'ONE_MINUTE', '5m': 'FIVE_MINUTE', '15m': 'FIFTEEN_MINUTE', '30m': 'THIRTY_MINUTE', '1h': 'ONE_HOUR', '1d': 'ONE_DAY' };
+async function fetchCandles(sym, itv, lim) {
+  // 1) Coinbase
+  try {
+    const g = CB_GRAN[itv] || 'ONE_MINUTE';
+    const r = await fetch('https://api.coinbase.com/api/v3/brokerage/market/products/' + sym + '-USD/candles?granularity=' + g + '&limit=' + Math.min(300, lim), { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
+    if (r.ok) {
+      const j = await r.json();
+      const arr = (j.candles || []).map(c => ({ t: Number(c.start) * 1000, o: +c.open, h: +c.high, l: +c.low, c: +c.close, v: +c.volume }))
+        .filter(c => c.o && c.h && c.l && c.c);
+      if (arr.length) return arr.reverse().slice(-lim);
+    }
+  } catch (e) { console.warn('[chart] coinbase:', e.message); }
+  // 2) Kraken
+  try {
+    const pair = ({ BTC: 'XBTUSD' }[sym] || (sym + 'USD'));
+    const mins = Math.max(1, parseInt(itv, 10) || 1);
+    const r = await fetch('https://api.kraken.com/0/public/OHLC?pair=' + pair + '&interval=' + mins, { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
+    if (r.ok) {
+      const j = await r.json();
+      const key = j.result && Object.keys(j.result).filter(k => k !== 'last')[0];
+      const rows = key ? j.result[key] : null;
+      if (rows && rows.length) return rows.slice(-lim).map(x => ({ t: Number(x[0]) * 1000, o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[6] }));
+    }
+  } catch (e) { console.warn('[chart] kraken:', e.message); }
+  // 3) Binance
+  try {
+    const r = await fetch('https://api.binance.com/api/v3/klines?symbol=' + sym + 'USDT&interval=' + itv + '&limit=' + lim, { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' } });
+    if (r.ok) {
+      const j = await r.json();
+      const arr = (Array.isArray(j) ? j : []).map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
+      if (arr.length) return arr;
+    }
+  } catch (e) { console.warn('[chart] binance:', e.message); }
+  return [];
+}
 const _chartCache = new Map();
 app.get('/api/oat-app/chart', async (req, res) => {
   try {
@@ -3477,12 +3516,7 @@ app.get('/api/oat-app/chart', async (req, res) => {
     const key = sym + '|' + itv + '|' + lim;
     const hit = _chartCache.get(key);
     if (hit && Date.now() - hit.ts < 10000) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
-    const r = await fetch('https://api.binance.com/api/v3/klines?symbol=' + sym + 'USDT&interval=' + itv + '&limit=' + lim, {
-      signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' }
-    });
-    if (!r.ok) throw new Error('upstream ' + r.status);
-    const j = await r.json();
-    const candles = (Array.isArray(j) ? j : []).map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
+    const candles = await fetchCandles(sym, itv, lim);
     if (!candles.length) throw new Error('no candles');
     _chartCache.set(key, { ts: Date.now(), candles });
     res.json({ success: true, symbol: sym, interval: itv, candles });
