@@ -3466,6 +3466,69 @@ async function setTradeUi(mode) {
 app.get('/api/oat-app/trade-ui', async (req, res) => {
   res.json({ success: true, mode: await getTradeUi() });
 });
+// ── Algorithm auto-trading (crypto screen) ──────────────────────────────────
+// Bammi, 2026-12-14: option A. The algorithm runs the SAME 24h 2x cycle as the manual
+// side, on the same 500 USDT minimum, so there is one set of economics to defend.
+// State lives in app_settings so no trade-table migration is needed.
+async function oatAlgoGet(uid) {
+  try {
+    const { data } = await getSupabase().from('app_settings').select('value').eq('key', 'oat_algo_' + uid).maybeSingle();
+    if (!data || !data.value) return null;
+    return JSON.parse(data.value);
+  } catch (e) { return null; }
+}
+async function oatAlgoSet(uid, obj) {
+  const supa = getSupabase(), key = 'oat_algo_' + uid, val = JSON.stringify(obj);
+  const { data } = await supa.from('app_settings').select('id').eq('key', key).maybeSingle();
+  if (data) await supa.from('app_settings').update({ value: val, updated_at: new Date().toISOString() }).eq('id', data.id);
+  else await supa.from('app_settings').insert({ key, value: val });
+  return obj;
+}
+app.get('/api/oat-app/algo', async (req, res) => {
+  try {
+    const uid = String(req.query.uid || '');
+    if (!uid) return res.status(400).json({ success: false, error: 'UID required.' });
+    const st = await oatAlgoGet(uid);
+    res.json({ success: true, algo: st || { on: false, amount: 500, auto: true, cycles: 0, history: [] } });
+  } catch (e) { res.status(500).json({ success: false, error: 'Server error' }); }
+});
+app.post('/api/oat-app/algo', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const uid = String(b.uid || '');
+    if (!uid) return res.status(400).json({ success: false, error: 'UID required.' });
+    const cur = (await oatAlgoGet(uid)) || { on: false, amount: 500, auto: true, cycles: 0, history: [] };
+    const action = String(b.action || '');
+    if (action === 'start') {
+      const amt = parseFloat(b.amount) || 500;
+      const next = { on: true, amount: amt, asset: String(b.asset || 'BTC'), auto: b.auto !== false,
+                     cycles: Number(cur.cycles || 0), history: Array.isArray(cur.history) ? cur.history : [],
+                     started_at: cur.on && cur.started_at ? cur.started_at : Date.now() };
+      await oatAlgoSet(uid, next);
+      return res.json({ success: true, algo: next });
+    }
+    if (action === 'stop') {
+      const next = Object.assign({}, cur, { on: false, stopped_at: Date.now() });
+      await oatAlgoSet(uid, next);
+      return res.json({ success: true, algo: next });
+    }
+    if (action === 'auto') {
+      const next = Object.assign({}, cur, { auto: b.auto !== false });
+      await oatAlgoSet(uid, next);
+      return res.json({ success: true, algo: next });
+    }
+    if (action === 'cycle') {
+      // called after a cycle is claimed so the history reflects it
+      const hist = Array.isArray(cur.history) ? cur.history.slice(0, 19) : [];
+      hist.unshift({ at: Date.now(), amount: Number(b.amount) || cur.amount, profit: Number(b.profit) || 0, asset: String(b.asset || cur.asset || 'BTC') });
+      const next = Object.assign({}, cur, { cycles: Number(cur.cycles || 0) + 1, history: hist });
+      await oatAlgoSet(uid, next);
+      return res.json({ success: true, algo: next });
+    }
+    res.status(400).json({ success: false, error: 'Unknown action.' });
+  } catch (e) { console.error('[algo]', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
 // Real coin logos, names and 24h volume for the pair list, one cached call for all coins.
 let _coinMeta = { ts: 0, data: {} };
 app.get('/api/oat-app/coinmeta', async (req, res) => {

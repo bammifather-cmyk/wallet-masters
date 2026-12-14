@@ -337,6 +337,22 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .ct-act-foot{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:14px}
   .ct-act-foot .ct-act-lbl{font-weight:600;margin-bottom:3px}
   .ct-cashout{width:100%;padding:15px;border:0;border-radius:12px;font-size:15px;font-weight:800;color:#111;background:linear-gradient(135deg,#f5b642,#ffd97a);cursor:pointer}
+  .ct-tabs{display:flex;gap:8px;margin:10px 0 6px}
+  .ct-tab{flex:1;padding:9px 0;border-radius:11px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03);color:#8b9bb4;font-size:11.5px;font-weight:800;letter-spacing:.4px}
+  .ct-tab.act{background:linear-gradient(180deg,#2b6cff,#1d4ed8);border-color:#3b82f6;color:#fff}
+  .ct-algo{border:1px solid rgba(43,108,255,.28);background:linear-gradient(180deg,rgba(43,108,255,.10),rgba(43,108,255,.03));border-radius:14px;padding:13px;margin-top:10px}
+  .ct-algo-head{font-size:11px;font-weight:800;letter-spacing:.6px;color:#8fb4ff;display:flex;align-items:center;gap:7px}
+  .ct-algo-dot{width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+  .ct-algo-sub{font-size:11.5px;color:#8b9bb4;margin:6px 0 10px;line-height:1.45}
+  .ct-auto{display:flex;align-items:center;gap:8px;font-size:12px;color:#c7d3e6;margin:10px 0 4px}
+  .ct-auto input{width:16px;height:16px;accent-color:#2b6cff}
+  .ct-algo-btn{width:100%;padding:13px;border-radius:12px;border:0;background:linear-gradient(180deg,#22c55e,#16a34a);color:#fff;font-weight:900;font-size:13.5px;letter-spacing:.3px;margin-top:8px}
+  .ct-algo-stop{width:100%;padding:11px;border-radius:12px;border:1px solid rgba(239,68,68,.45);background:rgba(239,68,68,.12);color:#ff9b9b;font-weight:800;font-size:12.5px;margin-top:8px}
+  .ct-algo-hist{margin-top:12px}
+  .ct-hist-row{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);margin-bottom:7px;font-size:12px}
+  .ct-hist-row b{color:#22c55e;font-weight:800}
+  .ct-hist-title{font-size:11px;font-weight:800;letter-spacing:.5px;color:#7f8ea6;margin-bottom:7px}
+  .ct-badge-algo{font-size:9px;font-weight:900;letter-spacing:.5px;padding:3px 7px;border-radius:6px;background:rgba(43,108,255,.18);color:#8fb4ff;border:1px solid rgba(43,108,255,.35)}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
@@ -549,6 +565,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
         <div class="ct-live"><i></i>live &middot; auto</div>
       </div>
     </div>
+    <div class="ct-tabs">
+      <button class="ct-tab act" id="ctTabManual" onclick="ctSetTab('manual')">MANUAL</button>
+      <button class="ct-tab" id="ctTabAlgo" onclick="ctSetTab('algo')">ALGORITHM</button>
+    </div>
     <div class="ct-modes">
       <button class="ct-mode" id="ctModeLine" onclick="ctSetMode('line')">LINE</button>
       <button class="ct-mode act" id="ctModeCand" onclick="ctSetMode('candles')">CANDLES</button>
@@ -601,6 +621,22 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       </div>
       <button class="ct-cashout hidden" id="ctActCash" onclick="primeSpeech();ctCashOut()">Cash Out</button>
     </div>
+    <div class="ct-algo hidden" id="ctAlgoPanel">
+      <div class="ct-algo-head"><span class="ct-algo-dot"></span>ALGORITHM AUTO-TRADE</div>
+      <p class="ct-algo-sub">Runs the same 24 hour cycle at 2x. It restarts on its own after every cycle, so it keeps trading until you stop it.</p>
+      <div class="ct-amtrow">
+        <div class="ct-amt">
+          <input id="ctAlgoAmount" type="number" inputmode="decimal" placeholder="Investment amount" oninput="ctAlgoEquiv()">
+          <span id="ctAlgoCurLbl">USDT</span>
+        </div>
+      </div>
+      <p class="copyhint" id="ctAlgoHint" style="margin:2px 0 0"></p>
+      <label class="ct-auto"><input type="checkbox" id="ctAlgoAuto" checked><span>Restart automatically after each cycle</span></label>
+      <div class="ct-err" id="ctAlgoErr"></div>
+      <button class="ct-algo-btn" id="ctAlgoStart" onclick="ctAlgoStart()">Start Algorithm</button>
+      <button class="ct-algo-stop hidden" id="ctAlgoStopBtn" onclick="ctAlgoStop()">Stop Algorithm</button>
+    </div>
+    <div class="ct-algo-hist hidden" id="ctAlgoHist"></div>
 <a class="ct-switch" onclick="setTradeUiLocal('classic')">Switch back to the classic interface</a>
   </div>
 
@@ -1469,7 +1505,7 @@ function ctRenderActive(){
   const a = ctActiveTrade();
   const card = $('ctActive'), bar = $('ctTradeBar');
   if(card) card.classList.toggle('hidden', !a);
-  if(bar) bar.classList.toggle('hidden', !!a);
+  ctPaintBars();
   if(ctActTimer){ clearInterval(ctActTimer); ctActTimer = null; }
   if(!a) return;
   const ic = $('ctActIc');
@@ -1498,6 +1534,85 @@ function ctRenderActive(){
     }
   };
   tick(); ctActTimer = setInterval(tick, 1000);
+}
+// ── Algorithm auto-trade (option A, 2026-12-14) ─────────────────────────────
+let ctTab = 'manual';
+function ctAlgoState(){ return (STATE && STATE.algo) || { on: false, amount: 500, auto: true, cycles: 0, history: [] }; }
+function ctAlgoErr(m){ const e = $('ctAlgoErr'); if(e) e.textContent = m || ''; }
+function ctPaintBars(){
+  const a = ctActiveTrade();
+  const bar = $('ctTradeBar'), panel = $('ctAlgoPanel');
+  if(bar) bar.classList.toggle('hidden', !!a || ctTab !== 'manual');
+  if(panel) panel.classList.toggle('hidden', !!a || ctTab !== 'algo');
+  const tm = $('ctTabManual'), ta = $('ctTabAlgo');
+  if(tm) tm.classList.toggle('act', ctTab === 'manual');
+  if(ta) ta.classList.toggle('act', ctTab === 'algo');
+}
+function ctSetTab(t){ ctTab = (t === 'algo') ? 'algo' : 'manual'; ctAlgoRender(); }
+function ctAlgoEquiv(){
+  const el = $('ctAlgoAmount'), hint = $('ctAlgoHint'), lbl = $('ctAlgoCurLbl');
+  if(lbl) lbl.textContent = userCur();
+  const v = parseFloat(((el && el.value) || '').replace(/,/g, ''));
+  if(!v){ if(hint) hint.textContent = 'Minimum 500 USDT.'; return; }
+  const u = usdtFromCur(v);
+  if(hint) hint.textContent = 'About ' + u.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' USDT, returning 2x after 24 hours';
+}
+function ctAlgoRender(){
+  const st = ctAlgoState();
+  const btn = $('ctAlgoStart'), stopBtn = $('ctAlgoStopBtn'), autoEl = $('ctAlgoAuto'), amtEl = $('ctAlgoAmount');
+  if(btn) btn.classList.toggle('hidden', !!st.on);
+  if(stopBtn) stopBtn.classList.toggle('hidden', !st.on);
+  if(autoEl) autoEl.checked = st.auto !== false;
+  if(amtEl && !amtEl.value && st.amount) amtEl.value = st.amount;
+  ctAlgoEquiv();
+  const hist = $('ctAlgoHist');
+  if(hist){
+    const rows = (st.history || []).slice(0, 8);
+    hist.classList.toggle('hidden', !rows.length);
+    hist.innerHTML = rows.length ? ('<div class="ct-hist-title">ALGORITHM CYCLES</div>' + rows.map(function(h){
+      const d = new Date(Number(h.at)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+      return '<div class="ct-hist-row"><span>' + esc(h.asset || 'BTC') + ' &middot; ' + d + '</span><b>+' + fmtInCur(h.profit) + '</b></div>';
+    }).join('')) : '';
+  }
+  ctPaintBars();
+}
+async function ctAlgoStart(){
+  ctAlgoErr('');
+  const v = parseFloat(($('ctAlgoAmount').value || '').replace(/,/g, ''));
+  if(!v) return ctAlgoErr('Enter an amount.');
+  const usdt = usdtFromCur(v);
+  if(usdt < 500) return ctAlgoErr('Minimum is 500 USDT.');
+  const auto = $('ctAlgoAuto') ? $('ctAlgoAuto').checked : true;
+  const t = await post('/api/oat-app/trade', { uid: U.uid, asset: ctSym, amount: usdt, duration: '24h' });
+  if(!t.success) return ctAlgoErr(t.error || 'Could not start the algorithm.');
+  const a = await post('/api/oat-app/algo', { uid: U.uid, action: 'start', amount: usdt, asset: ctSym, auto: auto });
+  if(a && a.algo) STATE.algo = a.algo;
+  await refreshState();
+  ctRenderActive(); ctAlgoRender();
+  toast('Algorithm is trading.');
+}
+async function ctAlgoStop(){
+  const a = await post('/api/oat-app/algo', { uid: U.uid, action: 'stop' });
+  if(a && a.algo) STATE.algo = a.algo;
+  ctAlgoRender();
+  toast('Algorithm stopped. Your open trade still finishes.');
+}
+async function ctAlgoCatchUp(){
+  const st = ctAlgoState();
+  if(!st.on || st.auto === false) return;
+  if(ctActiveTrade()) return;
+  const c = await post('/api/oat-app/claim', { uid: U.uid });
+  if(c && c.success){
+    await post('/api/oat-app/algo', { uid: U.uid, action: 'cycle', amount: st.amount,
+      profit: (Number(c.payout || 0) - Number(st.amount || 0)), asset: st.asset });
+    await refreshState();
+  }
+  const amt = Number(st.amount || 0);
+  if(amt > 0 && Number(U.balance) >= amt){
+    const t = await post('/api/oat-app/trade', { uid: U.uid, asset: st.asset || ctSym, amount: amt, duration: '24h' });
+    if(t && t.success) await refreshState();
+  }
+  ctRenderActive(); ctAlgoRender();
 }
 function ctErr(msg){ const e = $('ctErr'); if(e) e.textContent = msg || ''; }
 function ctSetMode(m){
@@ -1537,6 +1652,9 @@ async function ctBoot(){
   if(!U) return;
   ctPaintPairs();
   ctRenderActive();
+  try { const ar = await fetch('/api/oat-app/algo?uid=' + encodeURIComponent(U.uid)); const aj = await ar.json(); if(aj && aj.algo) STATE.algo = aj.algo; } catch(e) {}
+  ctAlgoRender();
+  await ctAlgoCatchUp();
   ctBindZoom();
   ctEquiv();
   await ctLoad();
