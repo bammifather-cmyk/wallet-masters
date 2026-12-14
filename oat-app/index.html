@@ -314,7 +314,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .ct-err{color:#ff6b6b;font-size:12.5px;margin:6px 0 0;min-height:16px}
 
   .ct-meta{font-size:11px;color:#7f8ea6;margin-top:3px}
-  .ct-ic img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+  .ct-ic-img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;background:#141b24}
   .ct-logo{width:16px;height:16px;border-radius:50%;object-fit:cover;display:block}
   .ct-chartwrap{position:relative}
   #ctChart{touch-action:none;cursor:crosshair}
@@ -1324,7 +1324,7 @@ function enterApp(){
    Added alongside the classic trade page, never replacing it. Bammi can switch
    back with the link on this screen, or the admin command OATUI:CLASSIC. */
 let ctCandles = [], ctMode = 'candles', ctSym = 'BTC', ctItv = '1m', ctTimer = null, ctPrevClose = null;
-let CT_META = {}, ctZoom = 90, ctOffset = 0, ctTouch = null;
+let ctZoom = 90, ctOffset = 0, ctTouch = null;
 function ctFmtVol(v){
   v = Number(v) || 0;
   if(v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
@@ -1332,17 +1332,30 @@ function ctFmtVol(v){
   if(v >= 1e3) return (v / 1e3).toFixed(2) + 'K';
   return String(Math.round(v));
 }
-async function ctLoadMeta(){
-  try {
-    const r = await fetch('/api/oat-app/coinmeta');
-    const j = await r.json();
-    if(j && j.coins && Object.keys(j.coins).length){ CT_META = j.coins; ctPaintPairs(); ctDraw(); }
-  } catch(e){}
-}
+const CT_NAME = { BTC:'Bitcoin', ETH:'Ethereum', BNB:'BNB', SOL:'Solana', XRP:'XRP', ADA:'Cardano',
+  DOGE:'Dogecoin', TRX:'TRON', TON:'Toncoin', LINK:'Chainlink', AVAX:'Avalanche', DOT:'Polkadot',
+  MATIC:'Polygon', LTC:'Litecoin', SHIB:'Shiba Inu', NEAR:'NEAR', ATOM:'Cosmos', UNI:'Uniswap',
+  XLM:'Stellar', ETC:'Ethereum Classic', FIL:'Filecoin', APT:'Aptos', ARB:'Arbitrum', OP:'Optimism',
+  INJ:'Injective', SUI:'Sui', PEPE:'Pepe', ICP:'Internet Computer', HBAR:'Hedera', VET:'VeChain',
+  ALGO:'Algorand', AAVE:'Aave', GRT:'The Graph', IMX:'Immutable', RUNE:'THORChain', LDO:'Lido DAO',
+  CRV:'Curve', SAND:'The Sandbox', MANA:'Decentraland', AXS:'Axie Infinity', EGLD:'MultiversX',
+  EOS:'EOS', XTZ:'Tezos', CHZ:'Chiliz', XMR:'Monero', ZEC:'Zcash', TIA:'Celestia', SEI:'Sei',
+  KAS:'Kaspa', ENS:'Ethereum Name Service', BONK:'Bonk', RNDR:'Render' };
+// Real coin artwork from CoinCap's public icon CDN, which covers every pair we list and
+// needs no key. jsDelivr is the second try, then the coloured initial as a last resort.
 function ctLogo(sym, cls){
-  const m = CT_META[sym];
-  if(m && m.img) return '<img class="' + cls + '" src="' + m.img + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">';
-  return '<b style="background:' + (CT_COLOR[sym] || '#3b4a5f') + '"></b>';
+  const lc = sym.toLowerCase();
+  const first = 'https://assets.coincap.io/assets/icons/' + lc + '@2x.png';
+  const fb = 'https://cdn.jsdelivr.net/npm/cryptocurrency-icons@0.18.1/svg/color/' + lc + '.svg';
+  return '<img class="' + cls + '" src="' + first + '" alt="" loading="lazy" data-fb="' + fb + '" data-dot="'
+    + (CT_COLOR[sym] || '#3b4a5f') + '" onerror="ctLogoFail(this)">';
+}
+function ctLogoFail(img){
+  const fb = img.getAttribute('data-fb');
+  if(fb && img.src.indexOf('jsdelivr') < 0){ img.src = fb; return; }
+  const dot = document.createElement('b');
+  dot.style.background = img.getAttribute('data-dot') || '#3b4a5f';
+  img.replaceWith(dot);
 }
 function ctClamp(){
   const total = ctCandles.length || 90;
@@ -1437,13 +1450,9 @@ function ctPaintPairs(){
     : '<span style="color:#7f8ea6;font-size:12px;padding:6px 2px">No pair matches</span>';
   const meta = CT_PAIRS.filter(function(x){ return x.s === ctSym; })[0] || CT_PAIRS[0];
   const ic = $('ctIc');
-  const mm = CT_META[ctSym];
-  if(ic){
-    if(mm && mm.img){ ic.innerHTML = '<img src="' + mm.img + '" alt="">'; ic.style.background = 'transparent'; }
-    else { ic.textContent = ctSym; ic.style.background = meta.c; }
-  }
+  if(ic){ ic.innerHTML = ctLogo(ctSym, 'ct-ic-img'); ic.style.background = 'transparent'; }
   const mt = $('ctMeta');
-  if(mt) mt.textContent = mm ? (mm.name + ' · Vol ' + ctFmtVol(mm.vol)) : '';
+  if(mt) mt.textContent = CT_NAME[ctSym] || '';
   $('ctSymLbl').textContent = ctSym + ' / USD';
   const cl = $('ctCurLbl'); if(cl) cl.textContent = userCur();
 }
@@ -1452,7 +1461,6 @@ async function ctBoot(){
   if(!U) return;
   ctPaintPairs();
   ctBindZoom();
-  if(!Object.keys(CT_META).length) ctLoadMeta();
   ctEquiv();
   await ctLoad();
   if(ctTimer) clearInterval(ctTimer);
