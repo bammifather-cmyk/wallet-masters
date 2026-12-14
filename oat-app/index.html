@@ -358,6 +358,35 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .ct-livecard .ct-act-val.down{color:#ef4444}
 .ct-livecard .ct-act-val.up + .ct-live-pct{color:#22c55e}
 .ct-livecard .ct-act-val.down + .ct-live-pct{color:#ef4444}
+  .sky-panel,.sky-run,.sky-done{background:linear-gradient(180deg,#0f1a2e,#0b1322);border:1px solid #1d2c47;border-radius:18px;padding:16px;margin:12px 0}
+  .sky-head{font-weight:800;letter-spacing:.6px;font-size:14px;color:#22c55e;display:flex;align-items:center;gap:8px}
+  .sky-rocket{font-size:18px}
+  .sky-sub{font-size:12.5px;color:#8da0bd;margin:6px 0 12px;line-height:1.45}
+  .sky-go{width:100%;border:0;border-radius:14px;padding:15px;margin-top:10px;font-weight:800;font-size:15px;letter-spacing:.8px;color:#04210f;background:linear-gradient(180deg,#34d399,#16a34a);box-shadow:0 8px 22px rgba(34,197,94,.28);cursor:pointer}
+  .sky-go:disabled{opacity:.5;box-shadow:none}
+  .sky-quota{font-size:11.5px;color:#7f8ea6;text-align:center;margin:10px 0 0}
+  .sky-run-top{display:flex;align-items:center;gap:10px}
+  .sky-run-name{font-weight:700;font-size:16px}
+  .sky-run-sub{font-size:12px;color:#8da0bd}
+  .sky-live{margin-left:auto;font-size:11px;font-weight:800;color:#22c55e;display:flex;align-items:center;gap:5px}
+  .sky-live i{width:7px;height:7px;border-radius:50%;background:#22c55e;display:inline-block;animation:skyblink 1s infinite}
+  @keyframes skyblink{50%{opacity:.25}}
+  .sky-chartwrap{position:relative;margin:12px 0 4px;border-radius:12px;background:#0a1120;overflow:hidden}
+  .sky-chartwrap canvas{width:100%;height:auto;display:block}
+  .sky-entry-lbl{position:absolute;left:8px;bottom:8px;font-size:10.5px;color:#8da0bd;background:rgba(10,17,32,.7);padding:2px 6px;border-radius:6px}
+  .sky-now-tag{position:absolute;right:6px;top:6px;font-size:11.5px;font-weight:800;color:#04210f;background:#22c55e;padding:3px 8px;border-radius:7px}
+  .sky-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .sky-lbl{font-size:10.5px;color:#8da0bd}
+  .sky-val{font-size:14px;font-weight:800;margin-top:2px}
+  .sky-val.up,.sky-done-gain.up{color:#22c55e}
+  .sky-bar{height:6px;border-radius:6px;background:#16233b;margin-top:12px;overflow:hidden}
+  .sky-bar-fill{height:100%;width:0;background:linear-gradient(90deg,#16a34a,#34d399);transition:width .25s linear}
+  .sky-timer{font-size:12px;color:#8da0bd;text-align:center;margin-top:8px}
+  .sky-done{text-align:center}
+  .sky-done-ic{width:54px;height:54px;border-radius:50%;background:#16a34a;color:#fff;font-size:30px;line-height:54px;margin:4px auto 8px}
+  .sky-done-t{font-weight:800;font-size:17px}
+  .sky-done-gain{font-size:28px;font-weight:900;margin:6px 0}
+  .sky-done-sub{font-size:12.5px;color:#8da0bd}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
@@ -679,6 +708,49 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
         <div style="text-align:right"><div class="ct-act-lbl">Market now</div><div id="ctLiveMark">—</div></div>
       </div>
       <button class="ct-cashout" id="ctLiveClose" onclick="ctLiveClose()">Close position</button>
+    </div>
+    <div class="sky-panel" id="skyPanel">
+      <div class="sky-head"><span class="sky-rocket">&#128640;</span> SKYROCKET ALGORITHM</div>
+      <p class="sky-sub">Enter an amount and the algorithm trades for you. Watch the market climb and your profit grow in real time.</p>
+      <div class="ct-amtrow">
+        <div class="ct-amt">
+          <input id="skyAmount" type="number" inputmode="decimal" placeholder="Investment amount" oninput="skyEquiv()">
+          <span id="skyCurLbl">USDT</span>
+        </div>
+      </div>
+      <p class="copyhint" id="skyHint" style="margin:2px 0 0"></p>
+      <div class="ct-err" id="skyErr"></div>
+      <button class="sky-go" id="skyGo" onclick="skyStart()">START SKYROCKET</button>
+      <p class="sky-quota" id="skyQuota"></p>
+    </div>
+    <div class="sky-run hidden" id="skyRun">
+      <div class="sky-run-top">
+        <div class="ct-ic" id="skyIc"></div>
+        <div>
+          <div class="sky-run-name" id="skyName">Bitcoin</div>
+          <div class="sky-run-sub" id="skyEntryTxt">Entry</div>
+        </div>
+        <div class="sky-live"><i></i>LIVE</div>
+      </div>
+      <div class="sky-chartwrap">
+        <canvas id="skyCanvas" width="640" height="300"></canvas>
+        <div class="sky-entry-lbl">Entry</div>
+        <div class="sky-now-tag" id="skyNowTag"></div>
+      </div>
+      <div class="sky-stats">
+        <div><div class="sky-lbl">Portfolio value</div><div class="sky-val" id="skyPortfolio">0.00 USD</div></div>
+        <div><div class="sky-lbl">Real-time gain</div><div class="sky-val up" id="skyGain">+0.00 USD</div></div>
+        <div><div class="sky-lbl">Return</div><div class="sky-val up" id="skyReturn">+0.00%</div></div>
+      </div>
+      <div class="sky-bar"><div class="sky-bar-fill" id="skyBarFill"></div></div>
+      <div class="sky-timer" id="skyTimer">Algorithm trading...</div>
+    </div>
+    <div class="sky-done hidden" id="skyDone">
+      <div class="sky-done-ic">&#10003;</div>
+      <div class="sky-done-t">Trade complete</div>
+      <div class="sky-done-gain up" id="skyDoneGain">+0.00 USD</div>
+      <div class="sky-done-sub" id="skyDoneSub"></div>
+      <button class="sky-go" onclick="skyAgain()">TRADE AGAIN</button>
     </div>
 <a class="ct-switch" onclick="setTradeUiLocal('classic')">Switch back to the classic interface</a>
   </div>
@@ -1585,6 +1657,13 @@ let ctTab = 'manual';
 function ctAlgoState(){ return (STATE && STATE.algo) || { on: false, amount: 500, auto: true, cycles: 0, history: [] }; }
 function ctAlgoErr(m){ const e = $('ctAlgoErr'); if(e) e.textContent = m || ''; }
 function ctPaintBars(){
+  // Skyrocket Algorithm is the only trading control now (owner spec 2026-12-14).
+  // The MANUAL, ALGORITHM and LIVE controls and SELL/BUY stay in the file but are never shown.
+  ['ctTabs','ctTradeBar','ctAlgoPanel','ctLivePanel','ctLiveCard'].forEach(function(id){ const e = $(id); if(e) e.classList.add('hidden'); });
+  // a trade already running from before (24 hour, 1 or 5 minute) must stay visible until it is cashed out
+  const _running = ctActiveTrade();
+  const _card = $('ctActive'); if(_card) _card.classList.toggle('hidden', !_running);
+  return;
   const a = ctActiveTrade();
   const bar = $('ctTradeBar'), panel = $('ctAlgoPanel');
   if(bar) bar.classList.toggle('hidden', !!a || ctTab !== 'manual');
@@ -1706,8 +1785,8 @@ async function ctBoot(){
   ctRenderActive();
   try { const ar = await fetch('/api/oat-app/algo?uid=' + encodeURIComponent(U.uid)); const aj = await ar.json(); if(aj && aj.algo) STATE.algo = aj.algo; } catch(e) {}
   ctAlgoRender();
-  ctLiveLoad();
-  await ctAlgoCatchUp();
+  skyLoad();
+  ctPaintBars();
   ctBindZoom();
   ctEquiv();
   await ctLoad();
@@ -1891,6 +1970,146 @@ function ctLiveStartPolling(){
   if(ctLiveTimer) clearInterval(ctLiveTimer);
   ctLiveTimer = setInterval(function(){ if(ctTab === 'live') ctLiveLoad(); }, 3000);
 }
+
+// ── Skyrocket Algorithm screen ───────────────────────────────────────────────
+let skyState = null, skyTimer = null, skyBusy = false;
+
+function skyErr(m){ const e = $('skyErr'); if(e) e.textContent = m || ''; }
+function skyEquiv(){
+  const lbl = $('skyCurLbl'); if(lbl) lbl.textContent = userCur();
+  const hint = $('skyHint'); if(!hint) return;
+  const v = parseFloat(($('skyAmount').value || '').replace(/,/g, ''));
+  if(!v){ hint.textContent = 'Minimum 100 USDT.'; return; }
+  hint.textContent = '\u2248 ' + usdtFromCur(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' USDT';
+}
+function skyQuotaText(q, elite){
+  const el = $('skyQuota'); if(!el || !q) return;
+  el.textContent = (elite ? 'Elite Trader: ' : '') + q.left + ' of ' + q.limit + ' trades left today';
+  const go = $('skyGo'); if(go) go.disabled = q.left <= 0;
+}
+// seeded pseudo random so the same run always draws the same climb
+function skyRng(seed){ let s = seed >>> 0 || 1; return function(){ s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function skyPath(seed, n){
+  // returns n points in [0,1]; monotone-ish climb with wobble, ends at exactly 1
+  const r = skyRng(seed), pts = [0];
+  for(let i = 1; i < n; i++){
+    const t = i / (n - 1);
+    const base = Math.pow(t, 1.35);
+    const wob = (r() - 0.5) * 0.09 * Math.sin(Math.PI * t) * 1.6;
+    pts.push(Math.max(pts[i - 1] - 0.012, Math.min(1, base + wob)));
+  }
+  pts[n - 1] = 1;
+  return pts;
+}
+function skyDraw(frac, run){
+  const cv = $('skyCanvas'); if(!cv) return;
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(141,160,189,.12)'; ctx.lineWidth = 1;
+  for(let i = 1; i < 5; i++){ const y = H * i / 5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  const N = 120, path = skyPath(run.seed, N);
+  const padL = 12, padR = 70, padT = 22, padB = 26;
+  const x0 = padL, x1 = W - padR, yEntry = H - padB, yTop = padT;
+  const upto = Math.max(1, Math.floor(frac * (N - 1)));
+  const sub = frac * (N - 1) - upto;
+  const X = i => x0 + (x1 - x0) * (i / (N - 1));
+  const Y = v => yEntry - (yEntry - yTop) * v;
+  // entry line
+  ctx.setLineDash([5, 5]); ctx.strokeStyle = 'rgba(141,160,189,.45)';
+  ctx.beginPath(); ctx.moveTo(x0, yEntry); ctx.lineTo(W - 6, yEntry); ctx.stroke(); ctx.setLineDash([]);
+  // area
+  const g = ctx.createLinearGradient(0, yTop, 0, yEntry);
+  g.addColorStop(0, 'rgba(34,197,94,.38)'); g.addColorStop(1, 'rgba(34,197,94,0)');
+  ctx.beginPath(); ctx.moveTo(X(0), yEntry);
+  for(let i = 0; i <= upto; i++) ctx.lineTo(X(i), Y(path[i]));
+  const nv = path[upto] + (path[Math.min(N - 1, upto + 1)] - path[upto]) * sub;
+  const nx = X(upto) + (X(Math.min(N - 1, upto + 1)) - X(upto)) * sub;
+  ctx.lineTo(nx, Y(nv)); ctx.lineTo(nx, yEntry); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+  // line
+  ctx.beginPath(); ctx.moveTo(X(0), Y(path[0]));
+  for(let i = 1; i <= upto; i++) ctx.lineTo(X(i), Y(path[i]));
+  ctx.lineTo(nx, Y(nv));
+  ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
+  // entry dot and head dot
+  ctx.fillStyle = '#8da0bd'; ctx.beginPath(); ctx.arc(X(0), yEntry, 4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(nx, Y(nv), 5.5, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(34,197,94,.35)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(nx, Y(nv), 9, 0, 7); ctx.stroke();
+  return nv;
+}
+function skyFrame(){
+  if(!skyState || !skyState.run) return;
+  const run = skyState.run;
+  const now = Date.now() + (window.SRV_OFFSET || 0);
+  const frac = Math.max(0, Math.min(1, (now - run.started_at) / (run.ends_at - run.started_at)));
+  const nv = skyDraw(frac, run);
+  const gainPct = run.pct * (nv == null ? 0 : nv);
+  const gain = run.amount * gainPct / 100;
+  const set = (id, t) => { const e = $(id); if(e) e.textContent = t; };
+  set('skyPortfolio', fmtInCur(run.amount + gain));
+  set('skyGain', '+' + fmtInCur(gain));
+  set('skyReturn', '+' + gainPct.toFixed(2) + '%');
+  set('skyNowTag', '+' + gainPct.toFixed(2) + '%');
+  const bf = $('skyBarFill'); if(bf) bf.style.width = (frac * 100).toFixed(1) + '%';
+  const left = Math.max(0, Math.ceil((run.ends_at - now) / 1000));
+  set('skyTimer', frac >= 1 ? 'Settling...' : 'Algorithm trading... ' + left + 's');
+  if(frac >= 1){ clearInterval(skyTimer); skyTimer = null; skyClaim(); }
+}
+function skyShow(which){
+  ['skyPanel','skyRun','skyDone'].forEach(function(id){ const e = $(id); if(e) e.classList.toggle('hidden', id !== which); });
+}
+function skyBeginRun(run){
+  skyState = { run: run };
+  const nm = $('skyName'); if(nm) nm.textContent = (CT_NAME[run.asset] || run.asset) + ' \u00b7 ' + fmtInCur(run.amount);
+  const ic = $('skyIc'); if(ic){ ic.style.background = 'transparent'; ic.innerHTML = ctLogo(run.asset, 'ct-ic-img'); }
+  const en = $('skyEntryTxt'); if(en) en.textContent = run.entry ? 'Entry $' + Number(run.entry).toLocaleString('en-US', { maximumFractionDigits: 2 }) : 'Entry';
+  skyShow('skyRun');
+  if(skyTimer) clearInterval(skyTimer);
+  skyTimer = setInterval(skyFrame, 60);
+  skyFrame();
+}
+async function skyLoad(){
+  try {
+    const r = await fetch('/api/oat-app/sky?uid=' + encodeURIComponent(U.uid));
+    const j = await r.json();
+    if(!j || !j.success) return;
+    window.SRV_OFFSET = (j.now || Date.now()) - Date.now();
+    skyQuotaText(j.quota, j.elite);
+    if(j.run){ skyBeginRun(j.run); } else if(!skyState || !skyState.run){ skyShow('skyPanel'); }
+  } catch(e){}
+  skyEquiv();
+}
+async function skyStart(){
+  if(skyBusy) return; skyErr('');
+  const v = parseFloat(($('skyAmount').value || '').replace(/,/g, ''));
+  if(!v) return skyErr('Enter an amount.');
+  const usdt = usdtFromCur(v);
+  if(usdt < 100) return skyErr('Minimum is 100 USDT.');
+  skyBusy = true;
+  const r = await post('/api/oat-app/sky', { uid:U.uid, action:'start', asset:ctSym, amount:usdt });
+  skyBusy = false;
+  if(!r.success) return skyErr(r.error || 'Could not start.');
+  window.SRV_OFFSET = (r.now || Date.now()) - Date.now();
+  $('skyAmount').value = '';
+  skyQuotaText(r.quota, null);
+  await refreshState();
+  skyBeginRun(r.run);
+}
+async function skyClaim(){
+  if(skyBusy) return; skyBusy = true;
+  let r = await post('/api/oat-app/sky', { uid:U.uid, action:'claim' });
+  if(!r.success){ await new Promise(function(z){ setTimeout(z, 700); }); r = await post('/api/oat-app/sky', { uid:U.uid, action:'claim' }); }
+  skyBusy = false;
+  if(!r.success){ skyErr(r.error || 'Could not settle.'); skyShow('skyPanel'); return; }
+  skyState = null;
+  const res = r.result || {};
+  const gain = $('skyDoneGain'); if(gain) gain.textContent = '+' + fmtInCur(res.profit);
+  const sub = $('skyDoneSub'); if(sub) sub.textContent = 'Return +' + Number(res.pct).toFixed(2) + '% \u00b7 ' + fmtInCur(res.payout) + ' credited to your balance';
+  skyShow('skyDone');
+  skyQuotaText(r.quota, null);
+  await refreshState();
+  try { if(typeof celebrateCashout === 'function') celebrateCashout(res.profit); } catch(e){}
+}
+function skyAgain(){ skyShow('skyPanel'); skyEquiv(); skyLoad(); }
 
 async function ctTrade(side){
   ctErr('');
