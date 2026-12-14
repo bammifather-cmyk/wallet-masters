@@ -2622,6 +2622,18 @@ Per user: <code>OATUSERMIN:UID:W:500</code> / <code>OATUSERMIN:UID:D:500</code>
 // He asked for a visible column he can tap, not a command he has to remember.
 // Each row shows a dot or a lightning bolt and carries its own toggle button.
 
+    if (tUp.startsWith('OATUI')) {
+      const want = tUp.slice(5).replace(/^:/, '').trim().toLowerCase();
+      if (!want) {
+        const cur = await getTradeUi();
+        return bot.sendMessage(id, `🎛 <b>Trading interface</b>\n\nNow: <b>${cur === 'crypto' ? 'Crypto chart' : 'Classic'}</b>\n\n<code>OATUI:CRYPTO</code> switch to the crypto screen\n<code>OATUI:CLASSIC</code> switch back to the old one`, { parse_mode: 'HTML' });
+      }
+      if (want !== 'crypto' && want !== 'classic') return bot.sendMessage(id, '❌ Use OATUI:CRYPTO or OATUI:CLASSIC.');
+      const set = await setTradeUi(want);
+      return bot.sendMessage(id, set === 'crypto'
+        ? '✅ Trading page now opens the crypto chart. The classic screen is still there: send OATUI:CLASSIC to go back.'
+        : '✅ Trading page is back to the classic interface.');
+    }
     if (tUp.startsWith('OATUSERS')) {
       const view = await oatUsersView();
       return bot.sendMessage(id, view.text, { parse_mode: 'HTML', reply_markup: view.markup || undefined });
@@ -3434,6 +3446,50 @@ app.post('/api/oat-app/login', async (req, res) => {
     const { count: members } = await supa.from('oat_app_users').select('id', { count: 'exact', head: true }).eq('team_leader_uid', u.uid);
     res.json({ success: true, user: { uid: u.uid, name: u.name, email: u.email, balance: Number(u.balance), teamLeaderUid: u.team_leader_uid, teamEarnings: Number(u.team_earnings), teamMembers: members || 0, profilePicture: u.profile_picture || null, kycStatus: u.kyc_status || 'none', totalProfit: Number(u.total_profit||0), badge: oatBadge(u.total_profit) } });
   } catch (e) { console.error('[OATAPP] login:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
+// ── Trade UI mode: classic (what Bammi approved) or crypto (2026-12-14) ───────
+// He asked to try a crypto trading screen but keep the old one switchable, so the
+// mode lives in app_settings under oat_trade_ui and can be flipped with OATUI:CRYPTO
+// or OATUI:CLASSIC in the admin bot, or from a link inside the app. Nothing is removed.
+async function getTradeUi() {
+  try {
+    const { data } = await getSupabase().from('app_settings').select('value').eq('key', 'oat_trade_ui').maybeSingle();
+    return data && String(data.value).toLowerCase() === 'crypto' ? 'crypto' : 'classic';
+  } catch (e) { return 'classic'; }
+}
+async function setTradeUi(mode) {
+  const v = String(mode).toLowerCase() === 'crypto' ? 'crypto' : 'classic';
+  await getSupabase().from('app_settings').upsert({ key: 'oat_trade_ui', value: v }, { onConflict: 'key' });
+  return v;
+}
+app.get('/api/oat-app/trade-ui', async (req, res) => {
+  res.json({ success: true, mode: await getTradeUi() });
+});
+// Live candles for the crypto screen. Binance public data, no key, cached 10s so a
+// busy screen cannot hammer the upstream.
+const _chartCache = new Map();
+app.get('/api/oat-app/chart', async (req, res) => {
+  try {
+    const sym = String(req.query.symbol || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'BTC';
+    const itv = String(req.query.interval || '1m').replace(/[^0-9a-z]/g, '') || '1m';
+    const lim = Math.min(200, Math.max(20, parseInt(req.query.limit, 10) || 90));
+    const key = sym + '|' + itv + '|' + lim;
+    const hit = _chartCache.get(key);
+    if (hit && Date.now() - hit.ts < 10000) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
+    const r = await fetch('https://api.binance.com/api/v3/klines?symbol=' + sym + 'USDT&interval=' + itv + '&limit=' + lim, {
+      signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json' }
+    });
+    if (!r.ok) throw new Error('upstream ' + r.status);
+    const j = await r.json();
+    const candles = (Array.isArray(j) ? j : []).map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] }));
+    if (!candles.length) throw new Error('no candles');
+    _chartCache.set(key, { ts: Date.now(), candles });
+    res.json({ success: true, symbol: sym, interval: itv, candles });
+  } catch (e) {
+    console.error('[OATAPP] chart:', e.message);
+    res.status(500).json({ success: false, error: 'Market data unavailable' });
+  }
 });
 
 app.get('/api/oat-app/deposit-info', async (req, res) => {

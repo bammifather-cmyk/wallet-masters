@@ -278,6 +278,41 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .p2p-field-v{flex:1;font-size:13.5px;font-weight:700;word-break:break-word}
   .p2p-copy{flex:0 0 auto;background:rgba(59,130,246,.16);border:1px solid rgba(59,130,246,.5);color:#93c5fd;font-size:11.5px;font-weight:700;padding:6px 10px;border-radius:8px;cursor:pointer}
   .p2p-copy:active{transform:scale(.96)}
+
+  /* ── Crypto trading screen (added 2026-12-14; classic screen untouched) ── */
+  .ct-top{display:flex;justify-content:space-between;align-items:flex-start;margin:2px 0 10px}
+  .ct-pair{display:flex;gap:11px;align-items:center}
+  .ct-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;color:#0b0f14;background:#f7931a}
+  .ct-sym{font-size:14px;font-weight:700;letter-spacing:.2px;color:#c9d4e4}
+  .ct-price{font-size:26px;font-weight:800;letter-spacing:-.8px;line-height:1.15;color:#fff}
+  .ct-right{text-align:right}
+  .ct-chg{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:4px 9px;border-radius:20px;background:rgba(239,68,68,.14);color:#ef4444}
+  .ct-chg.up{background:rgba(34,197,94,.14);color:#22c55e}
+  .ct-live{font-size:10px;color:#7f8ea6;margin-top:6px;display:flex;gap:4px;justify-content:flex-end;align-items:center}
+  .ct-live i{width:6px;height:6px;border-radius:50%;background:#22c55e;display:inline-block;animation:ctPulse 1.6s infinite}
+  @keyframes ctPulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .ct-modes{display:flex;gap:8px;align-items:center;margin:4px 0 8px}
+  .ct-mode{flex:0 0 auto;padding:7px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.10);background:transparent;color:#93a3bb;font-size:11px;font-weight:800;letter-spacing:.6px;cursor:pointer}
+  .ct-mode.act{background:#1b2430;color:#fff;border-color:rgba(255,255,255,.22)}
+  .ct-trend{margin-left:auto;font-size:10.5px;font-weight:800;letter-spacing:.4px;padding:5px 9px;border-radius:20px;background:rgba(239,68,68,.12);color:#ef4444}
+  .ct-trend.up{background:rgba(34,197,94,.12);color:#22c55e}
+  .ct-chartwrap{border-radius:14px;overflow:hidden;background:#080c11;border:1px solid rgba(255,255,255,.07);padding:6px 0}
+  #ctChart{width:100%;display:block}
+  .ct-pairs{display:flex;gap:7px;overflow-x:auto;margin:11px 0 4px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .ct-pairbtn{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:20px;border:1px solid rgba(255,255,255,.09);background:transparent;color:#93a3bb;font-size:12px;font-weight:700;cursor:pointer}
+  .ct-pairbtn.act{background:#151d27;color:#fff;border-color:rgba(255,255,255,.24)}
+  .ct-pairbtn b{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .ct-amtrow{display:flex;gap:9px;align-items:center;margin:12px 0 4px}
+  .ct-amt{flex:1;position:relative}
+  .ct-amt input{width:100%;padding:13px 46px 13px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.10);background:#0e141b;color:#fff;font-size:16px;font-weight:700}
+  .ct-amt span{position:absolute;right:13px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:800;color:#7f8ea6}
+  .ct-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 4px}
+  .ct-btn{border:0;border-radius:13px;padding:15px 8px;font-size:15px;font-weight:900;letter-spacing:.7px;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .ct-btn small{font-size:10px;font-weight:800;opacity:.85;letter-spacing:.4px}
+  .ct-sell{background:linear-gradient(180deg,#ef4444,#c81e1e)}
+  .ct-buy{background:linear-gradient(180deg,#22c55e,#15803d)}
+  .ct-err{color:#ff6b6b;font-size:12.5px;margin:6px 0 0;min-height:16px}
+  .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
 <body>
@@ -468,6 +503,44 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
     <h2>My Trades</h2>
     <div class="card" id="tradeHistory"></div>
+  </div>
+
+
+  <!-- CRYPTO TRADING (2026-12-14) — the classic screen above is untouched and one tap away -->
+  <div id="page-trade-crypto" class="screen hidden">
+    <div class="ct-top">
+      <div class="ct-pair">
+        <div class="ct-ic" id="ctIc">&#8383;</div>
+        <div>
+          <div class="ct-sym" id="ctSymLbl">BTC / USD</div>
+          <div class="ct-price" id="ctPrice">--</div>
+        </div>
+      </div>
+      <div class="ct-right">
+        <div class="ct-chg" id="ctChg">0.00%</div>
+        <div class="ct-live"><i></i>live &middot; auto</div>
+      </div>
+    </div>
+    <div class="ct-modes">
+      <button class="ct-mode" id="ctModeLine" onclick="ctSetMode('line')">LINE</button>
+      <button class="ct-mode act" id="ctModeCand" onclick="ctSetMode('candles')">CANDLES</button>
+      <div class="ct-trend" id="ctTrend">TREND</div>
+    </div>
+    <div class="ct-chartwrap"><canvas id="ctChart" width="700" height="330"></canvas></div>
+    <div class="ct-pairs" id="ctPairs"></div>
+    <div class="ct-amtrow">
+      <div class="ct-amt">
+        <input id="ctAmount" type="number" inputmode="decimal" placeholder="Investment amount" oninput="ctEquiv()">
+        <span id="ctCurLbl">USDT</span>
+      </div>
+    </div>
+    <p class="copyhint" id="ctEquivHint" style="margin:2px 0 0"></p>
+    <div class="ct-err" id="ctErr"></div>
+    <div class="ct-btns">
+      <button class="ct-btn ct-sell" onclick="ctTrade('down')">SELL<small>90%</small></button>
+      <button class="ct-btn ct-buy" onclick="ctTrade('up')">BUY<small>90%</small></button>
+    </div>
+    <a class="ct-switch" onclick="setTradeUiLocal('classic')">Switch back to the classic interface</a>
   </div>
 
   <!-- WITHDRAW -->
@@ -1224,13 +1297,183 @@ function enterApp(){
   $('tabbar').classList.remove('hidden');
   go('home'); refreshState();
 }
+
+/* ── Crypto trading screen (2026-12-14) ──────────────────────────────────────
+   Added alongside the classic trade page, never replacing it. Bammi can switch
+   back with the link on this screen, or the admin command OATUI:CLASSIC. */
+let ctCandles = [], ctMode = 'candles', ctSym = 'BTC', ctItv = '1m', ctTimer = null, ctPrevClose = null;
+const CT_PAIRS = [
+  { s:'BTC', n:'Bitcoin',  c:'#f7931a', g:'&#8383;' },
+  { s:'ETH', n:'Ethereum', c:'#627eea', g:'&#926;' },
+  { s:'SOL', n:'Solana',   c:'#14f195', g:'S' },
+  { s:'BNB', n:'BNB',      c:'#f3ba2f', g:'B' },
+  { s:'XRP', n:'XRP',      c:'#23292f', g:'X' }
+];
+function tradeUiMode(){
+  const o = localStorage.getItem('oat_trade_ui');
+  if(o === 'crypto' || o === 'classic') return o;
+  return (STATE && STATE.tradeUi === 'crypto') ? 'crypto' : 'classic';
+}
+function setTradeUiLocal(m){ localStorage.setItem('oat_trade_ui', m); window.__ctForceClassic = false; go('trade'); }
+function ctErr(msg){ const e = $('ctErr'); if(e) e.textContent = msg || ''; }
+function ctSetMode(m){
+  ctMode = m;
+  $('ctModeLine').classList.toggle('act', m === 'line');
+  $('ctModeCand').classList.toggle('act', m === 'candles');
+  ctDraw();
+}
+function ctPickPair(sym){ ctSym = sym; ctBoot(); }
+function ctEquiv(){
+  const cur = userCur(), v = parseFloat(($('ctAmount').value || '').replace(/,/g, ''));
+  const h = $('ctEquivHint');
+  if(!h) return;
+  if(!v){ h.textContent = ''; return; }
+  h.textContent = cur === 'USDT' ? '' : ('≈ ' + fmtInCur(usdtFromCur(v, cur)) + ' USDT');
+}
+function ctPaintPairs(){
+  const box = $('ctPairs'); if(!box) return;
+  box.innerHTML = CT_PAIRS.map(function(p){
+    return '<button class="ct-pairbtn' + (p.s === ctSym ? ' act' : '') + '" onclick="ctPickPair(\'' + p.s + '\')">'
+      + '<b style="background:' + p.c + '"></b>' + p.s + '</button>';
+  }).join('');
+  const meta = CT_PAIRS.filter(function(x){ return x.s === ctSym; })[0] || CT_PAIRS[0];
+  const ic = $('ctIc');
+  if(ic){ ic.innerHTML = meta.g; ic.style.background = meta.c; }
+  $('ctSymLbl').textContent = ctSym + ' / USD';
+  const cl = $('ctCurLbl'); if(cl) cl.textContent = userCur();
+}
+async function ctBoot(){
+  if(!U) return;
+  ctPaintPairs();
+  ctEquiv();
+  await ctLoad();
+  if(ctTimer) clearInterval(ctTimer);
+  ctTimer = setInterval(function(){
+    if($('page-trade-crypto') && !$('page-trade-crypto').classList.contains('hidden')) ctLoad();
+  }, 6000);
+}
+async function ctLoad(){
+  try {
+    const r = await fetch('/api/oat-app/chart?symbol=' + ctSym + '&interval=' + ctItv + '&limit=90');
+    const j = await r.json();
+    if(j && j.success && j.candles && j.candles.length){
+      if(ctCandles.length) ctPrevClose = ctCandles[ctCandles.length - 1].c;
+      ctCandles = j.candles;
+      ctDraw();
+    }
+  } catch(e){ /* keep the last chart on screen rather than blanking it */ }
+}
+function ctDraw(){
+  const cv = $('ctChart'); if(!cv || !ctCandles.length) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth || 700, H = 330;
+  if(cv.width !== Math.floor(W * dpr)){ cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr); }
+  cv.style.height = H + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const AX = 66, chartW = W - AX;
+  const cs = ctCandles;
+  let hi = -Infinity, lo = Infinity;
+  cs.forEach(function(c){ if(c.h > hi) hi = c.h; if(c.l < lo) lo = c.l; });
+  const padV = (hi - lo) * 0.12 || 1;
+  hi += padV; lo -= padV;
+  const yOf = function(v){ return H - ((v - lo) / (hi - lo)) * H; };
+  const cw = chartW / cs.length;
+  const last = cs[cs.length - 1];
+  const first = cs[0];
+  const up = last.c >= first.o;
+  const main = up ? '#22c55e' : '#ef4444';
+
+  // grid
+  ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+  for(let i = 0; i <= 4; i++){
+    const y = (H * i / 4);
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(chartW, y); ctx.stroke();
+    const val = hi - (hi - lo) * (i / 4);
+    ctx.fillStyle = '#5d6b80'; ctx.font = '10px system-ui,sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(val >= 1000 ? val.toFixed(2) : val.toFixed(4), chartW + 8, y + 3.5);
+  }
+
+  if(ctMode === 'candles'){
+    const bodyW = Math.max(1.5, cw * 0.62);
+    cs.forEach(function(c, i){
+      const x = i * cw + cw / 2;
+      const col = c.c >= c.o ? '#22c55e' : '#ef4444';
+      ctx.strokeStyle = col; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, yOf(c.h)); ctx.lineTo(x, yOf(c.l)); ctx.stroke();
+      ctx.fillStyle = col;
+      const yTop = yOf(Math.max(c.o, c.c)), yBot = yOf(Math.min(c.o, c.c));
+      ctx.fillRect(x - bodyW / 2, yTop, bodyW, Math.max(1.5, yBot - yTop));
+    });
+  } else {
+    ctx.beginPath();
+    cs.forEach(function(c, i){
+      const x = i * cw + cw / 2, y = yOf(c.c);
+      if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = main; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, up ? 'rgba(34,197,94,.22)' : 'rgba(239,68,68,.22)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.lineTo((cs.length - 1) * cw + cw / 2, H); ctx.lineTo(cw / 2, H); ctx.closePath();
+    ctx.fillStyle = grad; ctx.fill();
+  }
+
+  // current price line, like the reference: dashed yellow with a label box on the axis
+  const py = yOf(last.c);
+  ctx.save();
+  ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(chartW, py); ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#f5c518';
+  ctx.fillRect(chartW + 2, py - 9, AX - 4, 18);
+  ctx.fillStyle = '#0b0f14'; ctx.font = 'bold 10.5px system-ui,sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(last.c >= 1000 ? last.c.toFixed(2) : last.c.toFixed(4), chartW + AX / 2, py + 3.5);
+
+  // header numbers
+  const prev = ctPrevClose || cs[Math.max(0, cs.length - 2)].c;
+  const chg = ((last.c - prev) / prev) * 100;
+  const pEl = $('ctPrice');
+  if(pEl) pEl.textContent = '$' + last.c.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: last.c < 1 ? 6 : 2 });
+  const cEl = $('ctChg');
+  if(cEl){
+    cEl.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%';
+    cEl.classList.toggle('up', chg >= 0);
+  }
+  const tEl = $('ctTrend');
+  if(tEl){
+    tEl.textContent = (up ? 'TREND UP +' : 'TREND DOWN ') + Math.abs(chg).toFixed(2) + '%';
+    tEl.classList.toggle('up', up);
+  }
+}
+async function ctTrade(side){
+  ctErr('');
+  const cur = userCur();
+  const v = parseFloat(($('ctAmount').value || '').replace(/,/g, ''));
+  if(!v) return ctErr('Enter an amount.');
+  selTradeAsset(ctSym);
+  $('trAmount').value = v;
+  await startTrade();
+  const e = $('trErr') ? ($('trErr').textContent || '').trim() : '';
+  if(e) return ctErr(e);
+  $('ctAmount').value = ''; ctEquiv();
+  window.__ctForceClassic = true;   // the live trade card lives on the classic screen
+  go('trade');
+  window.__ctForceClassic = false;
+}
+
 function go(p){
+  if(p === 'trade' && tradeUiMode() === 'crypto' && !window.__ctForceClassic) p = 'trade-crypto';
   document.querySelectorAll('#app .screen').forEach(s=>s.classList.add('hidden'));
   $('page-'+p).classList.remove('hidden');
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('act', t.dataset.p===p));
   if(timer){clearInterval(timer); timer=null;}
   if(chartTimer){clearInterval(chartTimer); chartTimer=null;}
+  if(ctTimer){clearInterval(ctTimer); ctTimer=null;}
   if(p==='trade') paintTrade();
+  if(p==='trade-crypto') ctBoot();
   if(p==='support') loadThread();
   if(p==='traders') loadTraders('week');
   if(p==='deposit') paintDep();
@@ -1350,6 +1593,10 @@ async function refreshState(){
   const d = await post('/api/oat-app/state', {uid});
   if(!d.success){ localStorage.removeItem('oat_uid'); location.reload(); return; }
   STATE = d; U = d.user;
+  // which trading screen the admin has chosen; localStorage can override it per device
+  fetch('/api/oat-app/trade-ui').then(function(r){return r.json();}).then(function(j){
+    if(j && j.success && STATE) STATE.tradeUi = j.mode;
+  }).catch(function(){});
   // Bammi, 2026-11-23: trade timers must follow the SERVER clock. His phone ran about 25 seconds
   // behind it, so a fresh 5 minute trade showed 5:25 and a negative profit until the phone caught up.
   if(d.serverNow) window.SRV_OFFSET = Number(d.serverNow) - Date.now();
