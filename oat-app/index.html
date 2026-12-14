@@ -312,6 +312,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .ct-sell{background:linear-gradient(180deg,#ef4444,#c81e1e)}
   .ct-buy{background:linear-gradient(180deg,#22c55e,#15803d)}
   .ct-err{color:#ff6b6b;font-size:12.5px;margin:6px 0 0;min-height:16px}
+
+  .ct-meta{font-size:11px;color:#7f8ea6;margin-top:3px}
+  .ct-ic img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+  .ct-logo{width:16px;height:16px;border-radius:50%;object-fit:cover;display:block}
+  .ct-chartwrap{position:relative}
+  #ctChart{touch-action:none;cursor:crosshair}
+  .ct-zoom{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:5px}
+  .ct-zoom button{width:28px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.14);
+    background:rgba(11,15,20,.82);color:#c9d4e4;font-size:15px;font-weight:800;line-height:1;cursor:pointer}
+  .ct-zoom button:active{background:rgba(40,52,68,.95)}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
@@ -515,6 +525,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
         <div class="ct-ic" id="ctIc">&#8383;</div>
         <div>
           <div class="ct-sym" id="ctSymLbl">BTC / USD</div>
+          <div class="ct-meta" id="ctMeta"></div>
           <div class="ct-price" id="ctPrice">--</div>
         </div>
       </div>
@@ -528,7 +539,14 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <button class="ct-mode act" id="ctModeCand" onclick="ctSetMode('candles')">CANDLES</button>
       <div class="ct-trend" id="ctTrend">TREND</div>
     </div>
-    <div class="ct-chartwrap"><canvas id="ctChart" width="700" height="330"></canvas></div>
+    <div class="ct-chartwrap">
+      <canvas id="ctChart" width="700" height="330"></canvas>
+      <div class="ct-zoom">
+        <button type="button" onclick="ctSetZoom(ctZoom*0.7)" aria-label="Zoom in">+</button>
+        <button type="button" onclick="ctSetZoom(ctZoom*1.4)" aria-label="Zoom out">&minus;</button>
+        <button type="button" onclick="ctResetZoom()" aria-label="Reset zoom">&#8634;</button>
+      </div>
+    </div>
     <input id="ctSearch" class="amount-input" type="text" placeholder="Search pairs: BTC, SOL, PEPE..."
       oninput="ctSearch(this.value)" style="text-align:left;font-weight:500;font-size:12.5px;padding:9px 13px;margin:10px 0 0;width:100%;box-sizing:border-box">
     <div class="ct-pairs" id="ctPairs"></div>
@@ -1306,6 +1324,64 @@ function enterApp(){
    Added alongside the classic trade page, never replacing it. Bammi can switch
    back with the link on this screen, or the admin command OATUI:CLASSIC. */
 let ctCandles = [], ctMode = 'candles', ctSym = 'BTC', ctItv = '1m', ctTimer = null, ctPrevClose = null;
+let CT_META = {}, ctZoom = 90, ctOffset = 0, ctTouch = null;
+function ctFmtVol(v){
+  v = Number(v) || 0;
+  if(v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+  if(v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if(v >= 1e3) return (v / 1e3).toFixed(2) + 'K';
+  return String(Math.round(v));
+}
+async function ctLoadMeta(){
+  try {
+    const r = await fetch('/api/oat-app/coinmeta');
+    const j = await r.json();
+    if(j && j.coins && Object.keys(j.coins).length){ CT_META = j.coins; ctPaintPairs(); ctDraw(); }
+  } catch(e){}
+}
+function ctLogo(sym, cls){
+  const m = CT_META[sym];
+  if(m && m.img) return '<img class="' + cls + '" src="' + m.img + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">';
+  return '<b style="background:' + (CT_COLOR[sym] || '#3b4a5f') + '"></b>';
+}
+function ctClamp(){
+  const total = ctCandles.length || 90;
+  ctZoom = Math.max(15, Math.min(Math.round(ctZoom), total));
+  ctOffset = Math.max(0, Math.min(Math.round(ctOffset), total - ctZoom));
+}
+function ctSetZoom(z){ ctZoom = z; ctClamp(); ctDraw(); }
+function ctResetZoom(){ ctZoom = Math.min(90, ctCandles.length || 90); ctOffset = 0; ctDraw(); }
+function ctBindZoom(){
+  const cv = $('ctChart'); if(!cv || cv.__zb) return; cv.__zb = true;
+  cv.addEventListener('touchstart', function(e){
+    if(e.touches.length === 2){
+      ctTouch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), zoom: ctZoom, pan: false };
+    } else if(e.touches.length === 1){
+      ctTouch = { x: e.touches[0].clientX, off: ctOffset, pan: true };
+    }
+  }, { passive: true });
+  cv.addEventListener('touchmove', function(e){
+    if(!ctTouch) return;
+    if(e.touches.length === 2 && ctTouch.d){
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if(d > 0){ ctZoom = ctTouch.zoom * (ctTouch.d / d); ctClamp(); ctDraw(); }
+      e.preventDefault();
+    } else if(e.touches.length === 1 && ctTouch.pan){
+      const dx = e.touches[0].clientX - ctTouch.x;
+      const cw = (cv.clientWidth - 66) / Math.max(1, ctZoom);
+      ctOffset = ctTouch.off + dx / cw;
+      ctClamp(); ctDraw();
+      e.preventDefault();
+    }
+  }, { passive: false });
+  cv.addEventListener('touchend', function(){ ctTouch = null; });
+  cv.addEventListener('touchcancel', function(){ ctTouch = null; });
+  cv.addEventListener('wheel', function(e){
+    e.preventDefault();
+    ctZoom = ctZoom * (e.deltaY > 0 ? 1.12 : 0.89);
+    ctClamp(); ctDraw();
+  }, { passive: false });
+}
 const CT_COLOR = { BTC:'#f7931a', ETH:'#627eea', BNB:'#f3ba2f', SOL:'#14f195', XRP:'#4a90d9',
   ADA:'#0033ad', DOGE:'#c2a633', TRX:'#ef0027', TON:'#0098ea', LINK:'#2a5ada', AVAX:'#e84142', DOT:'#e6007a',
   MATIC:'#8247e5', LTC:'#345d9d', SHIB:'#f00500', NEAR:'#00ec97', ATOM:'#4b5c8c', UNI:'#ff007a', XLM:'#7d00ff',
@@ -1356,12 +1432,18 @@ function ctPaintPairs(){
   box.innerHTML = list.length
     ? list.map(function(p){
         return '<button class="ct-pairbtn' + (p.s === ctSym ? ' act' : '') + '" onclick="ctPickPair(\'' + p.s + '\')">'
-          + '<b style="background:' + p.c + '"></b>' + p.s + '</button>';
+          + ctLogo(p.s, 'ct-logo') + p.s + '</button>';
       }).join('')
     : '<span style="color:#7f8ea6;font-size:12px;padding:6px 2px">No pair matches</span>';
   const meta = CT_PAIRS.filter(function(x){ return x.s === ctSym; })[0] || CT_PAIRS[0];
   const ic = $('ctIc');
-  if(ic){ ic.textContent = ctSym; ic.style.background = meta.c; }
+  const mm = CT_META[ctSym];
+  if(ic){
+    if(mm && mm.img){ ic.innerHTML = '<img src="' + mm.img + '" alt="">'; ic.style.background = 'transparent'; }
+    else { ic.textContent = ctSym; ic.style.background = meta.c; }
+  }
+  const mt = $('ctMeta');
+  if(mt) mt.textContent = mm ? (mm.name + ' · Vol ' + ctFmtVol(mm.vol)) : '';
   $('ctSymLbl').textContent = ctSym + ' / USD';
   const cl = $('ctCurLbl'); if(cl) cl.textContent = userCur();
 }
@@ -1369,6 +1451,8 @@ function ctSearch(v){ ctFilter = v || ''; ctPaintPairs(); }
 async function ctBoot(){
   if(!U) return;
   ctPaintPairs();
+  ctBindZoom();
+  if(!Object.keys(CT_META).length) ctLoadMeta();
   ctEquiv();
   await ctLoad();
   if(ctTimer) clearInterval(ctTimer);
@@ -1398,7 +1482,13 @@ function ctDraw(){
   ctx.clearRect(0, 0, W, H);
 
   const AX = 66, chartW = W - AX;
-  const cs = ctCandles;
+  // the window is the last ctZoom candles minus however far he has panned back
+  ctClamp();
+  const total = ctCandles.length;
+  const endIx = total - ctOffset;
+  const startIx = Math.max(0, endIx - ctZoom);
+  const cs = ctCandles.slice(startIx, endIx);
+  if(!cs.length) return;
   let hi = -Infinity, lo = Infinity;
   cs.forEach(function(c){ if(c.h > hi) hi = c.h; if(c.l < lo) lo = c.l; });
   const padV = (hi - lo) * 0.12 || 1;
@@ -1406,8 +1496,9 @@ function ctDraw(){
   const yOf = function(v){ return H - ((v - lo) / (hi - lo)) * H; };
   const cw = chartW / cs.length;
   const last = cs[cs.length - 1];
+  const live = ctCandles[ctCandles.length - 1];
   const first = cs[0];
-  const up = last.c >= first.o;
+  const up = live.c >= first.o;
   const main = up ? '#22c55e' : '#ef4444';
 
   // grid
@@ -1446,21 +1537,23 @@ function ctDraw(){
   }
 
   // current price line, like the reference: dashed yellow with a label box on the axis
-  const py = yOf(last.c);
-  ctx.save();
-  ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-  ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(chartW, py); ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = '#f5c518';
-  ctx.fillRect(chartW + 2, py - 9, AX - 4, 18);
-  ctx.fillStyle = '#0b0f14'; ctx.font = 'bold 10.5px system-ui,sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(last.c >= 1000 ? last.c.toFixed(2) : last.c.toFixed(4), chartW + AX / 2, py + 3.5);
+  if(live.c >= lo && live.c <= hi){
+    const py = yOf(live.c);
+    ctx.save();
+    ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(chartW, py); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#f5c518';
+    ctx.fillRect(chartW + 2, py - 9, AX - 4, 18);
+    ctx.fillStyle = '#0b0f14'; ctx.font = 'bold 10.5px system-ui,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(live.c >= 1000 ? live.c.toFixed(2) : live.c.toFixed(4), chartW + AX / 2, py + 3.5);
+  }
 
   // header numbers
-  const prev = ctPrevClose || cs[Math.max(0, cs.length - 2)].c;
-  const chg = ((last.c - prev) / prev) * 100;
+  const prev = ctPrevClose || ctCandles[Math.max(0, ctCandles.length - 2)].c;
+  const chg = ((live.c - prev) / prev) * 100;
   const pEl = $('ctPrice');
-  if(pEl) pEl.textContent = '$' + last.c.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: last.c < 1 ? 6 : 2 });
+  if(pEl) pEl.textContent = '$' + live.c.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: live.c < 1 ? 6 : 2 });
   const cEl = $('ctChg');
   if(cEl){
     cEl.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%';

@@ -3466,6 +3466,35 @@ async function setTradeUi(mode) {
 app.get('/api/oat-app/trade-ui', async (req, res) => {
   res.json({ success: true, mode: await getTradeUi() });
 });
+// Real coin logos, names and 24h volume for the pair list, one cached call for all coins.
+let _coinMeta = { ts: 0, data: {} };
+app.get('/api/oat-app/coinmeta', async (req, res) => {
+  try {
+    if (Date.now() - _coinMeta.ts < 600000 && Object.keys(_coinMeta.data).length) {
+      return res.json({ success: true, coins: _coinMeta.data, cached: true });
+    }
+    const map = {};
+    for (const page of [1, 2, 3]) {
+      const r = await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&per_page=250&page=' + page + '&sparkline=false', {
+        signal: AbortSignal.timeout(8000), headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' }
+      });
+      if (!r.ok) break;
+      const j = await r.json();
+      if (!Array.isArray(j) || !j.length) break;
+      for (const c of j) {
+        const sym = String(c.symbol || '').toUpperCase();
+        if (sym && !map[sym]) map[sym] = { img: c.image || null, vol: Number(c.total_volume || 0), chg: Number(c.price_change_percentage_24h || 0), name: c.name || sym };
+      }
+      if (j.length < 250) break;
+    }
+    if (Object.keys(map).length) _coinMeta = { ts: Date.now(), data: map };
+    res.json({ success: true, coins: Object.keys(map).length ? map : _coinMeta.data });
+  } catch (e) {
+    console.warn('[coinmeta]', e.message);
+    res.json({ success: false, coins: _coinMeta.data || {} });
+  }
+});
+
 // Live candles for the crypto screen. Binance public data, no key, cached 10s so a
 // busy screen cannot hammer the upstream.
 // Binance blocks this region (HTTP 451 from a US IP), which is why the first version of
