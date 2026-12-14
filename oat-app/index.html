@@ -565,7 +565,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
         <div class="ct-live"><i></i>live &middot; auto</div>
       </div>
     </div>
-    <div class="ct-tabs">
+    <div class="ct-tabs" id="ctTabs">
       <button class="ct-tab act" id="ctTabManual" onclick="ctSetTab('manual')">MANUAL</button>
       <button class="ct-tab" id="ctTabAlgo" onclick="ctSetTab('algo')">ALGORITHM</button>
     </div>
@@ -609,6 +609,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
         </div>
         <div class="ct-act-live"><i></i>LIVE</div>
       </div>
+      <div style="margin:0 0 8px"><span class="ct-badge-algo hidden" id="ctActAlgo">ALGORITHM</span></div>
       <div class="ct-act-profit">
         <div class="ct-act-lbl">Live profit</div>
         <div class="ct-act-val" id="ctActProfit">+0.00</div>
@@ -1505,6 +1506,10 @@ function ctRenderActive(){
   const a = ctActiveTrade();
   const card = $('ctActive'), bar = $('ctTradeBar');
   if(card) card.classList.toggle('hidden', !a);
+  const badge = $('ctActAlgo');
+  if(badge) badge.classList.toggle('hidden', !ctAlgoState().on);
+  const tabsEl = $('ctTabs');
+  if(tabsEl) tabsEl.classList.toggle('hidden', !!a);
   ctPaintBars();
   if(ctActTimer){ clearInterval(ctActTimer); ctActTimer = null; }
   if(!a) return;
