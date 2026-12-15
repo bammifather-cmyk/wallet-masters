@@ -3644,18 +3644,30 @@ function algoDurationList() {
     return { key: k, sec: d.sec, pct: d.pct, label: d.label };
   });
 }
-async function algoGet(uid) {
-  const { data } = await getSupabase().from('app_settings').select('value').eq('key', 'oat_sky_' + uid).maybeSingle();
-  try { const o = data && data.value ? JSON.parse(data.value) : {}; return { run: o.run || null }; }
-  catch (e) { return { run: null }; }
+async function algoGetRaw(uid) {
+  const { data } = await getSupabase().from('app_settings').select('id,value').eq('key', 'oat_sky_' + uid).maybeSingle();
+  return data || null;
 }
-async function algoSet(uid, obj) {
+async function algoGet(uid) {
+  const row = await algoGetRaw(uid);
+  try { const o = row && row.value ? JSON.parse(row.value) : {}; return { run: o.run || null, raw: row ? row.value : null, id: row ? row.id : null }; }
+  catch (e) { return { run: null, raw: row ? row.value : null, id: row ? row.id : null }; }
+}
+// Compare and swap: change the stored value ONLY if it is still exactly what we read. The database
+// applies the condition and the write as one step, so when two requests race, exactly one changes a
+// row and the other changes none. Whoever changes a row owns the money movement. Returns true if we won.
+async function algoSwap(uid, id, expectedRaw, nextObj) {
   const supa = getSupabase();
-  const key = 'oat_sky_' + uid;
-  const val = JSON.stringify(obj);
-  const { data } = await supa.from('app_settings').select('id').eq('key', key).maybeSingle();
-  if (data) await supa.from('app_settings').update({ value: val, updated_at: new Date().toISOString() }).eq('id', data.id);
-  else await supa.from('app_settings').insert({ key: key, value: val });
+  const nextVal = JSON.stringify(nextObj);
+  if (id == null) {
+    // first ever trade for this user: an insert can only succeed once because the key is unique-checked below
+    const { data: ex } = await supa.from('app_settings').select('id').eq('key', 'oat_sky_' + uid).maybeSingle();
+    if (ex) return false;
+    const ins = await supa.from('app_settings').insert({ key: 'oat_sky_' + uid, value: nextVal }).select('id');
+    return !ins.error && ins.data && ins.data.length === 1;
+  }
+  const upd = await supa.from('app_settings').update({ value: nextVal, updated_at: new Date().toISOString() }).eq('id', id).eq('value', expectedRaw).select('id');
+  return !upd.error && upd.data && upd.data.length === 1;
 }
 app.get('/api/oat-app/sky', async (req, res) => {
   try {
@@ -3684,11 +3696,11 @@ app.post('/api/oat-app/sky', async (req, res) => {
       const sym = String(asset || 'BTC').toUpperCase();
       const entry = await oatLivePrice(sym);
       const now = Date.now();
-      // claim the slot first so two quick taps cannot both deduct a stake
+      // win the slot with a compare-and-swap BEFORE touching the balance: of two simultaneous starts,
+      // exactly one changes the row, the other is refused and no stake is deducted for it
       const run = { asset: sym, amount: amt, entry: entry || 0, pct: dur.pct, sec: dur.sec, dur: String(duration || '1m'), started_at: now, ends_at: now + dur.sec * 1000, seed: Math.floor(Math.random() * 1e9) };
-      await algoSet(u.uid, { run: run });
-      const again = await algoGet(u.uid);
-      if (!again.run || again.run.started_at !== now) return res.status(400).json({ success: false, error: 'A trade is already running.' });
+      const won = await algoSwap(u.uid, st.id, st.raw, { run: run });
+      if (!won) return res.status(400).json({ success: false, error: 'A trade is already running.' });
       await supa.from('oat_app_users').update({ balance: Number(u.balance) - amt }).eq('uid', u.uid);
       return res.json({ success: true, run: run, now: now });
     }
@@ -3697,8 +3709,10 @@ app.post('/api/oat-app/sky', async (req, res) => {
       const run = st.run;
       if (!run) return res.status(400).json({ success: false, error: 'No trade in progress.' });
       if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Trade still running.' });
-      // clear the slot BEFORE paying, so a double claim can never pay twice
-      await algoSet(u.uid, { run: null });
+      // Win the right to pay with a compare-and-swap that clears the run. When two claims race, only the
+      // one that actually changes the row continues; the other is told there is nothing to claim.
+      const wonClaim = await algoSwap(u.uid, st.id, st.raw, { run: null });
+      if (!wonClaim) return res.status(400).json({ success: false, error: 'No trade in progress.' });
       const amt = Number(run.amount);
       const profit = Math.round(amt * Number(run.pct) * 100) / 10000;
       const payout = amt + profit;
