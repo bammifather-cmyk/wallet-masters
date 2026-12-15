@@ -3617,28 +3617,39 @@ app.post('/api/oat-app/position', async (req, res) => {
   } catch (e) { console.error('[POS] post:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
-// ── SKYROCKET ALGORITHM: automatic short trades with a scripted rally ────────
-// Owner spec (2026-12-14): no SELL/BUY. The user enters an amount and the algorithm trades
-// for them. Normal traders: short runs, Elite traders: longer runs and a far higher daily
-// allowance. The server owns duration and outcome so a client cannot shorten or inflate it.
-const SKY_MIN = 100;
-const SKY_NORMAL = { secMin: 10, secMax: 15, pctMin: 3, pctMax: 8,  perDay: 6 };
-const SKY_ELITE  = { secMin: 30, secMax: 60, pctMin: 5, pctMax: 12, perDay: 50 };
-function skyTier(totalProfit) {
-  const b = oatBadge(totalProfit);
-  return b && b.tier === 'rank' ? SKY_ELITE : SKY_NORMAL;
+// ── ALGORITHM TRADING: automatic trades with a chosen duration ───────────────
+// Owner spec (2026-12-15): no limit on how many trades anyone can place, and the trader picks how
+// long a trade runs. The server owns the duration table, the outcome and the money, so a client
+// can neither invent a duration nor inflate a payout.
+//
+// PAYOUT DESIGN (do not casually change): gain per trade is roughly proportional to time held, at
+// about 2.4 to 2.9 percent per hour. That is the hourly equivalent of the classic 24 hour 2x trade
+// (2.93 percent per hour compounding). Because the rate per hour is about the same at every
+// duration, nobody gains by spamming short trades: repeated back to back for a full day, every
+// duration stays between 1.70x and 1.81x. The first draft used larger short-trade percentages and
+// compounded to 10.9x per HOUR when spammed, which is why the table below is fixed server side.
+const ALGO_MIN = 100;
+const ALGO_DURATIONS = {
+  '1m':  { sec: 60,     pct: 0.04,  label: '1 minute'   },
+  '5m':  { sec: 300,    pct: 0.20,  label: '5 minutes'  },
+  '15m': { sec: 900,    pct: 0.60,  label: '15 minutes' },
+  '1h':  { sec: 3600,   pct: 2.40,  label: '1 hour'     },
+  '4h':  { sec: 14400,  pct: 10.40, label: '4 hours'    },
+  '12h': { sec: 43200,  pct: 32.00, label: '12 hours'   },
+  '24h': { sec: 86400,  pct: 70.00, label: '24 hours'   }
+};
+function algoDurationList() {
+  return Object.keys(ALGO_DURATIONS).map(function (k) {
+    const d = ALGO_DURATIONS[k];
+    return { key: k, sec: d.sec, pct: d.pct, label: d.label };
+  });
 }
-function skyDayKey(ts) {
-  // calendar day in Africa/Lagos (UTC+1, no DST)
-  return new Date((ts || Date.now()) + 3600000).toISOString().slice(0, 10);
-}
-function skyRand(a, b) { return a + Math.random() * (b - a); }
-async function skyGet(uid) {
+async function algoGet(uid) {
   const { data } = await getSupabase().from('app_settings').select('value').eq('key', 'oat_sky_' + uid).maybeSingle();
-  try { return data && data.value ? JSON.parse(data.value) : { day: skyDayKey(), count: 0, run: null }; }
-  catch (e) { return { day: skyDayKey(), count: 0, run: null }; }
+  try { const o = data && data.value ? JSON.parse(data.value) : {}; return { run: o.run || null }; }
+  catch (e) { return { run: null }; }
 }
-async function skySet(uid, obj) {
+async function algoSet(uid, obj) {
   const supa = getSupabase();
   const key = 'oat_sky_' + uid;
   const val = JSON.stringify(obj);
@@ -3646,67 +3657,56 @@ async function skySet(uid, obj) {
   if (data) await supa.from('app_settings').update({ value: val, updated_at: new Date().toISOString() }).eq('id', data.id);
   else await supa.from('app_settings').insert({ key: key, value: val });
 }
-function skyNormalise(st) {
-  const today = skyDayKey();
-  if (!st || st.day !== today) return { day: today, count: 0, run: (st && st.run) || null };
-  return st;
-}
-function skyView(st, tier) {
-  const used = Number(st.count || 0);
-  return { used: used, limit: tier.perDay, left: Math.max(0, tier.perDay - used), secMin: tier.secMin, secMax: tier.secMax };
-}
 app.get('/api/oat-app/sky', async (req, res) => {
   try {
     const u = await oatAppFindUser(String(req.query.uid || ''));
     if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
-    const tier = skyTier(u.total_profit);
-    const st = skyNormalise(await skyGet(u.uid));
-    res.json({ success: true, elite: tier === SKY_ELITE, quota: skyView(st, tier), run: st.run || null, now: Date.now(), min: SKY_MIN });
-  } catch (e) { console.error('[SKY] get:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+    const st = await algoGet(u.uid);
+    const b = oatBadge(u.total_profit);
+    res.json({ success: true, elite: !!(b && b.tier === 'rank'), run: st.run || null, durations: algoDurationList(), now: Date.now(), min: ALGO_MIN });
+  } catch (e) { console.error('[ALGO] get:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 app.post('/api/oat-app/sky', async (req, res) => {
   try {
-    const { uid, action, asset, amount } = req.body || {};
+    const { uid, action, asset, amount, duration } = req.body || {};
     const u = await oatAppFindUser(uid);
     if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
     const supa = getSupabase();
-    const tier = skyTier(u.total_profit);
-    let st = skyNormalise(await skyGet(u.uid));
+    const st = await algoGet(u.uid);
 
     if (action === 'start') {
-      if (st.run) return res.status(400).json({ success: false, error: 'A run is already in progress.' });
-      if (st.count >= tier.perDay) return res.status(400).json({ success: false, error: 'Daily limit reached (' + tier.perDay + ' runs). Come back tomorrow.' });
+      if (st.run) return res.status(400).json({ success: false, error: 'A trade is already running.' });
+      const dur = ALGO_DURATIONS[String(duration || '1m')];
+      if (!dur) return res.status(400).json({ success: false, error: 'Choose a trade duration.' });
       const amt = parseFloat(amount);
-      if (!amt || amt < SKY_MIN) return res.status(400).json({ success: false, error: 'Minimum is ' + SKY_MIN + ' USDT.' });
+      if (!amt || amt < ALGO_MIN) return res.status(400).json({ success: false, error: 'Minimum is ' + ALGO_MIN + ' USDT.' });
       if (Number(u.balance) < amt) return res.status(400).json({ success: false, error: 'Insufficient balance.' });
-      const sec = Math.round(skyRand(tier.secMin, tier.secMax));
-      const pct = Math.round(skyRand(tier.pctMin, tier.pctMax) * 100) / 100;
       const sym = String(asset || 'BTC').toUpperCase();
       const entry = await oatLivePrice(sym);
       const now = Date.now();
+      // claim the slot first so two quick taps cannot both deduct a stake
+      const run = { asset: sym, amount: amt, entry: entry || 0, pct: dur.pct, sec: dur.sec, dur: String(duration || '1m'), started_at: now, ends_at: now + dur.sec * 1000, seed: Math.floor(Math.random() * 1e9) };
+      await algoSet(u.uid, { run: run });
+      const again = await algoGet(u.uid);
+      if (!again.run || again.run.started_at !== now) return res.status(400).json({ success: false, error: 'A trade is already running.' });
       await supa.from('oat_app_users').update({ balance: Number(u.balance) - amt }).eq('uid', u.uid);
-      const run = { asset: sym, amount: amt, entry: entry || 0, pct: pct, sec: sec, started_at: now, ends_at: now + sec * 1000, seed: Math.floor(Math.random() * 1e9) };
-      st.run = run;
-      st.count = Number(st.count || 0) + 1;
-      await skySet(u.uid, st);
-      return res.json({ success: true, run: run, quota: skyView(st, tier), now: now });
+      return res.json({ success: true, run: run, now: now });
     }
 
     if (action === 'claim') {
       const run = st.run;
-      if (!run) return res.status(400).json({ success: false, error: 'No run in progress.' });
-      if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Run still in progress.' });
+      if (!run) return res.status(400).json({ success: false, error: 'No trade in progress.' });
+      if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Trade still running.' });
+      // clear the slot BEFORE paying, so a double claim can never pay twice
+      await algoSet(u.uid, { run: null });
       const amt = Number(run.amount);
-      const profit = Math.round(amt * Number(run.pct)) / 100;
+      const profit = Math.round(amt * Number(run.pct) * 100) / 10000;
       const payout = amt + profit;
       const u2 = await oatAppFindUser(u.uid);
       const prevTotal = Number(u2.total_profit || 0);
       const newTotal = prevTotal + profit;
       await supa.from('oat_app_users').update({ balance: Number(u2.balance) + payout, total_profit: newTotal }).eq('uid', u.uid);
-      // history row so it appears in My Trades like every other trade
       await supa.from('oat_app_trades').insert({ uid: u.uid, asset: run.asset, amount: amt, payout_amount: payout, status: 'completed', started_at: run.started_at, ends_at: run.ends_at, claimed_at: Date.now() });
-      st.run = null;
-      await skySet(u.uid, st);
       // 5% team profit to members under this user, same rule as the 24h claim
       try {
         const { data: team } = await supa.from('oat_app_users').select('*').eq('team_leader_uid', u.uid);
@@ -3716,16 +3716,16 @@ app.post('/api/oat-app/sky', async (req, res) => {
           if (!(await oatTeamMemberEligible(supa, m.uid))) continue;
           await supa.from('oat_app_users').update({ balance: Number(m.balance) + share, team_earnings: Number(m.team_earnings) + share }).eq('uid', m.uid);
         }
-      } catch (e) { console.error('[SKY] team share:', e.message); }
+      } catch (e) { console.error('[ALGO] team share:', e.message); }
       const prevBadge = oatBadge(prevTotal), newBadge = oatBadge(newTotal);
       if (newBadge && (!prevBadge || newBadge.tier !== prevBadge.tier)) {
         bot.sendMessage(ADMIN_CHAT_ID, newBadge.emoji + ' <b>' + u.name + '</b> (' + u.uid + ') just reached <b>' + newBadge.label + '</b> status! Lifetime profit: ' + fmtN(newTotal) + ' USDT', { parse_mode: 'HTML' }).catch(() => {});
       }
-      return res.json({ success: true, result: { amount: amt, profit: profit, payout: payout, pct: run.pct, asset: run.asset }, quota: skyView(st, skyTier(newTotal)), balance: Number(u2.balance) + payout });
+      return res.json({ success: true, result: { amount: amt, profit: profit, payout: payout, pct: run.pct, asset: run.asset, dur: run.dur }, balance: Number(u2.balance) + payout });
     }
 
     return res.status(400).json({ success: false, error: 'Unknown action.' });
-  } catch (e) { console.error('[SKY] post:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+  } catch (e) { console.error('[ALGO] post:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
 // Real coin logos, names and 24h volume for the pair list, one cached call for all coins.
