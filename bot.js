@@ -3629,15 +3629,24 @@ app.post('/api/oat-app/position', async (req, res) => {
 // duration stays between 1.70x and 1.81x. The first draft used larger short-trade percentages and
 // compounded to 10.9x per HOUR when spammed, which is why the table below is fixed server side.
 const ALGO_MIN = 100;
+// Owner decision (Bammi, 2026-12-15, option D): the old satisfying profit is back and trading stays
+// unlimited, but the total algorithm profit in one Lagos day is capped at 100 percent of the balance
+// the day started with (so at most 2x a day from trading, the same ceiling as his classic 24 hour rule).
+// Without that ceiling these percentages would compound into absurd money in hours.
+const ALGO_DAILY_PROFIT_MULT = 1.0;
 const ALGO_DURATIONS = {
-  '1m':  { sec: 60,     pct: 0.04,  label: '1 minute'   },
-  '5m':  { sec: 300,    pct: 0.20,  label: '5 minutes'  },
-  '15m': { sec: 900,    pct: 0.60,  label: '15 minutes' },
-  '1h':  { sec: 3600,   pct: 2.40,  label: '1 hour'     },
-  '4h':  { sec: 14400,  pct: 10.40, label: '4 hours'    },
-  '12h': { sec: 43200,  pct: 32.00, label: '12 hours'   },
+  '1m':  { sec: 60,     pct: 5.00,  label: '1 minute'   },
+  '5m':  { sec: 300,    pct: 8.00,  label: '5 minutes'  },
+  '15m': { sec: 900,    pct: 12.00, label: '15 minutes' },
+  '1h':  { sec: 3600,   pct: 20.00, label: '1 hour'     },
+  '4h':  { sec: 14400,  pct: 35.00, label: '4 hours'    },
+  '12h': { sec: 43200,  pct: 55.00, label: '12 hours'   },
   '24h': { sec: 86400,  pct: 70.00, label: '24 hours'   }
 };
+function algoDayKey(ts) {
+  // calendar day in Africa/Lagos (UTC+1, no DST)
+  return new Date((ts || Date.now()) + 3600000).toISOString().slice(0, 10);
+}
 function algoDurationList() {
   return Object.keys(ALGO_DURATIONS).map(function (k) {
     const d = ALGO_DURATIONS[k];
@@ -3650,8 +3659,9 @@ async function algoGetRaw(uid) {
 }
 async function algoGet(uid) {
   const row = await algoGetRaw(uid);
-  try { const o = row && row.value ? JSON.parse(row.value) : {}; return { run: o.run || null, raw: row ? row.value : null, id: row ? row.id : null }; }
-  catch (e) { return { run: null, raw: row ? row.value : null, id: row ? row.id : null }; }
+  let o = {};
+  try { o = row && row.value ? JSON.parse(row.value) : {}; } catch (e) { o = {}; }
+  return { run: o.run || null, day: o.day || null, dayBase: Number(o.dayBase || 0), profitToday: Number(o.profitToday || 0), raw: row ? row.value : null, id: row ? row.id : null };
 }
 // Compare and swap: change the stored value ONLY if it is still exactly what we read. The database
 // applies the condition and the write as one step, so when two requests race, exactly one changes a
@@ -3694,12 +3704,19 @@ app.post('/api/oat-app/sky', async (req, res) => {
       if (!amt || amt < ALGO_MIN) return res.status(400).json({ success: false, error: 'Minimum is ' + ALGO_MIN + ' USDT.' });
       if (Number(u.balance) < amt) return res.status(400).json({ success: false, error: 'Insufficient balance.' });
       const sym = String(asset || 'BTC').toUpperCase();
-      const entry = await oatLivePrice(sym);
       const now = Date.now();
+      // daily profit ceiling: the base is the balance when this day's first trade starts
+      const day = algoDayKey(now);
+      let dayBase = Number(st.dayBase || 0), profitToday = Number(st.profitToday || 0);
+      if (st.day !== day || !dayBase) { dayBase = Math.max(Number(u.balance), 1); profitToday = 0; }
+      if (profitToday >= dayBase * ALGO_DAILY_PROFIT_MULT) {
+        return res.status(400).json({ success: false, error: 'Daily profit limit reached. You can trade again tomorrow.' });
+      }
+      const entry = await oatLivePrice(sym);
       // win the slot with a compare-and-swap BEFORE touching the balance: of two simultaneous starts,
       // exactly one changes the row, the other is refused and no stake is deducted for it
       const run = { asset: sym, amount: amt, entry: entry || 0, pct: dur.pct, sec: dur.sec, dur: String(duration || '1m'), started_at: now, ends_at: now + dur.sec * 1000, seed: Math.floor(Math.random() * 1e9) };
-      const won = await algoSwap(u.uid, st.id, st.raw, { run: run });
+      const won = await algoSwap(u.uid, st.id, st.raw, { run: run, day: day, dayBase: dayBase, profitToday: profitToday });
       if (!won) return res.status(400).json({ success: false, error: 'A trade is already running.' });
       await supa.from('oat_app_users').update({ balance: Number(u.balance) - amt }).eq('uid', u.uid);
       return res.json({ success: true, run: run, now: now });
@@ -3711,10 +3728,10 @@ app.post('/api/oat-app/sky', async (req, res) => {
       if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Trade still running.' });
       // Win the right to pay with a compare-and-swap that clears the run. When two claims race, only the
       // one that actually changes the row continues; the other is told there is nothing to claim.
-      const wonClaim = await algoSwap(u.uid, st.id, st.raw, { run: null });
-      if (!wonClaim) return res.status(400).json({ success: false, error: 'No trade in progress.' });
       const amt = Number(run.amount);
       const profit = Math.round(amt * Number(run.pct) * 100) / 10000;
+      const wonClaim = await algoSwap(u.uid, st.id, st.raw, { run: null, day: st.day, dayBase: st.dayBase, profitToday: Number(st.profitToday || 0) + profit });
+      if (!wonClaim) return res.status(400).json({ success: false, error: 'No trade in progress.' });
       const payout = amt + profit;
       const u2 = await oatAppFindUser(u.uid);
       const prevTotal = Number(u2.total_profit || 0);
