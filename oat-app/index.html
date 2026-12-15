@@ -649,7 +649,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
           <span id="skyCurLbl">USDT</span>
         </div>
       </div>
-      <p class="sky-est" id="skyEst"></p>
       <p class="copyhint" id="skyHint" style="margin:2px 0 0"></p>
       <div class="ct-err" id="skyErr"></div>
       <button class="sky-go" id="skyGo" onclick="skyStart()">START TRADE</button>
@@ -2006,7 +2005,6 @@ function skyEquiv(){
   const lbl = $('skyCurLbl'); if(lbl) lbl.textContent = userCur();
   const hint = $('skyHint'); if(!hint) return;
   const v = parseFloat(($('skyAmount').value || '').replace(/,/g, ''));
-  skyEstimate();
   if(!v){ hint.textContent = 'Minimum 100 USDT.'; return; }
   hint.textContent = '\u2248 ' + usdtFromCur(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' USDT';
 }
@@ -2022,19 +2020,8 @@ function skyPaintDurs(){
   box.innerHTML = skyDurList.map(function(d){
     return '<button type="button" class="sky-dur' + (d.key === skyDurSel ? ' act' : '') + '" onclick="skyPickDur(\'' + d.key + '\')">' + skyDurLabelShort(d) + '</button>';
   }).join('');
-  skyEstimate();
 }
 function skyPickDur(k){ skyDurSel = k; skyPaintDurs(); }
-function skyEstimate(){
-  const el = $('skyEst'); if(!el) return;
-  const d = skyDurList.find(function(x){ return x.key === skyDurSel; });
-  if(!d){ el.textContent = ''; return; }
-  const v = parseFloat(($('skyAmount').value || '').replace(/,/g, ''));
-  const pct = Number(d.pct);
-  let txt = d.label + ' trade, return +' + pct.toFixed(pct < 1 ? 2 : 1) + '%';
-  if(v){ const u = usdtFromCur(v); const g = u * pct / 100; txt += '  |  you earn about ' + fmtInCur(g); }
-  el.textContent = txt;
-}
 function skyRng(seed){ let s = seed >>> 0 || 1; return function(){ s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
 // Build the series of price points for one run. Moves go up about 75 percent of the time and
@@ -2049,9 +2036,10 @@ function skyBuild(run, n){
   // whatever the trade's real percentage is. A 1 minute trade (0.04 percent) would otherwise be invisible
   // and a 24 hour trade (70 percent) would drag the whole chart to a fantasy price. The exact money is
   // shown by the gain tag, which uses the true server percentage (see skyFrame).
-  const realRange = entry * 0.0006;
-  const span = realRange * 5;
-  const target = entry + span;
+  // Size the run's candles from the REAL candles on screen (Bammi, 2026-12-15: "ours is kind of smaller,
+  // it should match the real market"). realBody is the typical real body, so each run candle ends up the
+  // same size as the candles around it, whatever the duration. The total height follows from that.
+  const realBody = Number(run.realBody) > 0 ? Number(run.realBody) : entry * 0.00025;
   const sec = Math.max(3, Math.round((run.ends_at - run.started_at) / 1000));
   // candles: roughly one per second for short runs, capped so long runs stay readable
   const nC = Math.max(8, Math.min(60, Math.round(sec <= 40 ? sec * 0.9 : 36 + Math.log10(sec / 40) * 18)));      // number of candles, grows with duration
@@ -2072,6 +2060,12 @@ function skyBuild(run, n){
   }
   const cum = [0]; for(let i = 0; i < nC; i++) cum.push(cum[i] + body[i]);
   const last = cum[nC] || 1;
+  // average absolute body in these units, so scaling by realBody / avgAbs makes the typical candle body
+  // equal to one real body; the net height is whatever the up and down mix adds up to
+  let sumAbs = 0; for(let i = 0; i < nC; i++) sumAbs += Math.abs(body[i]);
+  const unit = realBody / ((sumAbs / nC) || 1);
+  const span = last * unit;
+  const target = entry + span;
   // expand to n points: straight within a candle with a little wobble, hitting each candle boundary exactly
   const pts = [];
   for(let c = 0; c < nC; c++){
@@ -2092,8 +2086,10 @@ function skyCandles(pts, per){
   for(let i = 0; i + per < pts.length; i += per){
     const seg = pts.slice(i, i + per + 1);
     const o = seg[0], c = seg[seg.length - 1];
-    const wick = Math.abs(c - o) * 0.35 + Math.abs(o) * 0.00012;
-    out.push({ o: o, c: c, h: Math.max.apply(null, seg) + wick * 0.6, l: Math.min.apply(null, seg) - wick * 0.6 });
+    // wicks sized like a real feed: the whole range is a bit over twice the body, split unevenly top and bottom
+    const wick = Math.abs(c - o) * 0.55 + Math.abs(o) * 0.00012;
+    const k = 0.4 + (Math.abs(Math.round(o * 1000)) % 7) / 7 * 0.6;
+    out.push({ o: o, c: c, h: Math.max.apply(null, seg) + wick * k, l: Math.min.apply(null, seg) - wick * (1.2 - k) });
   }
   return out;
 }
@@ -2156,6 +2152,10 @@ function skyBeginRun(run){
   skyState.run = run;
   const sec = Math.max(3, Math.round((run.ends_at - run.started_at) / 1000));
   const nPts = Math.max(48, Math.min(320, sec * 3));
+  // typical real candle body on screen (median, so one huge candle cannot skew it)
+  const _bodies = ctCandles.slice(-60).map(function(c){ return Math.abs(c.c - c.o); }).filter(function(v){ return v > 0; }).sort(function(a, b){ return a - b; });
+  if(_bodies.length) run = Object.assign({}, run, { realBody: _bodies[Math.floor(_bodies.length / 2)] });
+  skyState.run = run;
   const built = skyBuild(run, nPts);
   skySeries = { pts: built.pts, candles: skyCandles(built.pts, built.per) };
   // hide the controls while the chart is running so the chart is the whole screen
