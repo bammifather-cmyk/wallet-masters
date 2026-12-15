@@ -2054,7 +2054,9 @@ function skyBuild(run, n){
   // candle bodies: green bodies bigger than red ones, small at the start (momentum builds)
   const body = [];
   for(let i = 0; i < nC; i++){
-    const ease = 0.3 + 0.7 * Math.min(1, i / (nC * 0.35));
+    // No ramp up: a real market does not start with small candles, and his video shows the first seconds
+    // of a trade sitting right beside full size real candles. A slight settle only on the very first candle.
+    const ease = i === 0 ? 0.8 : 1;
     const sz = dir[i] > 0 ? (0.7 + r() * 1.0) : (0.3 + r() * 0.6);
     body.push(dir[i] * sz * ease);
   }
