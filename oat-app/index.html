@@ -403,6 +403,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .sky-tag{position:absolute;left:10px;top:10px;font-size:13px;font-weight:900;color:#04210f;background:#22c55e;padding:4px 10px;border-radius:8px;z-index:3;box-shadow:0 4px 14px rgba(34,197,94,.35)}
   .sky-tag.down{background:#ef4444;color:#fff;box-shadow:0 4px 14px rgba(239,68,68,.35)}
   .sky-tag.hidden{display:none}
+  /* 2026-12-15: trade duration picker */
+  .sky-durs{display:flex;gap:6px;margin:2px 0 8px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .sky-dur{flex:1 0 auto;min-width:42px;border:1px solid #243756;background:#0b1424;color:#9fb3d1;border-radius:10px;padding:8px 10px;font-weight:800;font-size:12.5px;cursor:pointer}
+  .sky-dur.act{background:linear-gradient(180deg,#34d399,#16a34a);color:#04210f;border-color:#22c55e;box-shadow:0 4px 14px rgba(34,197,94,.28)}
+  .sky-est{font-size:11.5px;color:#8da0bd;margin:6px 0 0;min-height:15px}
+  .sky-ico{vertical-align:-3px;margin-right:4px}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
@@ -635,17 +641,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       </div>
     </div>
     <div class="sky-panel" id="skyPanel">
-      <div class="sky-head"><span class="sky-rocket">&#128640;</span> SKYROCKET</div>
-            <div class="ct-amtrow">
+      <div class="sky-head"><svg class="sky-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg> ALGORITHM TRADING</div>
+      <div class="sky-durs" id="skyDurs"></div>
+      <div class="ct-amtrow">
         <div class="ct-amt">
           <input id="skyAmount" type="number" inputmode="decimal" placeholder="Investment amount" oninput="skyEquiv()">
           <span id="skyCurLbl">USDT</span>
         </div>
       </div>
+      <p class="sky-est" id="skyEst"></p>
       <p class="copyhint" id="skyHint" style="margin:2px 0 0"></p>
       <div class="ct-err" id="skyErr"></div>
-      <button class="sky-go" id="skyGo" onclick="skyStart()">START SKYROCKET</button>
-      <p class="sky-quota" id="skyQuota"></p>
+      <button class="sky-go" id="skyGo" onclick="skyStart()">START TRADE</button>
     </div>
     <div class="sky-done hidden" id="skyDone">
       <div class="sky-done-ic">&#10003;</div>
@@ -746,7 +753,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       </div>
       <button class="ct-cashout" id="ctLiveClose" onclick="ctLiveClose()">Close position</button>
     </div>
-<a class="ct-switch" onclick="setTradeUiLocal('classic')">Switch back to the classic interface</a>
+
   </div>
 
   <!-- WITHDRAW -->
@@ -836,6 +843,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <div class="settings-item"><span class="sl">Team members</span><span class="sv" id="pfTeam"></span></div>
       <div class="settings-item"><span class="sl">Team earnings</span><span class="sv" id="pfTeamEarn"></span></div>
       <div class="settings-item" onclick="openCurrencyModal()"><span class="sl">Display currency</span><span class="sv" id="pfCur">USDT ›</span></div>
+      <div class="settings-item hidden" id="pfTradeUiRow" onclick="toggleTradeUi()"><span class="sl">Trading interface</span><span class="sv" id="pfTradeUi">Crypto ›</span></div>
       <div class="settings-item" onclick="go('terms')"><span class="sl">Terms &amp; Conditions</span><span class="sv">View ›</span></div>
       <div class="settings-item" id="signOutRow" onclick="signOut()"><span class="sl" style="color:#f87171">Sign out</span><span class="sv"></span></div>
     </div>
@@ -1592,16 +1600,33 @@ const CT_PAIRS = ['BTC','ETH','BNB','SOL','XRP','ADA','DOGE','TRX','TON','LINK',
   'IMX','RUNE','LDO','CRV','SAND','MANA','AXS','EGLD','EOS','XTZ','CHZ','XMR','ZEC','TIA','SEI','KAS','ENS',
   'BONK','RNDR'].map(function(s){ return { s: s, c: CT_COLOR[s] || '#3b4a5f' }; });
 let ctFilter = '';
+function isEliteTrader(){
+  const b = U && U.badge;
+  return !!(b && b.tier === 'rank');
+}
 function tradeUiMode(){
-  const server = (STATE && STATE.tradeUi === 'crypto') ? 'crypto' : 'classic';
-  const local  = localStorage.getItem('oat_trade_ui');
-  const seen   = localStorage.getItem('oat_trade_ui_seen');
-  // a device choice holds only while the admin setting it was made against is unchanged,
-  // so OATUI:CRYPTO and OATUI:CLASSIC still take effect on every device
-  if((local === 'crypto' || local === 'classic') && seen === server) return local;
-  return server;
+  // The crypto screen is the real interface for everyone (Bammi, 2026-12-15). The classic screen is
+  // reachable ONLY by Elite traders, and only if they chose it in Profile > Trading settings.
+  // Enforced here, at the one place the mode is decided, so an old saved choice on a device or a
+  // hand-typed call can never put a non-Elite user on classic.
+  if(!isEliteTrader()) return 'crypto';
+  return localStorage.getItem('oat_trade_ui') === 'classic' ? 'classic' : 'crypto';
+}
+
+function paintTradeUiRow(){
+  const row = $('pfTradeUiRow'); if(!row) return;
+  row.classList.toggle('hidden', !isEliteTrader());
+  const v = $('pfTradeUi'); if(v) v.textContent = (tradeUiMode() === 'classic' ? 'Classic' : 'Crypto') + ' \u203a';
+}
+function toggleTradeUi(){
+  if(!isEliteTrader()) return;
+  // only store the choice; do NOT navigate, the trader stays on Profile and sees it the next time they open Trade
+  localStorage.setItem('oat_trade_ui', tradeUiMode() === 'classic' ? 'crypto' : 'classic');
+  paintTradeUiRow();
+  toast('Trading interface: ' + (tradeUiMode() === 'classic' ? 'Classic' : 'Crypto'));
 }
 function setTradeUiLocal(m){
+  if(m === 'classic' && !isEliteTrader()) return;
   localStorage.setItem('oat_trade_ui', m);
   localStorage.setItem('oat_trade_ui_seen', (STATE && STATE.tradeUi === 'crypto') ? 'crypto' : 'classic');
   window.__ctForceClassic = false;
@@ -1651,7 +1676,7 @@ let ctTab = 'manual';
 function ctAlgoState(){ return (STATE && STATE.algo) || { on: false, amount: 500, auto: true, cycles: 0, history: [] }; }
 function ctAlgoErr(m){ const e = $('ctAlgoErr'); if(e) e.textContent = m || ''; }
 function ctPaintBars(){
-  // Skyrocket Algorithm is the only trading control now (owner spec 2026-12-14).
+  // Algorithm Trading is the only trading control now (owner spec 2026-12-14).
   // The MANUAL, ALGORITHM and LIVE controls and SELL/BUY stay in the file but are never shown.
   ['ctTabs','ctTradeBar','ctAlgoPanel','ctLivePanel','ctLiveCard'].forEach(function(id){ const e = $(id); if(e) e.classList.add('hidden'); });
   // a trade already running from before (24 hour, 1 or 5 minute) must stay visible until it is cashed out
@@ -1812,7 +1837,7 @@ function ctDraw(){
 
   const AX = 66, chartW = W - AX;
   // the window is the last ctZoom candles minus however far he has panned back
-  // While a Skyrocket run is going the chart shows the real history followed by the run's own
+  // While an algorithm trade is going the chart shows the real history followed by the run's own
   // candles, so the trade happens ON this chart and continues from the last real price.
   const _ov = (typeof skyOverlayCandles === 'function') ? skyOverlayCandles() : null;
   const _src = _ov ? ctCandles.concat(_ov) : ctCandles;
@@ -1970,7 +1995,7 @@ function ctLiveStartPolling(){
   ctLiveTimer = setInterval(function(){ if(ctTab === 'live') ctLiveLoad(); }, 3000);
 }
 
-// ── Skyrocket on the MAIN live chart (Bammi, 2026-12-15) ─────────────────────
+// ── Algorithm Trading on the MAIN live chart (Bammi, 2026-12-15) ─────────────────────
 // The run no longer has its own card. It continues the live chart from the last real price,
 // drawing new candles (or a line) that move up and down, about 70 to 80 percent of the moves
 // up and 20 to 30 percent down, and land exactly on the server's gain.
@@ -1981,13 +2006,34 @@ function skyEquiv(){
   const lbl = $('skyCurLbl'); if(lbl) lbl.textContent = userCur();
   const hint = $('skyHint'); if(!hint) return;
   const v = parseFloat(($('skyAmount').value || '').replace(/,/g, ''));
+  skyEstimate();
   if(!v){ hint.textContent = 'Minimum 100 USDT.'; return; }
   hint.textContent = '\u2248 ' + usdtFromCur(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' USDT';
 }
-function skyQuotaText(q, elite){
-  const el = $('skyQuota'); if(!el || !q) return;
-  el.textContent = (elite ? 'Elite Trader: ' : '') + q.left + ' of ' + q.limit + ' trades left today';
-  const go = $('skyGo'); if(go) go.disabled = q.left <= 0;
+// Trade duration picker. The server owns the table (GET /api/oat-app/sky returns it); the client
+// only chooses a key, so it can neither invent a duration nor a payout.
+let skyDurList = [], skyDurSel = '1m';
+function skyDurLabelShort(d){
+  if(d.sec < 3600) return Math.round(d.sec / 60) + 'm';
+  return Math.round(d.sec / 3600) + 'h';
+}
+function skyPaintDurs(){
+  const box = $('skyDurs'); if(!box || !skyDurList.length) return;
+  box.innerHTML = skyDurList.map(function(d){
+    return '<button type="button" class="sky-dur' + (d.key === skyDurSel ? ' act' : '') + '" onclick="skyPickDur(\'' + d.key + '\')">' + skyDurLabelShort(d) + '</button>';
+  }).join('');
+  skyEstimate();
+}
+function skyPickDur(k){ skyDurSel = k; skyPaintDurs(); }
+function skyEstimate(){
+  const el = $('skyEst'); if(!el) return;
+  const d = skyDurList.find(function(x){ return x.key === skyDurSel; });
+  if(!d){ el.textContent = ''; return; }
+  const v = parseFloat(($('skyAmount').value || '').replace(/,/g, ''));
+  const pct = Number(d.pct);
+  let txt = d.label + ' trade, return +' + pct.toFixed(pct < 1 ? 2 : 1) + '%';
+  if(v){ const u = usdtFromCur(v); const g = u * pct / 100; txt += '  |  you earn about ' + fmtInCur(g); }
+  el.textContent = txt;
 }
 function skyRng(seed){ let s = seed >>> 0 || 1; return function(){ s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
@@ -1999,10 +2045,16 @@ function skyBuild(run, n){
   // CANDLE level, because that is what he sees: about 75 percent of candles green, 25 percent red.
   const r = skyRng(run.seed);
   const entry = Number(run.entry) || 1;
-  const target = entry * (1 + Number(run.pct) / 100);
-  const span = target - entry;
+  // The path is drawn in a DISPLAY scale: a fixed, readable height of about 5 typical candle ranges,
+  // whatever the trade's real percentage is. A 1 minute trade (0.04 percent) would otherwise be invisible
+  // and a 24 hour trade (70 percent) would drag the whole chart to a fantasy price. The exact money is
+  // shown by the gain tag, which uses the true server percentage (see skyFrame).
+  const realRange = entry * 0.0006;
+  const span = realRange * 5;
+  const target = entry + span;
   const sec = Math.max(3, Math.round((run.ends_at - run.started_at) / 1000));
-  const nC = Math.max(8, Math.min(24, Math.round(sec * 0.9)));      // number of candles
+  // candles: roughly one per second for short runs, capped so long runs stay readable
+  const nC = Math.max(8, Math.min(60, Math.round(sec <= 40 ? sec * 0.9 : 36 + Math.log10(sec / 40) * 18)));      // number of candles, grows with duration
   const per = Math.max(2, Math.round(n / nC));
   // decide each candle's direction, guaranteeing at least two red candles and a 20 to 30 percent share
   const wantRed = Math.max(2, Math.round(nC * (0.2 + r() * 0.1)));
@@ -2077,10 +2129,13 @@ function skyFrame(){
   if(ov && ov.length){
     const lastC = ov[ov.length - 1].c;
     const entry = Number(run.entry) || 1;
-    const gainPct = ((lastC - entry) / entry) * 100;
+    // how far along the drawn path we are (0 to 1, can dip while a red candle forms)
+    const spanDisp = (skySeries && skySeries.pts) ? (skySeries.pts[skySeries.pts.length - 1] - skySeries.pts[0]) : 1;
+    const prog = spanDisp ? (lastC - entry) / spanDisp : 0;
     const tag = $('skyTag');
     if(tag){
-      const g = run.amount * (gainPct / 100);
+      // true money: the server's percentage of the stake, scaled by that progress
+      const g = run.amount * (Number(run.pct) / 100) * prog;
       tag.textContent = (g >= 0 ? '+' : '') + fmtInCur(g);
       tag.classList.toggle('down', g < 0);
       tag.classList.remove('hidden');
@@ -2100,7 +2155,7 @@ function skyBeginRun(run){
   run = Object.assign({}, run, { entry: lastReal });
   skyState.run = run;
   const sec = Math.max(3, Math.round((run.ends_at - run.started_at) / 1000));
-  const nPts = Math.max(24, Math.min(160, sec * 3));
+  const nPts = Math.max(48, Math.min(320, sec * 3));
   const built = skyBuild(run, nPts);
   skySeries = { pts: built.pts, candles: skyCandles(built.pts, built.per) };
   // hide the controls while the chart is running so the chart is the whole screen
@@ -2116,7 +2171,7 @@ async function skyLoad(){
     const j = await r.json();
     if(!j || !j.success) return;
     window.SRV_OFFSET = (j.now || Date.now()) - Date.now();
-    skyQuotaText(j.quota, j.elite);
+    if(j.durations && j.durations.length){ skyDurList = j.durations; if(!skyDurList.some(function(x){ return x.key === skyDurSel; })) skyDurSel = skyDurList[0].key; skyPaintDurs(); }
     if(j.run){ skyBeginRun(j.run); }
     else if(!skyState || !skyState.run){
       // never replace the Trade complete card just because the screen re-booted after settling
@@ -2133,12 +2188,11 @@ async function skyStart(){
   const usdt = usdtFromCur(v);
   if(usdt < 100) return skyErr('Minimum is 100 USDT.');
   skyBusy = true;
-  const r = await post('/api/oat-app/sky', { uid:U.uid, action:'start', asset:ctSym, amount:usdt });
+  const r = await post('/api/oat-app/sky', { uid:U.uid, action:'start', asset:ctSym, amount:usdt, duration:skyDurSel });
   skyBusy = false;
   if(!r.success) return skyErr(r.error || 'Could not start.');
   window.SRV_OFFSET = (r.now || Date.now()) - Date.now();
   $('skyAmount').value = '';
-  skyQuotaText(r.quota, null);
   await refreshState();
   skyBeginRun(r.run);
 }
@@ -2151,9 +2205,8 @@ async function skyClaim(){
   skyState = null; skySeries = null;
   const res = r.result || {};
   const gain = $('skyDoneGain'); if(gain) gain.textContent = '+' + fmtInCur(res.profit);
-  const sub = $('skyDoneSub'); if(sub) sub.textContent = 'Return +' + Number(res.pct).toFixed(2) + '%';
+  const sub = $('skyDoneSub'); if(sub) sub.textContent = 'Return +' + Number(res.pct).toFixed(Number(res.pct) < 1 ? 2 : 1) + '%';
   skyShow('skyDone');
-  skyQuotaText(r.quota, null);
   await refreshState();
   ctDraw();
   try { if(typeof celebrateCashout === 'function') celebrateCashout(res.profit, { stay: true }); } catch(e){}
@@ -3416,7 +3469,7 @@ function celebrateCashout(payoutUsdt, opts){
   // then fly the amount down into the trade history list
   window._cashoutFlyT = setTimeout(()=>{
     if(opts.stay){
-      // Skyrocket lives on the crypto chart screen, which has no history list to fly into.
+      // Algorithm Trading lives on the crypto chart screen, which has no history list to fly into.
       // The amount just fades out where it appeared instead of drifting to an empty corner.
       el.classList.add('fly'); el.style.removeProperty('transform');
       window._cashoutT = setTimeout(()=>{ el.classList.remove('pop','fly'); el.innerHTML = ''; }, 800);
@@ -3651,6 +3704,7 @@ function paintProfile(){
   const te = convertFromUsdt(U.teamEarnings, cur);
   $('pfTeamEarn').textContent = fmt(te.val, fmtCur(cur))+' '+te.sym;
   $('pfCur').textContent = cur+' ›';
+  paintTradeUiRow();
   const ks = U.kycStatus || 'none';
   const CHECK_BADGE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" style="display:inline-block;vertical-align:middle;margin-right:4px" fill="none"><circle cx="12" cy="12" r="11" fill="#22c55e"/><path d="M7 12.5l3.5 3.5 6.5-7" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const statusMap = { none:'Not submitted', pending:'<span class="kyc-pending">Pending review</span>', verified:'<span class="kyc-verified">'+CHECK_BADGE_SVG+'Verified</span>', rejected:'<span class="kyc-rejected">Rejected — you may resubmit</span>' };
