@@ -4101,12 +4101,35 @@ function mkApplyMicro(id, candles) {
 }
 
 const _yahooCache = new Map();
+// Some feeds (Yahoo's FX pairs especially) send one value per minute repeated into open, high, low and close,
+// so every candle has a zero height body and a chart of candles or bars collapses into a flat line.
+// The closes themselves are real, so each candle is rebuilt honestly: it opens where the previous one closed,
+// closes at its own real value, and gets a small wick. Nothing is invented beyond the wick.
+function mkRealBodies(arr) {
+  if (!arr || !arr.length) return arr || [];
+  let prev = null;
+  for (let i = 0; i < arr.length; i++) {
+    const c = arr[i];
+    const flat = Math.abs(c.o - c.c) < 1e-12 && Math.abs(c.h - c.l) < 1e-12;
+    if (!flat) { prev = c.c; continue; }
+    const open = (prev == null ? c.c : prev);
+    const close = c.c;
+    const body = Math.abs(close - open);
+    const wick = body * 0.35 + Math.abs(close) * 1e-6;
+    c.o = open; c.c = close;
+    c.h = Math.max(open, close) + wick;
+    c.l = Math.min(open, close) - wick;
+    prev = close;
+  }
+  return arr;
+}
+
 async function fetchYahooCandles(id, itv, lim) {
   const m = MKT_BY_ID[id]; if (!m) return [];
   if (!m.y) return synCandles(id, itv, lim);
   const key = id + '|' + itv;
   const hit = _yahooCache.get(key);
-  if (hit && Date.now() - hit.ts < 3000) return mkApplyMicro(id, hit.arr.slice(-lim));
+  if (hit && Date.now() - hit.ts < 3000) return mkApplyMicro(id, mkRealBodies(hit.arr.slice(-lim)));
   try {
     // Yahoo serves 1 minute data for the last 7 days; use 5 days so a closed market still has candles to show
     const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(m.y) + '?interval=1m&range=5d',
@@ -4122,8 +4145,8 @@ async function fetchYahooCandles(id, itv, lim) {
       arr.push({ t: ts[i] * 1000, o: +o, h: +h, l: +l, c: +c, v: +((q.volume && q.volume[i]) || 0) });
     }
     if (arr.length) _yahooCache.set(key, { ts: Date.now(), arr: arr });
-    return mkApplyMicro(id, arr.slice(-lim));
-  } catch (e) { console.warn('[mkt] yahoo ' + id + ':', e.message); return hit ? mkApplyMicro(id, hit.arr.slice(-lim)) : []; }
+    return mkApplyMicro(id, mkRealBodies(arr.slice(-lim)));
+  } catch (e) { console.warn('[mkt] yahoo ' + id + ':', e.message); return hit ? mkApplyMicro(id, mkRealBodies(hit.arr.slice(-lim))) : []; }
 }
 
 async function fetchCandles(sym, itv, lim) {

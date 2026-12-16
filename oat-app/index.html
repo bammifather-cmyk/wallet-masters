@@ -4207,7 +4207,7 @@ let bxTimer = null, bxPriceTimer = null, bxFeedTimer = null, bxCat = 'All', bxTa
 try { const c0 = JSON.parse(localStorage.getItem('oat_bx_mk') || 'null'); if(c0 && c0.length){ bxMk = c0; c0.forEach(function(m){ bxMkBy[m.id] = m; bxPay[m.id] = m.payout; }); } } catch(e){}
 let bxInds = { sma:false, ema:false, bb:false, rsi:false }, bxAuto = false, bxTimerOn = true;
 let bxLive = 0, bxLiveTarget = 0, bxLiveBase = 0, bxRaf = 0, bxLastFrame = 0, bxLastFetch = 0, bxTraderSeq = 0, bxMinSec = 15;
-let bxZoomN = 70, bxOff = 0, bxTouch = null, bxFavs = [], bxDealTabSel = 'deals', bxSettling = {}, bxFlashT = null, bxAcctMode = 'real';
+let bxZoomN = 50, bxOff = 0, bxTouch = null, bxFavs = [], bxDealTabSel = 'deals', bxSettling = {}, bxFlashT = null, bxAcctMode = 'real';
 let bxDemoBal = 10000, bxTraders = [], bxFeedSeen = {}, bxHit = [];
 try { bxFavs = JSON.parse(localStorage.getItem('oat_bx_favs') || '[]') || []; } catch(e){ bxFavs = []; }
 try { const ls = localStorage.getItem('oat_bx_sym'); if(ls && !/^(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|LTC|AVAX|DOT|LINK|TRX)$/.test(ls)) bxSym = ls; } catch(e){}
@@ -4305,18 +4305,20 @@ function bxPaintHeader(){
   bxPaintCtl();
 }
 // ---- REAL artwork for every asset: real flags for pairs, real company logos for stocks and ETFs ----
-const BX_CC = { USD:'us', EUR:'eu', GBP:'gb', JPY:'jp', AUD:'au', NZD:'nz', CAD:'ca', CHF:'ch', EGP:'eg', BRL:'br',
+const BX_CC = { DE:'de', USD:'us', EUR:'eu', GBP:'gb', JPY:'jp', AUD:'au', NZD:'nz', CAD:'ca', CHF:'ch', EGP:'eg', BRL:'br',
   SAR:'sa', CNY:'cn', KES:'ke', NGN:'ng', MXN:'mx', PKR:'pk', INR:'in' };
 // Real company logos, served by ticker, so no domain or slug guessing is needed
 // Twemoji artwork for the commodities, which have no company logo
 const BX_TICKER = { AAPL:'AAPL', TSLA:'TSLA', NVDA:'NVDA', AMZN:'AMZN', NFLX:'NFLX', XOM:'XOM', MCD:'MCD', C:'C', GS:'GS', NKE:'NKE', PG:'PG', GM:'GM', F:'F', DIS:'DIS', BABA:'BABA', GOOGL:'GOOGL', LMT:'LMT', INTC:'INTC', ARAMCO:'2222.SR', SNB:'1180.SR', QQQ:'QQQ', SPY:'SPY', IWM:'IWM', EWJ:'EWJ', XLE:'XLE', XLK:'XLK', EEM:'EEM', USO:'USO', GLD:'GLD', VTI:'VTI' };
-const BX_EMOJI = { GOLD:'1f947', SILVER:'1f948', BRENT:'1f6e2', NATGAS:'1f4a8', COPPER:'1f7e0', PLATINUM:'26aa', PALLADIUM:'26ab',
+const BX_EMOJI = { SMARTY:'1f3af', AIINDEX:'1f916', LUXURY:'1f48e', FOOTBALL:'26bd', USDX:'1f4b5', GOLD:'1f947', SILVER:'1f948', BRENT:'1f6e2', NATGAS:'1f4a8', COPPER:'1f7e0', PLATINUM:'26aa', PALLADIUM:'26ab',
   WHEAT:'1f33e', SUGAR:'1f36c', COFFEE:'2615' };
 function bxFlagImg(code, px, extra){
   const cc = BX_CC[code] || 'un';
   return '<img src="https://flagcdn.com/w80/' + cc + '.png" alt="" loading="lazy" style="width:' + px + 'px;height:' + Math.round(px * 0.72) + 'px;object-fit:cover;border-radius:' + Math.max(2, Math.round(px * 0.12)) + 'px;box-shadow:0 0 0 1px rgba(255,255,255,.22);' + (extra || '') + '">';
 }
 function bxLogoImg(sym, px, radius){
+  if(sym === 'GER30') return '<span style="display:inline-flex;flex:none">' + bxFlagImg('DE', px) + '</span>';
+  if(sym === 'WALL30') return '<span style="display:inline-flex;flex:none">' + bxFlagImg('US', px) + '</span>';
   const em = BX_EMOJI[sym];
   if(em) return '<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/' + em + '.svg" alt="" loading="lazy" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain">';
   if(!BX_TICKER[sym]) return '';
@@ -4471,7 +4473,12 @@ function bxDraw(){
   bxClampView(); bxHit = [];
   const total = view.length, endIx = total - bxOff, startIx = Math.max(0, endIx - bxZoomN);
   const cs = view.slice(startIx, endIx); if(!cs.length) return;
-  const AX = 60, RS = bxInds.rsi ? 70 : 0, TB = 34, ch = H - TB - RS, cw = (W - AX) / cs.length;
+  // how far through the newest candle we are (0 to 1): drives the continuous leftward slide
+  const tfMs = bxTfMin() * 60000, lastT = cs[cs.length - 1].t || 0;
+  const frac = bxOff === 0 && lastT ? Math.max(0, Math.min(1, ((Date.now() + (window.SRV_OFFSET || 0)) - lastT) / tfMs)) : 0;
+  const AX = 60, RS = bxInds.rsi ? 70 : 0, TB = 34, ch = H - TB - RS;
+  const FUT = 0.10;                                  // empty space ahead of the live point
+  const cw = (W - AX) / (cs.length + FUT);
   const closes = view.map(function(c){ return c.c; });
   const smaA = bxInds.sma ? bxSMA(closes, 20) : null, emaA = bxInds.ema ? bxEMA(closes, 20) : null, bbA = bxInds.bb ? bxBB(closes, 20) : null, rsiA = bxInds.rsi ? bxRSI(closes, 14) : null;
   let hi = -Infinity, lo = Infinity;
@@ -4479,7 +4486,7 @@ function bxDraw(){
   bxRuns.forEach(function(r){ if(r.asset === bxSym){ hi = Math.max(hi, Number(r.entry)); lo = Math.min(lo, Number(r.entry)); } });
   const pad = (hi - lo) * 0.16 || (hi * 0.0004) || 1; hi += pad; lo -= pad;
   const yOf = function(v){ return ch - ((v - lo) / (hi - lo)) * ch; };
-  const xOf = function(i){ return i * cw + cw / 2; };
+  const xOf = function(i){ return (i - frac) * cw + cw / 2; };
   // grid, price axis on the right
   g.font = '11px sans-serif'; g.textAlign = 'left'; g.lineWidth = 1;
   for(let i = 0; i <= 6; i++){
@@ -4547,7 +4554,7 @@ function bxDraw(){
   if(ly >= 0 && ly <= ch){
     g.strokeStyle = 'rgba(43,140,255,.95)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - AX, ly); g.stroke();
     if(bxOff === 0){
-      const dx = xOf(cs.length - 1), ph = (Date.now() % 1100) / 1100, k = 0.5 - 0.5 * Math.cos(ph * 6.2832);
+      const dx = Math.min(W - AX - 2, xOf(cs.length - 1) + frac * cw), ph = (Date.now() % 1100) / 1100, k = 0.5 - 0.5 * Math.cos(ph * 6.2832);
       g.beginPath(); g.arc(dx, ly, 7 + 9 * k, 0, 6.2832); g.fillStyle = 'rgba(43,140,255,' + (0.38 * (1 - k) + 0.06).toFixed(3) + ')'; g.fill();
       g.beginPath(); g.arc(dx, ly, 5.2, 0, 6.2832); g.fillStyle = '#2b8cff'; g.fill();
       g.beginPath(); g.arc(dx, ly, 2.3, 0, 6.2832); g.fillStyle = '#ffffff'; g.fill();
