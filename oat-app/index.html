@@ -4677,10 +4677,16 @@ function bxDraw(){
       tr.frac = ((tr.seed == null ? 0 : tr.seed) % 97) / 97;
     }
     if(tr.frac == null) tr.frac = 0.5;
-    const tt = bxTimeForCol(tr.col, tr.frac) || tr.at; if(!tt) return;
-    const x = xT(tt);
-    if(x < -20 || x > W - AX + 6) return;
-    const y0 = yOf(priceAt(tt)); if(y0 < 8 || y0 > ch - 8) return;
+    // x comes STRAIGHT from the column as a fraction of the visible past, never via a timestamp: converting the
+    // column back into a time put most of them outside the window, xT clamped them all to 0 and the whole crowd
+    // stacked against the left edge. y is the price of the visible candle at that same fraction, so every marker
+    // sits on the line and inside the chart.
+    const f = Math.max(0.02, Math.min(0.98, (tr.col + tr.frac) / BX_COLS));
+    const x = Math.max(10, Math.min(NOW_X - 8, NOW_X * f));
+    const span = Math.max(1, endIx - startIx - 1);
+    const idx = startIx + Math.min(span, Math.round(f * span));
+    const cRef = cs[idx]; if(!cRef) return;
+    const y0 = yOf(cRef.c); if(y0 < 8 || y0 > ch - 8) return;
     plc.push({ tr: tr, x: x, y: y0, ly: y0 });
   });
   // keep every avatar clear of its neighbours: a marker that would sit on another slides up or down off the line a little,
