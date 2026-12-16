@@ -4756,14 +4756,13 @@ function bxDealReceipt(tradeId){
 // ---- the live engine: the price keeps moving between fetches, the screen redraws every frame ----
 function bxTickPrice(dt){
   if(!bxLiveTarget) return;
-  // glide toward the latest real price, then add the small continuous wobble a live feed has
+  // The server quote already moves every second and is what a trade settles on, so the screen only glides
+  // to it. A very small extra shimmer fills the gap between two fetches so the dot never sits perfectly still.
   const gap = bxLiveTarget - bxLive;
-  bxLive += gap * Math.min(1, dt * 3.2);
-  const m = bxMeta(bxSym), syn = m && /^(SMARTY|AIINDEX|LUXURY|FOOTBALL)$/.test(m.id);
-  const vol = (bxLiveBase || bxLiveTarget) * (syn ? 0.00018 : (m && m.cat === 'fx' ? 0.00004 : 0.00012));
-  bxLive += (Math.random() - 0.5) * vol * Math.min(2, dt * 30);
-  // keep it from straying far from the real anchor
-  const lim = (bxLiveBase || bxLiveTarget) * 0.0012; if(bxLive > bxLiveBase + lim) bxLive = bxLiveBase + lim; if(bxLive < bxLiveBase - lim) bxLive = bxLiveBase - lim;
+  bxLive += gap * Math.min(1, dt * 5);
+  const m = bxMeta(bxSym), base = (bxLiveBase || bxLiveTarget);
+  const tickPx = m && m.cat === 'fx' ? base * 0.0000035 : base * 0.000012;
+  bxLive += (Math.random() - 0.5) * tickPx;
 }
 function bxFrame(ts){
   bxRaf = requestAnimationFrame(bxFrame);

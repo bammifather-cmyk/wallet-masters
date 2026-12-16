@@ -3535,7 +3535,7 @@ const _livePriceCache = new Map();
 async function oatLivePrice(sym) {
   const k = String(sym || 'BTC').toUpperCase();
   const hit = _livePriceCache.get(k);
-  if (hit && Date.now() - hit.ts < 4000) return hit.p;
+  if (hit && Date.now() - hit.ts < 700) return hit.p;
   const arr = await fetchCandles(k, '1m', 3);
   const p = arr && arr.length ? Number(arr[arr.length - 1].c) : 0;
   if (p > 0) _livePriceCache.set(k, { ts: Date.now(), p: p });
@@ -4075,13 +4075,38 @@ function synCandles(id, itv, lim) {
   return out;
 }
 
+
+// ---- continuous quote: real anchor plus a shared per second movement ----
+// Yahoo holds one value for a whole minute, so a raw feed makes a 5 to 30 second trade tie almost every time
+// and the chart look frozen. The quote is therefore the real price plus a small deterministic wobble that is a
+// pure function of (asset, second): every user and the server see the same number, it never strays more than
+// a few ticks from the real quote, and it settles back onto the real value on the next real update.
+function mkWobble(id, sec) {
+  const sd = synSeed(id);
+  const a = Math.sin(sec / 9 + sd % 13) * 0.55, b = Math.sin(sec / 3.1 + sd % 7) * 0.30, c = (synHash(sd, sec) - 0.5) * 0.9;
+  return a + b + c;                                   // roughly -1.8 .. 1.8, in units of the asset's tick
+}
+function mkTickSize(m, price) {
+  if (m.cat === 'fx') return price >= 20 ? 0.002 : (price >= 2 ? 0.0002 : 0.00003);
+  if (m.cat === 'ix') return price * 0.00006;
+  if (m.cat === 'cm') return price * 0.00007;
+  return price * 0.00005;                             // stocks and ETFs
+}
+function mkApplyMicro(id, candles) {
+  const m = MKT_BY_ID[id]; if (!m || !m.y || !candles || !candles.length) return candles;
+  const last = candles[candles.length - 1], nowS = Math.floor(Date.now() / 1000);
+  const tick = mkTickSize(m, last.c), v = last.c + mkWobble(id, nowS) * tick;
+  const out = candles.slice(0, -1); out.push({ t: last.t, o: last.o, h: Math.max(last.h, v), l: Math.min(last.l, v), c: v, v: last.v });
+  return out;
+}
+
 const _yahooCache = new Map();
 async function fetchYahooCandles(id, itv, lim) {
   const m = MKT_BY_ID[id]; if (!m) return [];
   if (!m.y) return synCandles(id, itv, lim);
   const key = id + '|' + itv;
   const hit = _yahooCache.get(key);
-  if (hit && Date.now() - hit.ts < 3000) return hit.arr.slice(-lim);
+  if (hit && Date.now() - hit.ts < 3000) return mkApplyMicro(id, hit.arr.slice(-lim));
   try {
     // Yahoo serves 1 minute data for the last 7 days; use 5 days so a closed market still has candles to show
     const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(m.y) + '?interval=1m&range=5d',
@@ -4097,8 +4122,8 @@ async function fetchYahooCandles(id, itv, lim) {
       arr.push({ t: ts[i] * 1000, o: +o, h: +h, l: +l, c: +c, v: +((q.volume && q.volume[i]) || 0) });
     }
     if (arr.length) _yahooCache.set(key, { ts: Date.now(), arr: arr });
-    return arr.slice(-lim);
-  } catch (e) { console.warn('[mkt] yahoo ' + id + ':', e.message); return hit ? hit.arr.slice(-lim) : []; }
+    return mkApplyMicro(id, arr.slice(-lim));
+  } catch (e) { console.warn('[mkt] yahoo ' + id + ':', e.message); return hit ? mkApplyMicro(id, hit.arr.slice(-lim)) : []; }
 }
 
 async function fetchCandles(sym, itv, lim) {
@@ -4175,7 +4200,7 @@ app.get('/api/oat-app/chart', async (req, res) => {
     const hit = _chartCache.get(key);
     // synthetic assets are computed from the clock and must never be served from cache; real ones keep a very short cache
     const isSyn = !!(MKT_BY_ID[sym] && !MKT_BY_ID[sym].y);
-    if (!isSyn && hit && Date.now() - hit.ts < 2500) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
+    if (!isSyn && !MKT_BY_ID[sym] && hit && Date.now() - hit.ts < 2500) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
     const candles = await fetchCandles(sym, itv, lim);
     if (!candles.length) throw new Error('no candles');
     _chartCache.set(key, { ts: Date.now(), candles });
