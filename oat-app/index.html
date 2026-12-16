@@ -4223,7 +4223,9 @@ function bxPaintAssets(){
   const trading = { fx:1, cm:1, cr:1 }, stocks = { ix:1, st:1, etf:1 };
   list = list.filter(function(m){ return bxTab === 'trading' ? !!trading[m.cat] : !!stocks[m.cat]; });
   if(q) list = list.filter(function(m){ return m.id.indexOf(q) > -1 || m.label.toUpperCase().indexOf(q) > -1 || String(m.name).toUpperCase().indexOf(q) > -1; });
-  if(bxCat === 'Favorites') list = list.filter(function(m){ return bxFavs.indexOf(m.id) > -1; });
+  // a typed search looks across the whole tab, whatever category chip is selected
+  if(q){ /* no category filter while searching */ }
+  else if(bxCat === 'Favorites') list = list.filter(function(m){ return bxFavs.indexOf(m.id) > -1; });
   else if(bxCat !== 'All'){ const want = { Currencies:'fx', Commodities:'cm', Crypto:'cr', Indices:'ix', Stocks:'st', ETF:'etf' }[bxCat]; list = list.filter(function(m){ return m.cat === want; }); }
   const order = { fx:0, cm:1, cr:2, ix:0, st:1, etf:2 };
   list.sort(function(a, b){ return (order[a.cat] - order[b.cat]) || ((bxPay[b.id] || 0) - (bxPay[a.id] || 0)); });
