@@ -4202,9 +4202,9 @@ function setSide(sd){
 // REAL price at expiry, so this side can lose.
 const BX_DUR_STEPS = [5,10,15,30,45,60,90,120,180,300,600,900,1800,3600,7200,14400];
 const BX_TF = [['1m','1m'],['5m','5m'],['15m','15m'],['30m','30m'],['1h','1h']];
-const BX_TRADING_CATS = ['All','Favorites','Currencies','Commodities','Crypto','Indices'];
+const BX_TRADING_CATS = ['All','Favorites','Currencies','Commodities','Indices'];   // Expert Option's own list: no crypto
 const BX_STOCK_CATS = ['All','Favorites','Stocks','ETF'];
-const BX_CAT_TITLE = { fx:'Currencies', cm:'Commodities', ix:'Indices', st:'Stocks', etf:'ETF', cr:'Crypto' };
+const BX_CAT_TITLE = { fx:'Currencies', cm:'Commodities', ix:'Indices', st:'Stocks', etf:'ETF' };
 let bxDealTimer = null, bxPick = '', bxSym = 'EURUSD', bxMode = 'line', bxCandles = [], bxRuns = [], bxAmt = 100, bxDurIx = 3, bxBusy = false, bxTf = '1m';
 let bxTimer = null, bxPriceTimer = null, bxFeedTimer = null, bxCat = 'All', bxTab = 'trading', bxPay = {}, bxMk = [], bxMkBy = {};
 try { const c0 = JSON.parse(localStorage.getItem('oat_bx_mk') || 'null'); if(c0 && c0.length){ bxMk = c0; c0.forEach(function(m){ bxMkBy[m.id] = m; bxPay[m.id] = m.payout; }); } } catch(e){}
@@ -4222,7 +4222,7 @@ function bxFmt(n){ return Number(n).toLocaleString('en-US', { minimumFractionDig
 function bxDurLabel(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60; return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0'); }
 function bxMeta(sym){ return bxMkBy[sym] || null; }
 function bxLabel(sym){ const m = bxMeta(sym); return m ? m.label : (sym + ' / USD'); }
-function bxCatOf(sym){ const m = bxMeta(sym); return m ? m.cat : 'cr'; }
+function bxCatOf(sym){ const m = bxMeta(sym); return m ? m.cat : 'fx'; }
 function bxPct(){ return bxPay[bxSym] || 82; }
 function bxPrice(v){ v = Number(v); return v >= 1000 ? v.toFixed(2) : (v >= 10 ? v.toFixed(3) : (v >= 1 ? v.toFixed(5) : v.toFixed(6))); }
 function bxErr(m){ const e = $('bxErr'); if(e){ e.textContent = m || ''; clearTimeout(bxErr._t); if(m) bxErr._t = setTimeout(function(){ e.textContent = ''; }, 3500); } }
@@ -4337,13 +4337,6 @@ function bxIconHtml(sym, px){
       + '<span style="position:absolute;left:0;top:0">' + bxFlagImg(a, w) + '</span>'
       + '<span style="position:absolute;right:0;bottom:0">' + bxFlagImg(b, w) + '</span></span>';
   }
-  if(cat === 'cr'){
-    const lc = sym.toLowerCase(), cc = { MATIC:'matic', RNDR:'rndr' }[sym] || lc;
-    return '<span style="display:inline-flex;flex:none;width:' + px + 'px;height:' + px + 'px;position:relative">'
-      + '<img src="https://assets.coincap.io/assets/icons/' + cc + '@2x.png" alt="" loading="lazy" style="width:' + px + 'px;height:' + px + 'px;border-radius:50%;object-fit:cover"'
-      + ' onerror="if(!this.dataset.f){this.dataset.f=1;this.src=\'https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/128/color/' + cc + '.png\'}else{this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-flex\'}">'
-      + '<span style="display:none;width:' + px + 'px;height:' + px + 'px;border-radius:50%;align-items:center;justify-content:center;background:#2b3f66;color:#fff;font-size:' + Math.round(px * 0.36) + 'px;font-weight:800;position:absolute;left:0;top:0">' + sym.slice(0, 3) + '</span></span>';
-  }
   const logo = bxLogoImg(sym, px);
   if(logo) return '<span style="display:inline-flex;flex:none">' + logo + '</span>';
   // Smarty, AI Index, Luxury Index and Football Index are Expert Option's own instruments: their own marks
@@ -4369,11 +4362,11 @@ function bxPaintAssets(){
   const box = $('bxAssetList'); if(!box) return;
   const q = (($('bxSearch') || {}).value || '').trim().toUpperCase();
   let list = bxBuildCatalogue().slice();
-  const trading = { fx:1, cm:1, ix:1, cr:1 }, stocks = { st:1, etf:1 };
+  const trading = { fx:1, cm:1, ix:1 }, stocks = { st:1, etf:1 };
   list = list.filter(function(m){ return bxTab === 'trading' ? !!trading[m.cat] : !!stocks[m.cat]; });
   if(q) list = list.filter(function(m){ return m.id.indexOf(q) > -1 || m.label.toUpperCase().indexOf(q) > -1 || String(m.name).toUpperCase().indexOf(q) > -1; });
   else if(bxCat === 'Favorites') list = list.filter(function(m){ return bxFavs.indexOf(m.id) > -1; });
-  else if(bxCat !== 'All'){ const want = { Currencies:'fx', Commodities:'cm', Crypto:'cr', Indices:'ix', Stocks:'st', ETF:'etf' }[bxCat]; list = list.filter(function(m){ return m.cat === want; }); }
+  else if(bxCat !== 'All'){ const want = { Currencies:'fx', Commodities:'cm', Indices:'ix', Stocks:'st', ETF:'etf' }[bxCat]; list = list.filter(function(m){ return m.cat === want; }); }
   list.sort(function(a, b){ return (b.payout - a.payout) || a.label.localeCompare(b.label); });
   const sel = bxPick || bxSym;
   box.innerHTML = list.length ? list.map(function(m){
@@ -4392,7 +4385,7 @@ function bxShowInfo(){
   card.innerHTML = '<div class="who"><div class="ph" style="background:transparent">' + bxIconHtml(id, 46) + '</div><div><b>' + esc(m.label) + '</b><small>' + esc(m.name) + '</small></div></div>'
     + '<div class="kv"><span>Profit</span><b style="color:#2b8cff">' + m.payout + '%</b></div>'
     + '<div class="kv"><span>Shortest auto close</span><b>' + (m.minSec >= 60 ? (m.minSec / 60) + ' min' : m.minSec + ' sec') + '</b></div>'
-    + '<div class="kv"><span>Market</span><b>' + (m.otc ? 'OTC, open 24/7' : ({ fx:'Currencies', cm:'Commodities', cr:'Crypto', ix:'Indices', st:'Stocks', etf:'ETF' })[m.cat]) + '</b></div>';
+    + '<div class="kv"><span>Market</span><b>' + (m.otc ? 'OTC, open 24/7' : ({ fx:'Currencies', cm:'Commodities', ix:'Indices', st:'Stocks', etf:'ETF' })[m.cat]) + '</b></div>';
   card.classList.remove('hidden'); clearTimeout(bxTapAt._t); bxTapAt._t = setTimeout(function(){ card.classList.add('hidden'); }, 5000);
 }
 function bxFav(sym){ const i = bxFavs.indexOf(sym); if(i > -1) bxFavs.splice(i, 1); else bxFavs.push(sym); try { localStorage.setItem('oat_bx_favs', JSON.stringify(bxFavs)); } catch(e){} bxPaintAssets(); bxPaintCtl(); }
@@ -4402,7 +4395,7 @@ function bxPickAsset(sym){ bxSym = sym; bxPick = ''; try { localStorage.setItem(
 async function bxLoadCandles(force){
   const sym = bxSym;
   try {
-    const r = await fetch('/api/oat-app/chart?symbol=' + sym + '&interval=1m&limit=300&bodies=1&_=' + Date.now()); const j = await r.json();
+    const r = await fetch('/api/oat-app/chart?symbol=' + sym + '&interval=1m&limit=300&_=' + Date.now()); const j = await r.json();
     if(sym !== bxSym) return;
     if(j && j.success && j.candles && j.candles.length){
       bxCandles = j.candles; bxLastFetch = Date.now(); if(bxTickSym !== bxSym || !bxTicks.length) bxSeedTicks();

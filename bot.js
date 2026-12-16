@@ -3776,8 +3776,6 @@ const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };   // kept 
 function binPayoutFor(sym) {
   const mk = (typeof MKT_BY_ID !== 'undefined') ? MKT_BY_ID[String(sym).toUpperCase()] : null;
   if (mk) return mk.pct;
-  const cr = (typeof CRYPTO_BY_ID !== 'undefined') ? CRYPTO_BY_ID[String(sym).toUpperCase()] : null;
-  if (cr) return cr.pct;                       // the percentage the asset sheet shows is the one that is paid
   return binPayoutLegacy(sym);
 }
 function binPayoutLegacy(sym) {
@@ -3819,8 +3817,7 @@ app.get('/api/oat-app/bin', async (req, res) => {
 // Payout for each asset the picker lists, so the list can show Expert Option style percentages.
 
 app.get('/api/oat-app/markets', async (req, res) => {
-  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; })
-    .concat(CRYPTO_MK.map(function (c) { return { id: c[0], label: c[0] + ' / USD', name: c[1], cat: 'cr', payout: c[2], minSec: 15, otc: false }; })) });
+  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; }) });
 });
 app.get('/api/oat-app/bin-assets', async (req, res) => {
   try {
@@ -4067,15 +4064,6 @@ const MKT = [
   ['EEM','Emerging Markets ETF','iShares MSCI Emerging Markets','etf','EEM',34,30,0], ['USO','US Oil ETF','United States Oil Fund','etf','USO',20,30,0],
   ['GLD','Gold Shares ETF','SPDR Gold Shares','etf','GLD',50,30,0], ['VTI','Total Stock Market ETF','Vanguard Total Stock Market','etf','VTI',30,30,0]
 ];
-// Crypto for the binary side. Kept apart from MKT on purpose: anything in MKT is priced from Yahoo, while these are
-// priced by the exchange chain in fetchCandles (Coinbase, Kraken, ...), the same real prices the crypto screen uses.
-const CRYPTO_MK = [['BTC','Bitcoin',88],['ETH','Ethereum',88],['BNB','BNB',86],['SOL','Solana',87],['XRP','XRP',86],['ADA','Cardano',85],['DOGE','Dogecoin',85],['TRX','TRON',84],
-  ['TON','Toncoin',84],['LINK','Chainlink',85],['AVAX','Avalanche',85],['DOT','Polkadot',84],['LTC','Litecoin',86],['SHIB','Shiba Inu',83],['NEAR','NEAR Protocol',83],['ATOM','Cosmos',83],
-  ['UNI','Uniswap',83],['XLM','Stellar',83],['ETC','Ethereum Classic',83],['FIL','Filecoin',82],['APT','Aptos',82],['ARB','Arbitrum',82],['OP','Optimism',82],['INJ','Injective',82],
-  ['SUI','Sui',82],['PEPE','Pepe',82],['ICP','Internet Computer',82],['HBAR','Hedera',82],['VET','VeChain',82],['ALGO','Algorand',82],['AAVE','Aave',82],['GRT','The Graph',82],
-  ['IMX','Immutable',82],['RUNE','THORChain',82],['LDO','Lido DAO',82],['CRV','Curve',82],['SAND','The Sandbox',82],['MANA','Decentraland',82],['AXS','Axie Infinity',82],['EGLD','MultiversX',82],
-  ['EOS','EOS',82],['XTZ','Tezos',82],['CHZ','Chiliz',82],['XMR','Monero',82],['ZEC','Zcash',82],['TIA','Celestia',82],['SEI','Sei',82],['KAS','Kaspa',82],['ENS','ENS',82],['BONK','Bonk',82],['RNDR','Render',82]];
-const CRYPTO_BY_ID = {}; CRYPTO_MK.forEach(function (c) { CRYPTO_BY_ID[c[0]] = { id: c[0], label: c[0] + ' / USD', name: c[1], cat: 'cr', pct: c[2], minSec: 15, otc: false }; });
 const MKT_BY_ID = {}; MKT.forEach(function (m) { MKT_BY_ID[m[0]] = { id: m[0], label: m[1], name: m[2], cat: m[3], y: m[4], pct: m[5], minSec: m[6], otc: !!m[7] }; });
 
 // ---- Expert Option's own invented indices: one shared price path per asset, derived from the clock ----
@@ -4302,10 +4290,6 @@ app.get('/api/oat-app/chart', async (req, res) => {
     let candles = await fetchCandles(sym, itv, lim);
     if (!candles.length) throw new Error('no candles');
     _chartCache.set(key, { ts: Date.now(), candles });
-    // the binary terminal asks for bodies=1: thin coins have minutes with no trade, which arrive as open=high=low=close and
-    // collapse candles and bars into hairlines. They are rebuilt from the real closes (same repair as the FX pairs). The crypto
-    // trade screen does not send the flag, so what it receives is unchanged.
-    if (String(req.query.bodies || '') === '1' && CRYPTO_BY_ID[sym]) candles = mkRealBodies(candles.map(function (c) { return { t: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v }; }));
     res.json({ success: true, symbol: sym, interval: itv, candles });
   } catch (e) {
     console.error('[OATAPP] chart:', e.message);
