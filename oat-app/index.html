@@ -4704,11 +4704,12 @@ function bxDraw(){
       const xS = xAt(Number(r.started_at)), xE = xAt(Number(r.ends_at));
       const col = r.dir === 'up' ? green : red;
       const x0 = Math.max(-2, xS), x1 = Math.min(W - AX, xE);
-      // THE VERTICAL LINE AT THE MOMENT OF ENTRY, in the direction colour, running the full height of the chart so it
-      // meets the horizontal deal line at a corner. This is the line Bammi kept pointing at: on Expert Option the entry
-      // moment is a vertical green (BUY) or red (SELL) line, and the deal line runs from it out to the orange expiry.
-      if(xS >= -1 && xS <= W - AX){
-        g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.moveTo(xS, 0); g.lineTo(xS, ch); g.stroke();
+      // THE VERTICAL LINE AT THE CLOSE OF THE DEAL, in the direction colour, running the full height of the chart and
+      // meeting the RIGHT end of the deal line. Measured from Bammi's arrowed screenshot: the deal line runs from the
+      // entry (where his photo and stake sit) out to its close time, and the vertical stands at that close end, while
+      // the orange line sits further right where a deal placed NOW would close. Both slide left as time passes.
+      if(xE >= -1 && xE <= W - AX){
+        g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(xE, 0); g.lineTo(xE, ch); g.stroke();
       }
       // the horizontal deal line at the entry price, from the entry moment out to where it closes
       if(x1 > x0){
