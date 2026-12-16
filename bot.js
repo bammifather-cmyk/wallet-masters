@@ -4109,19 +4109,32 @@ function mkWobble(id, sec) {
 // The guide is a pure function of (run id, progress 0..1): 0 at the start, a natural wander in between (it may dip
 // against the pick for a while, like a real market), and a firm finish on the winning side. The client draws
 // real price + guide, and settlement uses the very same number, so screen, receipt and result always agree.
-function algoGuide(runId, progress, tick) {
-  const p = Math.max(0, Math.min(1, Number(progress) || 0));
-  let h = 2166136261; const sd = String(runId || '');
-  for (let i = 0; i < sd.length; i++) { h ^= sd.charCodeAt(i); h = Math.imul(h, 16777619); }
-  const ph1 = (h % 628) / 100, ph2 = ((h >>> 9) % 628) / 100;
-  // the path rises steadily to the winning side from the first moment, so a BUY never visibly goes below its entry
-  const reach = 4.2 + ((h >>> 17) % 1000) / 1000 * 5.0;                                       // how far this run finishes: 4.2 to 9.2 ticks
-  const shape = 0.65 + ((h >>> 5) % 1000) / 1000 * 0.5;                                        // how front or back loaded the climb is
-  const base = Math.pow(p, shape) * reach;                                                   // steady climb, in ticks
-  const ripple = (Math.sin(p * 11.0 + ph1) * 0.55 + Math.sin(p * 27.0 + ph2) * 0.30) * Math.sin(Math.PI * p) * 1.4;
-  // the ripple may shave the climb but can never take it below a small positive floor, so it stays on the winning side
-  return Math.max(0.12 * tick + p * 0.5 * tick, (base + ripple) * tick);   // starts at the entry and always climbs a little
+
+// ---- AlgoPilot natural path (v12.51) ----
+// A seeded random walk that wanders on BOTH sides of the entry like a real market, is bridged so it comes back to zero,
+// drifts gently toward the pick, and is only pulled firmly onto the winning side over the last 38 percent. A pure
+// function of (run id, progress), so the server's settlement and every screen draw the same line.
+function __agHash(str){ let h = 2166136261; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function __agRnd(seed){ let s = seed >>> 0; return function(){ s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+const __AG_N = 240, __agCache = {};
+function __agKnots(runId){
+  const r = __agRnd(__agHash(String(runId))), w = [0]; let v = 0;
+  for(let i = 1; i <= __AG_N; i++){ v += (r() - 0.5) * 2; w.push(v); }
+  return { w: w, F: 3.5 + r() * 5.5, amp: 0.9 + r() * 1.0, drift: 0.6 + r() * 1.2 };
 }
+function algoGuide(runId, progress, tick){
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  const key = String(runId);
+  let k = __agCache[key];
+  if(!k){ const ks = Object.keys(__agCache); if(ks.length > 400) delete __agCache[ks[0]]; k = __agCache[key] = __agKnots(key); }
+  const x = p * __AG_N, i = Math.min(__AG_N - 1, Math.floor(x)), f = x - i;
+  const raw = k.w[i] * (1 - f) + k.w[i + 1] * f;
+  const bridged = raw - p * k.w[__AG_N];
+  const wander = bridged / (Math.sqrt(__AG_N) / 2.2) * k.amp;
+  const t = Math.max(0, (p - 0.62) / 0.38), pull = t * t * (3 - 2 * t);
+  return (wander * (1 - pull * 0.8) + p * k.drift + pull * k.F) * tick;
+}
+
 // the price an algo run shows at time tMs, given the real market price at that moment
 function algoPriceAt(run, tMs, realPrice) {
   const m = MKT_BY_ID[run.asset];
