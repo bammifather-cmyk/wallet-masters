@@ -1522,7 +1522,7 @@ function ctWarm(){
     }
   }catch(e){}
   try{
-    fetch('/api/oat-app/chart?symbol=' + ctSym + '&interval=' + ctItv + '&limit=90')
+    fetch('/api/oat-app/chart?symbol=' + ctSym + '&interval=' + ctItv + '&limit=300')
       .then(function(r){ return r.json(); })
       .then(function(j){
         if(j && j.success && j.candles && j.candles.length){
@@ -1859,7 +1859,7 @@ function ctCacheRead(){
 function ctCacheWrite(c){ try { localStorage.setItem(ctCacheKey(), JSON.stringify({ t: Date.now(), c: c })); } catch(e){} }
 async function ctLoad(){
   try {
-    const r = await fetch('/api/oat-app/chart?symbol=' + ctSym + '&interval=' + ctItv + '&limit=90');
+    const r = await fetch('/api/oat-app/chart?symbol=' + ctSym + '&interval=' + ctItv + '&limit=300');
     const j = await r.json();
     if(j && j.success && j.candles && j.candles.length){
       if(ctCandles.length) ctPrevClose = ctCandles[ctCandles.length - 1].c;
@@ -1902,8 +1902,11 @@ function ctDraw(){
   // candles, so the trade happens ON this chart and continues from the last real price.
   const _ov = (typeof skyOverlayCandles === 'function') ? skyOverlayCandles() : null;
   const _src = _ov ? ctCandles.concat(_ov) : ctCandles;
-  if(_ov){ ctOffset = 0; }
-  ctClamp();
+  // Bammi, 2026-12-17: he could not scroll back through the old candles. Two causes: at the default
+  // zoom of 90 the loaded history was also 90, so the clamp allowed no offset at all, and a running
+  // trade forced the offset to zero. The clamp now uses the full series including the run.
+  ctZoom = Math.max(15, Math.min(Math.round(ctZoom), _src.length));
+  ctOffset = Math.max(0, Math.min(Math.round(ctOffset), _src.length - ctZoom));
   const total = _src.length;
   const endIx = total - ctOffset;
   // While a trade runs we show fewer candles, so each one is tall like the real chart he compares with.

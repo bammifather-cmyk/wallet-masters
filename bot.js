@@ -3863,7 +3863,9 @@ app.get('/api/oat-app/chart', async (req, res) => {
   try {
     const sym = String(req.query.symbol || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'BTC';
     const itv = String(req.query.interval || '1m').replace(/[^0-9a-z]/g, '') || '1m';
-    const lim = Math.min(200, Math.max(20, parseInt(req.query.limit, 10) || 90));
+    // 300 is what the providers will give in one call (Coinbase caps there). It was 200, which left
+    // almost no history to scroll back through on the chart.
+    const lim = Math.min(300, Math.max(20, parseInt(req.query.limit, 10) || 90));
     const key = sym + '|' + itv + '|' + lim;
     const hit = _chartCache.get(key);
     if (hit && Date.now() - hit.ts < 10000) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
