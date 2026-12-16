@@ -4683,11 +4683,21 @@ function bxDraw(){
     // sits on the line and inside the chart.
     const f = Math.max(0.02, Math.min(0.98, (tr.col + tr.frac) / BX_COLS));
     const x = Math.max(10, Math.min(NOW_X - 8, NOW_X * f));
-    // cs is already the VISIBLE slice (view.slice(startIx, endIx)), so it is indexed from 0. Adding startIx
-    // ran past its end, cs[idx] was undefined and every marker was skipped: nothing was drawn at all.
-    const idx = Math.min(cs.length - 1, Math.max(0, Math.round(f * (cs.length - 1))));
-    const cRef = cs[idx]; if(!cRef) return;
-    const y0 = yOf(cRef.c); if(y0 < 8 || y0 > ch - 8) return;
+    // y must come from the price line VISIBLE at that x, not from the old candle closes. With a trade open the
+    // vertical scale is squeezed to the entry price plus the live price, so candle closes sit far outside it and
+    // almost every marker was rejected (2 drawn out of 19). priceAt reads the tick stream that is actually plotted.
+    const geo = window.__bxGeo;
+    let y0;
+    if(geo && geo.pxPerMs){
+      const tAtX = geo.nowT - (geo.NOW_X - x) / geo.pxPerMs;
+      y0 = yOf(priceAt(tAtX));
+    } else {
+      const idx = Math.min(cs.length - 1, Math.max(0, Math.round(f * (cs.length - 1))));
+      const cRef = cs[idx]; if(!cRef) return;
+      y0 = yOf(cRef.c);
+    }
+    if(!isFinite(y0)) return;
+    y0 = Math.max(8, Math.min(ch - 8, y0));   // never drop a trader off the chart
     plc.push({ tr: tr, x: x, y: y0, ly: y0 });
   });
   // keep every avatar clear of its neighbours: a marker that would sit on another slides up or down off the line a little,
