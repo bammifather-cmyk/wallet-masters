@@ -4624,26 +4624,51 @@ function bxDraw(){
     }
     for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tMs) return cs[i].c; } return cs[0].c;
   };
+  const plc = [];
   bxTraders.forEach(function(tr){
     const tt = tr.at; if(!tt) return;
     const x = tickMode ? xT(tt) : (function(){ let ix = -1; for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tt){ ix = i; break; } } return ix < 0 ? -999 : xOf(ix); })();
-    if(x < -30 || x > W - AX + 10) return;
-    const y = yOf(priceAt(tt)); if(y < 10 || y > ch - 10) return;
+    if(x < -20 || x > W - AX + 6) return;
+    const y0 = yOf(priceAt(tt)); if(y0 < 8 || y0 > ch - 8) return;
+    plc.push({ tr: tr, x: x, y: y0, ly: y0 });
+  });
+  // keep every avatar clear of its neighbours: a marker that would sit on another slides up or down off the line a little,
+  // joined to the line by a thin stem, so nobody is hidden and nothing stacks
+  plc.sort(function(a, b){ return a.x - b.x; });
+  const MIN_D = 27;
+  for(let i = 0; i < plc.length; i++){
+    for(let pass = 0; pass < 6; pass++){
+      let clash = false;
+      for(let j = 0; j < i; j++){
+        const dx = plc[i].x - plc[j].x, dy = plc[i].y - plc[j].y;
+        if(Math.hypot(dx, dy) < MIN_D){
+          clash = true;
+          const need = Math.sqrt(Math.max(0, MIN_D * MIN_D - dx * dx)) + 1;
+          const dir = plc[i].tr.dir === 'up' ? -1 : 1;                 // buyers float above the line, sellers below
+          plc[i].y = plc[j].y + (dy >= 0 ? 1 : -1) * need * (Math.abs(dy) < 0.5 ? dir * -1 : 1);
+          plc[i].y = Math.max(14, Math.min(ch - 14, plc[i].y));
+        }
+      }
+      if(!clash) break;
+    }
+  }
+  plc.forEach(function(P){
+    const tr = P.tr, x = P.x, y = P.y, tt = tr.at;
     const ring = tr.dir === 'up' ? green : red, r = 11, age = Date.now() - tr.born, pop = Math.min(1, age / 260);
     g.globalAlpha = pop;
-    // their deal line: from where they placed it to where it closes
+    // their deal line runs from the price line at the moment they traded, to where it closes
     if(tickMode){
       const closeT = tt + (tr.dur || 30000), xe = xT(closeT);
-      g.strokeStyle = ring; g.lineWidth = 1.3; g.globalAlpha = pop * 0.75; g.beginPath(); g.moveTo(x, y); g.lineTo(Math.min(W - AX, xe), y); g.stroke(); g.globalAlpha = pop;
+      g.strokeStyle = ring; g.lineWidth = 1.3; g.globalAlpha = pop * 0.75; g.beginPath(); g.moveTo(x, P.ly); g.lineTo(Math.min(W - AX, xe), P.ly); g.stroke(); g.globalAlpha = pop;
     }
+    if(Math.abs(y - P.ly) > 1){ g.strokeStyle = ring; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, P.ly); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
     bxAvatar(g, x, y, r * (0.6 + 0.4 * pop), tr.seed, ring);
-    // a tiny chevron chip on the ring and the short name tag under it
     const cy3 = y + (tr.dir === 'up' ? -r - 4 : r + 4);
     g.beginPath(); g.arc(x, cy3, 4.6, 0, 6.2832); g.fillStyle = ring; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
     if(tr.dir === 'up'){ g.moveTo(x - 2.4, cy3 + 1); g.lineTo(x, cy3 - 1.6); g.lineTo(x + 2.4, cy3 + 1); } else { g.moveTo(x - 2.4, cy3 - 1); g.lineTo(x, cy3 + 1.6); g.lineTo(x + 2.4, cy3 - 1); }
     g.stroke();
     g.font = 'bold 10.5px sans-serif'; g.fillStyle = ring; g.textAlign = 'center';
-    const tag = (tr.tag || ('' + 'SR RM AK MJ TB KO LN PD'.split(' ')[tr.seed % 8])) + ' ' + (tr.stake >= 1000 ? Math.round(tr.stake / 1000) + 'k' : tr.stake);
+    const tag = (tr.tag || ('SR RM AK MJ TB KO LN PD'.split(' ')[tr.seed % 8])) + ' ' + (tr.stake >= 1000 ? Math.round(tr.stake / 1000) + 'k' : tr.stake);
     g.fillText(tag, x, y + (tr.dir === 'up' ? r + 14 : -r - 9)); g.textAlign = 'left'; g.globalAlpha = 1;
     bxHit.push({ x: x, y: y, r: r + 6, tr: tr });
   });
