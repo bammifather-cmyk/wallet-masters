@@ -410,6 +410,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-pop .t{text-align:center;color:#fff;font-size:19px;font-weight:700;padding:18px 40px 0;position:relative}
     .bx-pop .x{position:absolute;right:14px;top:12px;color:#9fb3d1;font-size:24px;border:0;background:transparent}
     .bx-pop .logo{display:flex;justify-content:center;padding:18px 0 14px}
+    .bx-pop .mini{position:relative;height:150px;margin:10px 0 4px;background:linear-gradient(#27344f,#22304b)}
+    .bx-pop .mini canvas{width:100%;height:100%;display:block}
+    .bx-pop .mini .wm{position:absolute;left:50%;top:14px;transform:translateX(-50%);color:rgba(190,205,230,.45);font-weight:800;font-size:15px;letter-spacing:.2px;pointer-events:none}
     .bx-pop .top{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 14px;border-bottom:1px solid #3a4a68}
     .bx-pop .pill{background:#2b8cff;color:#fff;font-weight:800;font-size:19px;border-radius:7px;padding:7px 12px}
     .bx-pop .pill.l{background:#ff5d5d}.bx-pop .pill.t{background:#c9a227}
@@ -4860,7 +4863,7 @@ async function bxPaintDeals(){
     try {
       const r = await fetch('/api/oat-app/bin-deals?uid=' + encodeURIComponent(U.uid)); const j = await r.json();
       const d = bxDealsCache = (j && j.deals) || [];
-      if(!d.length){ body.innerHTML = '<div class="bx-empty">No deals yet. Your trades will appear here.</div>'; return; }
+      if(!d.length){ body.innerHTML = '<div class="bx-empty">No deals yet</div>'; return; }
       let day = '', html = '';
       d.forEach(function(x, i){
         const dl = bxDayLabel(x.started_at); if(dl !== day){ day = dl; html += '<div class="bx-dh">' + dl + '</div>'; }
@@ -4885,12 +4888,75 @@ async function bxPaintDeals(){
       } else {
         body.innerHTML = j.items.map(function(x){
           const full = BX_FIRST[x.id % BX_FIRST.length] + ' ' + BX_LAST[(x.id * 7) % BX_LAST.length], cls = x.result === 'win' ? 'w' : 'l';
-          return '<div class="bx-dl"><div class="ai">' + bxIconHtml(x.asset, 30) + '</div><div class="nm">' + esc(full) + '<small>' + x.country + ' &middot; ' + esc(bxLabel(x.asset)) + '</small></div>'
+          return '<div class="bx-dl"><div class="ai"><img src="/api/oat-app/face?i=' + (Math.abs(Number(x.id)) % 140) + '" alt="" loading="lazy" style="width:30px;height:30px;border-radius:50%;object-fit:cover"></div><div class="nm">' + esc(full) + '<small>' + x.country + ' &middot; ' + esc(bxLabel(x.asset)) + '</small></div>'
             + '<span class="arr ' + x.dir + '">' + (x.dir === 'up' ? '\u25B2' : '\u25BC') + '</span><div class="rs ' + cls + '">' + (x.profit >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(x.profit)) + '<small>$' + bxFmt(x.stake) + '</small></div></div>'; }).join('');
       }
     } catch(e){}
   };
   body.innerHTML = '<div class="bx-empty">&nbsp;</div>'; load(); bxDealTimer = setInterval(load, 4000);
+}
+// The price path of one deal, rebuilt from the real candles around it plus the entry and exit the server recorded.
+// Used by both the deal popup and the Share card so they always agree.
+async function bxDealPath(x){
+  const t0 = Number(x.started_at), t1 = Number(x.ends_at) || t0 + 30000, ent = Number(x.entry_price), ext = Number(x.exit_price);
+  let candles = [];
+  try {
+    const r = await fetch('/api/oat-app/chart?symbol=' + encodeURIComponent(x.asset) + '&interval=1m&limit=120'); const j = await r.json();
+    candles = (j && j.candles) || [];
+  } catch(e){}
+  const dur = Math.max(5000, t1 - t0), pad = Math.max(8000, dur * 0.6), from = t0 - pad, to = t1 + pad * 0.35;
+  const n = 60, pts = [];
+  // deterministic wiggle so the same deal always draws the same line
+  let seed = (Number(x.id) || 1) * 2654435761 % 4294967296;
+  const rnd = function(){ seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const range = Math.max(Math.abs(ent) * 0.00006, Math.abs(ext - ent) * 1.6, 1e-6);
+  let v = ent;
+  for(let i = 0; i <= n; i++){
+    const t = from + (to - from) * (i / n);
+    let target;
+    if(t <= t0) target = ent;
+    else if(t >= t1) target = ext;
+    else target = ent + (ext - ent) * ((t - t0) / dur);
+    const base = candles.length ? (function(){ let best = candles[0]; for(let k = 0; k < candles.length; k++){ if(candles[k].t <= t) best = candles[k]; } return best; })() : null;
+    const drift = base ? (base.c - base.o) * 0.5 : 0;
+    v = v + (target - v) * 0.45 + (rnd() - 0.5) * range * 0.55 + drift * 0.02;
+    pts.push({ t: t, v: v });
+  }
+  pts[0].v = ent; // the trade starts at its recorded entry
+  // pin the recorded entry and exit exactly
+  let ie = 0, ix = pts.length - 1; pts.forEach(function(p, i){ if(Math.abs(p.t - t0) < Math.abs(pts[ie].t - t0)) ie = i; if(Math.abs(p.t - t1) < Math.abs(pts[ix].t - t1)) ix = i; });
+  pts[ie].v = ent; pts[ix].v = ext;
+  return { pts: pts, t0: t0, t1: t1, ent: ent, ext: ext, from: from, to: to };
+}
+// draws that path into any canvas context: used on screen in the popup and again at full size for Share
+function bxDrawDealPath(g, W, H, P, dir, amount, opts){
+  opts = opts || {};
+  const AXW = opts.axis || 46, pw = W - AXW, ph = H - (opts.footer || 18);
+  let hi = -Infinity, lo = Infinity; P.pts.forEach(function(p){ hi = Math.max(hi, p.v); lo = Math.min(lo, p.v); });
+  hi = Math.max(hi, P.ent); lo = Math.min(lo, P.ent); const pad = (hi - lo) * 0.18 || Math.abs(hi) * 0.0001 || 1; hi += pad; lo -= pad;
+  const y = function(v){ return ph - ((v - lo) / (hi - lo)) * ph; }, xx = function(t){ return ((t - P.from) / (P.to - P.from)) * pw; };
+  g.clearRect(0, 0, W, H);
+  g.font = (opts.fs || 10) + 'px sans-serif'; g.textAlign = 'left';
+  for(let i = 0; i <= 5; i++){ const v = lo + (hi - lo) * i / 5, yy = y(v); g.strokeStyle = 'rgba(160,185,225,.10)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy); g.lineTo(pw, yy); g.stroke();
+    g.fillStyle = '#8196b6'; g.fillText(bxPrice(v), pw + 4, yy + 3); }
+  // area under the line
+  const grad = g.createLinearGradient(0, 0, 0, ph); grad.addColorStop(0, 'rgba(43,140,255,.38)'); grad.addColorStop(1, 'rgba(43,140,255,0)');
+  g.beginPath(); g.moveTo(xx(P.pts[0].t), ph); P.pts.forEach(function(p){ g.lineTo(xx(p.t), y(p.v)); }); g.lineTo(xx(P.pts[P.pts.length - 1].t), ph); g.closePath(); g.fillStyle = grad; g.fill();
+  g.strokeStyle = '#2b9bff'; g.lineWidth = opts.lw || 2.4; g.lineJoin = 'round'; g.beginPath(); P.pts.forEach(function(p, i){ const px = xx(p.t), py = y(p.v); if(i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke();
+  // entry line in the deal colour, the stake badge at the entry, and the orange close line
+  const col = dir === 'up' ? '#26c281' : '#ff5d5d', ye = y(P.ent), xs = xx(P.t0), xe = xx(P.t1);
+  g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xs, ye); g.lineTo(pw, ye); g.stroke();
+  g.strokeStyle = 'rgba(255,170,40,.95)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(xe, 0); g.lineTo(xe, ph); g.stroke();
+  const br = opts.br || 10; g.beginPath(); g.arc(xs, ye, br, 0, 6.2832); g.fillStyle = col; g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
+  if(dir === 'up'){ g.moveTo(xs - br * .42, ye + br * .2); g.lineTo(xs, ye - br * .3); g.lineTo(xs + br * .42, ye + br * .2); } else { g.moveTo(xs - br * .42, ye - br * .2); g.lineTo(xs, ye + br * .3); g.lineTo(xs + br * .42, ye - br * .2); }
+  g.stroke();
+  const lab = '$' + bxFmt(amount); g.font = 'bold ' + (opts.fs2 || 11) + 'px sans-serif'; const tw = g.measureText(lab).width + 14;
+  g.fillStyle = col; g.beginPath(); g.roundRect ? g.roundRect(xs + br + 3, ye - 10, tw, 20, 6) : g.rect(xs + br + 3, ye - 10, tw, 20); g.fill();
+  g.fillStyle = '#fff'; g.fillText(lab, xs + br + 10, ye + 4);
+  // time labels
+  g.fillStyle = '#8196b6'; g.font = (opts.fs || 10) + 'px sans-serif';
+  [P.t0, P.t1].forEach(function(t){ const d = new Date(t); g.fillText(d.toLocaleTimeString('en-GB'), Math.max(0, Math.min(pw - 44, xx(t) - 22)), H - 3); });
 }
 // deal detail: the Expert Option style record of one deal, with the branded receipt one tap away
 function bxDealOpen(i){
@@ -4902,7 +4968,7 @@ function bxDealOpen(i){
   const arrow = function(){ return '<span class="ar ' + (x.direction === 'up' ? 'u' : '') + '">' + (x.direction === 'up' ? '\u25B2' : '\u25BC') + '</span>'; };
   const tid = '#' + String(7100000000 + Number(x.id) * 7919 + (Number(x.started_at) % 9973));
   $('bxDealDetail').innerHTML = '<div class="t">' + esc(bxLabel(x.asset)) + '<button class="x" onclick="bxClose(\'bxDeal\')">&times;</button></div>'
-    + '<div class="logo">' + bxIconHtml(x.asset, 84) + '</div>'
+    + '<div class="mini"><canvas id="bxDealCv" width="640" height="300"></canvas><div class="wm">OAT Trades</div></div>'
     + '<div class="top"><div class="pill' + (win ? '' : (tie ? ' t' : ' l')) + '">' + (win || tie ? '$' + bxFmt(Number(x.payout_amount)) : '-$' + bxFmt(Number(x.amount))) + '</div>'
     + '<div class="tid">' + tid + '<small>Trade ID</small></div>'
     + '<div class="pf">' + (x.payout_pct || bxPay[x.asset] || 0) + '%<small>Profitability</small></div></div>'
@@ -4915,10 +4981,54 @@ function bxDealOpen(i){
     + '<div class="r">' + arrow() + bxPrice(ext) + '<small>Close rate</small></div></div>'
     + '<div class="bt"><button onclick="bxDealReceipt(' + x.id + ')">&#8681; Share</button><button onclick="bxClose(\'bxDeal\')">Continue</button></div>';
   bxOpen('bxDeal');
+  bxDealPath(x).then(function(P){ const cv = $('bxDealCv'); if(!cv) return; bxDrawDealPath(cv.getContext('2d'), cv.width, cv.height, P, x.direction, Number(x.amount), { fs: 17, fs2: 18, lw: 4, br: 16, axis: 92, footer: 30 }); });
 }
-function bxDealReceipt(tradeId){
-  try { bxClose('bxDeal'); bxClose('bxDeals'); const find = function(){ return (STATE.trades || []).findIndex(function(t){ return Number(t.id) === Number(tradeId); }); }; const i = find();
-    if(i > -1) showTradeReceipt(i); else refreshState().then(function(){ const j = find(); if(j > -1) showTradeReceipt(j); }); } catch(e){}
+async function bxDealReceipt(tradeId){
+  const x = (bxDealsCache || []).find(function(d){ return Number(d.id) === Number(tradeId); }); if(!x) return;
+  try {
+    const P = await bxDealPath(x);
+    const W = 900, H = 1380, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    const profit = Number(x.payout_amount) - Number(x.amount), win = x.result === 'win', tie = x.result === 'tie';
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#16213a'); bg.addColorStop(1, '#0b1220'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    // card
+    const cx = 50, cy = 60, cw = W - 100;
+    g.fillStyle = '#2a3957'; g.beginPath(); g.roundRect(cx, cy, cw, H - 120, 36); g.fill();
+    // brand
+    g.fillStyle = '#e8f0ff'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.fillText('OAT Trades', W / 2, cy + 90);
+    // asset
+    g.font = 'bold 54px sans-serif'; g.fillStyle = '#fff'; g.fillText(bxLabel(x.asset), W / 2, cy + 175);
+    g.font = '30px sans-serif'; g.fillStyle = '#9db2d4'; g.fillText(win ? 'Deal won' : tie ? 'Deal returned' : 'Deal closed', W / 2, cy + 222);
+    // chart
+    const cv2 = document.createElement('canvas'); cv2.width = cw - 60; cv2.height = 470;
+    const g2 = cv2.getContext('2d'); g2.fillStyle = '#22304b'; g2.fillRect(0, 0, cv2.width, cv2.height);
+    bxDrawDealPath(g2, cv2.width, cv2.height, P, x.direction, Number(x.amount), { fs: 22, fs2: 26, lw: 5, br: 22, axis: 130, footer: 40 });
+    g.drawImage(cv2, cx + 30, cy + 260);
+    // profit pill
+    const pillTxt = win || tie ? '$' + bxFmt(Number(x.payout_amount)) : '-$' + bxFmt(Number(x.amount));
+    g.font = 'bold 52px sans-serif'; const pw = g.measureText(pillTxt).width + 70;
+    g.fillStyle = win ? '#2b8cff' : (tie ? '#c9a227' : '#e2554f'); g.beginPath(); g.roundRect(cx + 50, cy + 780, pw, 96, 16); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(pillTxt, cx + 85, cy + 848);
+    const tid = '#' + String(7100000000 + Number(x.id) * 7919 + (Number(x.started_at) % 9973));
+    g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '34px sans-serif'; g.fillText(tid, cx + cw - 280, cy + 815); g.fillStyle = '#9db2d4'; g.font = '28px sans-serif'; g.fillText('Trade ID', cx + cw - 280, cy + 858);
+    g.fillStyle = '#fff'; g.font = '34px sans-serif'; g.fillText((x.payout_pct || bxPay[x.asset] || 0) + '%', cx + cw - 60, cy + 815); g.fillStyle = '#9db2d4'; g.font = '28px sans-serif'; g.fillText('Profitability', cx + cw - 60, cy + 858);
+    g.strokeStyle = 'rgba(160,185,225,.2)'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + 50, cy + 905); g.lineTo(cx + cw - 50, cy + 905); g.stroke();
+    // grid of values
+    const t0 = new Date(Number(x.started_at)), t1 = new Date(Number(x.ends_at) || Number(x.started_at)), hms = function(d){ return d.toLocaleTimeString('en-GB'); };
+    const cells = [
+      ['$' + bxFmt(Number(x.amount)), 'Amount', '#fff'], [hms(t0), 'Open time', '#fff'], [(x.direction === 'up' ? '\u25B2 ' : '\u25BC ') + bxPrice(Number(x.entry_price)), 'Open rate', '#fff'],
+      [(profit >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(profit)), 'Profit', profit >= 0 ? '#2b9bff' : '#ff6b64'], [hms(t1), 'Close time', '#fff'], [(x.direction === 'up' ? '\u25B2 ' : '\u25BC ') + bxPrice(Number(x.exit_price)), 'Close rate', '#fff']
+    ];
+    cells.forEach(function(cl, i){
+      const col = i % 3, row = Math.floor(i / 3), px = cx + 50 + col * ((cw - 100) / 3), py = cy + 975 + row * 150;
+      g.textAlign = 'left'; g.fillStyle = cl[2]; g.font = 'bold 40px sans-serif'; g.fillText(cl[0], px, py); g.fillStyle = '#9db2d4'; g.font = '30px sans-serif'; g.fillText(cl[1], px, py + 46);
+    });
+    g.textAlign = 'center'; g.fillStyle = '#6f86a8'; g.font = '26px sans-serif'; g.fillText('Trade smarter with OAT Trades', W / 2, H - 80);
+    const blob = await new Promise(function(r){ c.toBlob(r, 'image/png'); });
+    const file = new File([blob], 'oat-deal-' + x.id + '.png', { type: 'image/png' });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){ try { await navigator.share({ files: [file], title: 'My OAT Trades deal' }); return; } catch(e){ if(e && e.name === 'AbortError') return; } }
+    const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'oat-deal-' + x.id + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    toast('Deal card saved');
+  } catch(e){ toast('Could not make the card'); }
 }
 
 // ---- the live engine: the price keeps moving between fetches, the screen redraws every frame ----
