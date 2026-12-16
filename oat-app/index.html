@@ -4409,6 +4409,7 @@ async function bxLoadCandles(force){
 let bxTicks = [], bxTickSym = '', bxTickLast = 0;
 function bxSeedTicks(){
   bxTicks = []; bxTickSym = bxSym; bxTickLast = 0;
+  const nowS = Math.floor((Date.now() + (window.SRV_OFFSET || 0)) / 1000) * 1000;
   const cs = bxCandles.slice(-40); if(!cs.length) return;
   // interpolate each minute candle into 60 seconds along open, high/low, close so history reads as a line
   cs.forEach(function(c, ci){
@@ -4418,9 +4419,12 @@ function bxSeedTicks(){
       const f = k / 59, seg = Math.min(2, Math.floor(f * 3)), lf = f * 3 - seg;
       const a = pts[seg], b = pts[seg + 1], v = a + (b - a) * lf;
       const wob = (c.h - c.l) * 0.06 * Math.sin((ci * 60 + k) * 1.7);
-      bxTicks.push({ t: t0 + k * 1000, v: v + wob });
+      const tt = t0 + k * 1000; if(tt >= nowS - 1000) continue;
+      bxTicks.push({ t: tt, v: v + wob });
     }
   });
+  // the history ends a second before now, then the live feed continues it
+  if(bxTicks.length && bxLive){ const lt = bxTicks[bxTicks.length - 1]; lt.v = lt.v; }
 }
 function bxPushTick(){
   if(bxTickSym !== bxSym){ bxSeedTicks(); }
@@ -4518,9 +4522,24 @@ function bxDraw(){
   const cw = (W - AX) / (cs.length + FUT);
   // tick mode: x is time. The window spans spanMs of past, then aheadMs of future, and slides every frame.
   const spanMs = Math.max(12000, Math.round(bxZoomN) * 1000 * 1.6);
-  const futMs = Math.max(8000, aheadMs * 1.05);
-  const pxPerMs = (W - AX) / (spanMs + futMs);
-  const xT = function(tMs){ return (tMs - (nowT - spanMs)) * pxPerMs; };
+  // The right edge is pinned to the close time, so the orange line stays where it is and the point travels to it.
+  // With no deal open the close time keeps moving with the clock, which is why an idle chart slides.
+  if(!window.__bxPin || window.__bxPin.sym !== bxSym){ window.__bxPin = { sym: bxSym, closeAt: 0 }; }
+  const pin = window.__bxPin;
+  if(farEnd){
+    if(pin.closeAt !== farEnd){
+      // a new deal (or a longer one) fixes the window once: show some history behind the entry, the whole deal, a little margin
+      const firstStart = openMine.reduce(function(m, r){ return Math.min(m, Number(r.started_at)); }, nowT);
+      const dealMs = farEnd - firstStart;
+      pin.closeAt = farEnd; pin.right = farEnd + Math.max(3000, dealMs * 0.08);
+      pin.left = firstStart - Math.max(spanMs * 0.5, dealMs * 1.2);
+    }
+  } else { pin.closeAt = 0; pin.right = 0; pin.left = 0; }
+  const rightT = farEnd ? pin.right : nowT + Math.max(8000, aheadMs * 1.05);
+  const leftT = farEnd ? pin.left : nowT - spanMs;
+  const pxPerMs = (W - AX) / (rightT - leftT);
+  const futMs = rightT - nowT;
+  const xT = function(tMs){ return (tMs - leftT) * pxPerMs; };
   const closes = view.map(function(c){ return c.c; });
   const smaA = bxInds.sma ? bxSMA(closes, 20) : null, emaA = bxInds.ema ? bxEMA(closes, 20) : null, bbA = bxInds.bb ? bxBB(closes, 20) : null, rsiA = bxInds.rsi ? bxRSI(closes, 14) : null;
   let hi = -Infinity, lo = Infinity;
