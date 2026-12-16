@@ -3776,6 +3776,8 @@ const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };   // kept 
 function binPayoutFor(sym) {
   const mk = (typeof MKT_BY_ID !== 'undefined') ? MKT_BY_ID[String(sym).toUpperCase()] : null;
   if (mk) return mk.pct;
+  const cr = (typeof CRYPTO_BY_ID !== 'undefined') ? CRYPTO_BY_ID[String(sym).toUpperCase()] : null;
+  if (cr) return cr.pct;                       // the percentage the asset sheet shows is the one that is paid
   return binPayoutLegacy(sym);
 }
 function binPayoutLegacy(sym) {
@@ -3817,7 +3819,8 @@ app.get('/api/oat-app/bin', async (req, res) => {
 // Payout for each asset the picker lists, so the list can show Expert Option style percentages.
 
 app.get('/api/oat-app/markets', async (req, res) => {
-  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; }) });
+  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; })
+    .concat(CRYPTO_MK.map(function (c) { return { id: c[0], label: c[0] + ' / USD', name: c[1], cat: 'cr', payout: c[2], minSec: 15, otc: false }; })) });
 });
 app.get('/api/oat-app/bin-assets', async (req, res) => {
   try {
@@ -3921,7 +3924,7 @@ app.post('/api/oat-app/bin', async (req, res) => {
       const now = Date.now();
       const run = { id: now + '-' + Math.floor(Math.random() * 1e6), asset: sym, amount: amt, dir: dir, entry: Number(entry), pct: binPayoutFor(sym), sec: sec,
         dur: sec + 's', started_at: now, ends_at: now + sec * 1000, algo: isAlgo };
-      if (isAlgo) { const mm = MKT_BY_ID[sym]; run.tick = mm ? mkTickSize(mm, Number(entry)) : Math.max(Number(entry) * 0.00005, 1e-6); }
+      if (isAlgo) { const mm = MKT_BY_ID[sym]; run.tick = mm ? mkTickSize(mm, Number(entry)) : Math.max(Number(entry) * 0.00005, 1e-6); }   // crypto: 0.005 percent of price
       // claim the slot before touching money, so two taps cannot both start
       const won = await binSwap(u.uid, st.id, st.raw, { runs: st.runs.concat([run]) });
       if (!won) return res.status(400).json({ success: false, error: 'Please try again.' });
@@ -4064,6 +4067,15 @@ const MKT = [
   ['EEM','Emerging Markets ETF','iShares MSCI Emerging Markets','etf','EEM',34,30,0], ['USO','US Oil ETF','United States Oil Fund','etf','USO',20,30,0],
   ['GLD','Gold Shares ETF','SPDR Gold Shares','etf','GLD',50,30,0], ['VTI','Total Stock Market ETF','Vanguard Total Stock Market','etf','VTI',30,30,0]
 ];
+// Crypto for the binary side. Kept apart from MKT on purpose: anything in MKT is priced from Yahoo, while these are
+// priced by the exchange chain in fetchCandles (Coinbase, Kraken, ...), the same real prices the crypto screen uses.
+const CRYPTO_MK = [['BTC','Bitcoin',88],['ETH','Ethereum',88],['BNB','BNB',86],['SOL','Solana',87],['XRP','XRP',86],['ADA','Cardano',85],['DOGE','Dogecoin',85],['TRX','TRON',84],
+  ['TON','Toncoin',84],['LINK','Chainlink',85],['AVAX','Avalanche',85],['DOT','Polkadot',84],['LTC','Litecoin',86],['SHIB','Shiba Inu',83],['NEAR','NEAR Protocol',83],['ATOM','Cosmos',83],
+  ['UNI','Uniswap',83],['XLM','Stellar',83],['ETC','Ethereum Classic',83],['FIL','Filecoin',82],['APT','Aptos',82],['ARB','Arbitrum',82],['OP','Optimism',82],['INJ','Injective',82],
+  ['SUI','Sui',82],['PEPE','Pepe',82],['ICP','Internet Computer',82],['HBAR','Hedera',82],['VET','VeChain',82],['ALGO','Algorand',82],['AAVE','Aave',82],['GRT','The Graph',82],
+  ['IMX','Immutable',82],['RUNE','THORChain',82],['LDO','Lido DAO',82],['CRV','Curve',82],['SAND','The Sandbox',82],['MANA','Decentraland',82],['AXS','Axie Infinity',82],['EGLD','MultiversX',82],
+  ['EOS','EOS',82],['XTZ','Tezos',82],['CHZ','Chiliz',82],['XMR','Monero',82],['ZEC','Zcash',82],['TIA','Celestia',82],['SEI','Sei',82],['KAS','Kaspa',82],['ENS','ENS',82],['BONK','Bonk',82],['RNDR','Render',82]];
+const CRYPTO_BY_ID = {}; CRYPTO_MK.forEach(function (c) { CRYPTO_BY_ID[c[0]] = { id: c[0], label: c[0] + ' / USD', name: c[1], cat: 'cr', pct: c[2], minSec: 15, otc: false }; });
 const MKT_BY_ID = {}; MKT.forEach(function (m) { MKT_BY_ID[m[0]] = { id: m[0], label: m[1], name: m[2], cat: m[3], y: m[4], pct: m[5], minSec: m[6], otc: !!m[7] }; });
 
 // ---- Expert Option's own invented indices: one shared price path per asset, derived from the clock ----
