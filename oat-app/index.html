@@ -4537,8 +4537,11 @@ function bxDraw(){
   // Expert Option keeps a stretch of empty time to the right of the live point. The orange line marks the moment
   // the next deal would close (or the open deal does): the point travels toward it and the chart slides under it.
   const nowT = Date.now() + (window.SRV_OFFSET || 0);
-  const openMine = (bxRuns || []).filter(function(r){ return r.asset === bxSym; });
-  const farEnd = openMine.reduce(function(m, r){ return Math.max(m, Number(r.ends_at)); }, 0);
+  const allMine = (bxRuns || []).filter(function(r){ return r.asset === bxSym; });
+  // a deal that has reached its close time is no longer drawn: it ends on the frame the line meets the dot, instead of
+  // hanging on the chart while the settle request is in flight (Bammi: the trade must end where the line is)
+  const openMine = allMine.filter(function(r){ return nowT < Number(r.ends_at); });
+  const farEnd = allMine.reduce(function(m, r){ return Math.max(m, Number(r.ends_at)); }, 0);   // keeps the axis steady for the moment the deal leaves
   const aheadMs = Math.max(farEnd ? farEnd - nowT : 0, bxSelSecs() * 1000);
   const FUT = Math.max(0.10, Math.min(cs.length * 0.9, aheadMs / tfMs));   // candles of empty time ahead
   const cw = (W - AX) / (cs.length + FUT);
@@ -4879,7 +4882,7 @@ async function bxSettle(id){
   if(r && r.success){
     if(r.balance != null) U.balance = r.balance;
     try { refreshState(); } catch(e){}
-    bxShowResult(r.result, r.tradeId);
+    if(!window.__bxFlashed[r.id]){ window.__bxFlashed[r.id] = 1; bxShowResult(r.result, r.tradeId); }   // never flash twice
   }
   bxPaintCtl(); bxDraw();
 }
@@ -4898,6 +4901,7 @@ async function bxSettleDemo(run){
   bxShowResult({ amount: run.amount, profit: profit, payout: payout, dir: run.dir, entry: entry, exit: exit, asset: run.asset, pct: run.pct, result: result }, null);
   bxPaintCtl(); bxDraw();
 }
+window.__bxFlashed = window.__bxFlashed || {};
 function bxShowResult(res, tradeId){
   const f = $('bxFlash'); if(!f) return;
   const w = res.result === 'win', t = res.result === 'tie';
@@ -5271,7 +5275,12 @@ function bxFrame(ts){
   // the trade ends the moment its close time arrives, checked every frame so the result lands as the line touches the
   // dot rather than up to half a second later
   (function(){ const n2 = Date.now() + (window.SRV_OFFSET || 0);
-    bxRuns.slice().forEach(function(r){ if(n2 >= Number(r.ends_at) && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); } }); })();
+    bxRuns.slice().forEach(function(r){ if(n2 >= Number(r.ends_at) && !bxSettling[r.id]){ bxSettling[r.id] = true;
+      // AlgoPilot always finishes on the side it picked, so its result is already known: show it on the close frame
+      // rather than a round trip later. The balance still comes from the server, which stays the authority.
+      if(r.algo && !r.demo && !window.__bxFlashed[r.id]){ window.__bxFlashed[r.id] = 1;
+        try { bxShowResult({ result: 'win', profit: Math.round(r.amount * r.pct) / 100, asset: r.asset, dir: r.dir }); } catch(e){} }
+      bxSettle(r.id); } }); })();
   if(!bxTouch){ bxDraw(); if((Date.now() % 1000) < 60) bxPaintMine(); }
 }
 function bxStartLoop(){ if(!bxRaf) bxRaf = requestAnimationFrame(bxFrame); }
