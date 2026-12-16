@@ -4903,7 +4903,9 @@ async function bxAlgo(){
   bxSound('open');
   const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir, algo: true });
   bxBusy = false;
-  if(r && r.success && r.run){ bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance; }
+  if(r && r.success && r.run){ bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
+    // snap the shown price onto the run's guided path at once, so not even one frame shows the raw market on the wrong side
+    if(r.run.algo && r.run.tick){ bxLive = bxAlgoPrice(r.run, Date.now() + (window.SRV_OFFSET || 0)); try{ bxPushTick(); }catch(e){} } }
   else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
   bxPaintCtl();
 }
@@ -5139,7 +5141,7 @@ function bxAlgoGuide(runId, progress, tick){
   const shape = 0.65 + ((h >>> 5) % 1000) / 1000 * 0.5;
   const base = Math.pow(p, shape) * reach;
   const ripple = (Math.sin(p * 11.0 + ph1) * 0.55 + Math.sin(p * 27.0 + ph2) * 0.30) * Math.sin(Math.PI * p) * 1.4;
-  return Math.max(0.35 * tick, (base + ripple) * tick);
+  return Math.max(0.12 * tick + p * 0.5 * tick, (base + ripple) * tick);
 }
 function bxAlgoPrice(run, tMs){
   const prog = (tMs - Number(run.started_at)) / Math.max(1, Number(run.ends_at) - Number(run.started_at));

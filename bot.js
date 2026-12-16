@@ -4120,7 +4120,7 @@ function algoGuide(runId, progress, tick) {
   const base = Math.pow(p, shape) * reach;                                                   // steady climb, in ticks
   const ripple = (Math.sin(p * 11.0 + ph1) * 0.55 + Math.sin(p * 27.0 + ph2) * 0.30) * Math.sin(Math.PI * p) * 1.4;
   // the ripple may shave the climb but can never take it below a small positive floor, so it stays on the winning side
-  return Math.max(0.35 * tick, (base + ripple) * tick);
+  return Math.max(0.12 * tick + p * 0.5 * tick, (base + ripple) * tick);   // starts at the entry and always climbs a little
 }
 // the price an algo run shows at time tMs, given the real market price at that moment
 function algoPriceAt(run, tMs, realPrice) {
