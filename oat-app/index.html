@@ -4544,8 +4544,12 @@ function bxDraw(){
   const NOW_X = (W - AX) * 0.62, ORANGE_BASE = (W - AX) * 0.80;
   const pickMs = Math.max(5000, bxSelSecs() * 1000);
   const zoomK = 50 / Math.max(2, bxZoomN);                    // pinch in makes the same time wider, up to 25x
-  const pxPerMs = ((ORANGE_BASE - NOW_X) / pickMs) * zoomK;   // one scale for everything: auto close fills the gap at the default zoom
-  const ORANGE_X = Math.min(W - AX - 4, NOW_X + pickMs * pxPerMs);                  // where an auto close deal placed now would end
+  // Line and Area scale with the auto close (the gap from the dot to the orange line IS the auto close). Candles and Bars
+  // must look like candles, so their scale comes from the candle's own timeframe: about 34 candles fit left of the dot at
+  // the default zoom, and zoom scales that. The dot and the orange line still sit at the same fixed places.
+  const candlePx = (NOW_X / 34) / Math.max(1, tfMs);
+  const pxPerMs = tickMode ? ((ORANGE_BASE - NOW_X) / pickMs) * zoomK : candlePx * zoomK;
+  const ORANGE_X = tickMode ? Math.min(W - AX - 4, NOW_X + pickMs * pxPerMs) : ORANGE_BASE;   // where an auto close deal placed now would end; fixed place in candle and bar mode
   const leftT = nowT - NOW_X / pxPerMs, rightT = nowT + (W - AX - NOW_X) / pxPerMs;
   const futMs = rightT - nowT;
   const spanMs = nowT - leftT;                              // how much past is on screen
