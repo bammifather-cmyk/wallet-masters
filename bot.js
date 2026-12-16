@@ -4081,7 +4081,7 @@ async function fetchYahooCandles(id, itv, lim) {
   if (!m.y) return synCandles(id, itv, lim);
   const key = id + '|' + itv;
   const hit = _yahooCache.get(key);
-  if (hit && Date.now() - hit.ts < 8000) return hit.arr.slice(-lim);
+  if (hit && Date.now() - hit.ts < 3000) return hit.arr.slice(-lim);
   try {
     // Yahoo serves 1 minute data for the last 7 days; use 5 days so a closed market still has candles to show
     const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(m.y) + '?interval=1m&range=5d',
@@ -4173,7 +4173,9 @@ app.get('/api/oat-app/chart', async (req, res) => {
     const lim = Math.min(300, Math.max(20, parseInt(req.query.limit, 10) || 90));
     const key = sym + '|' + itv + '|' + lim;
     const hit = _chartCache.get(key);
-    if (hit && Date.now() - hit.ts < 10000) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
+    // synthetic assets are computed from the clock and must never be served from cache; real ones keep a very short cache
+    const isSyn = !!(MKT_BY_ID[sym] && !MKT_BY_ID[sym].y);
+    if (!isSyn && hit && Date.now() - hit.ts < 2500) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
     const candles = await fetchCandles(sym, itv, lim);
     if (!candles.length) throw new Error('no candles');
     _chartCache.set(key, { ts: Date.now(), candles });
