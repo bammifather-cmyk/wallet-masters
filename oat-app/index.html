@@ -280,7 +280,98 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .p2p-copy:active{transform:scale(.96)}
 
   /* ── Crypto trading screen (added 2026-12-14; classic screen untouched) ── */
-  .ct-top{display:flex;justify-content:space-between;align-items:flex-start;margin:2px 0 10px}
+      /* ===== BINARY TERMINAL (Expert Option style, own design) 2026-12-17 ===== */
+    #page-binary{padding:0 0 8px;background:#0a0f1c;min-height:100vh;position:relative}
+    .bx-top{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
+    .bx-bal{flex:1;display:flex;align-items:center;gap:8px;background:#101a2e;border:1px solid #1d2c47;border-radius:12px;padding:7px 11px}
+    .bx-bal b{font-size:17px;color:#ffb020;font-weight:800;font-variant-numeric:tabular-nums}
+    .bx-acct{font-size:9.5px;font-weight:800;letter-spacing:.5px;color:#0a0f1c;background:#ffb020;border-radius:6px;padding:3px 6px}
+    .bx-ib{width:40px;height:40px;border-radius:12px;border:1px solid #1d2c47;background:#101a2e;color:#9fb3d1;display:flex;align-items:center;justify-content:center;font-size:17px}
+    .bx-ib:active{transform:scale(.96)}
+    .bx-asset{display:flex;align-items:center;justify-content:center;gap:8px;margin:2px 12px 6px;padding:10px 12px;border-radius:12px;background:#101a2e;border:1px solid #1d2c47;color:#eaf1ff;font-weight:800;font-size:15px}
+    .bx-asset img{width:22px;height:22px;border-radius:50%}
+    .bx-asset i{font-style:normal;color:#22c55e;font-size:12px;font-weight:800;margin-left:4px}
+    .bx-asset span.car{color:#7f8ea6;font-size:11px}
+    .bx-chartbox{position:relative;margin:0 0 4px;background:#0a0f1c}
+    #bxChart{display:block;width:100%;height:340px;touch-action:none}
+    .bx-tools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px}
+    .bx-tools button{width:36px;height:36px;border-radius:10px;border:1px solid #1d2c47;background:rgba(16,26,46,.92);color:#9fb3d1;font-size:15px}
+    .bx-tools button.on{background:#2b8cff;color:#fff;border-color:#2b8cff}
+    .bx-online{position:absolute;left:10px;top:10px;font-size:10.5px;font-weight:700;color:#9fb3d1;background:rgba(16,26,46,.85);border:1px solid #1d2c47;border-radius:8px;padding:4px 8px}
+    .bx-online i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#22c55e;margin-right:5px}
+    .bx-ctl{display:flex;gap:10px;padding:6px 12px}
+    .bx-step{flex:1;display:flex;align-items:center;justify-content:space-between;background:#101a2e;border:1px solid #1d2c47;border-radius:12px;padding:6px 8px;min-height:50px}
+    .bx-step button{width:34px;height:34px;border-radius:9px;border:0;background:#162440;color:#9fb3d1;font-size:18px;font-weight:800}
+    .bx-step .mid{text-align:center;flex:1;min-width:0}
+    .bx-step .mid b{display:block;font-size:17px;color:#eaf1ff;font-weight:800;font-variant-numeric:tabular-nums}
+    .bx-step .mid small{display:block;font-size:10px;color:#7f8ea6;margin-top:1px}
+    .bx-step input{width:100%;background:transparent;border:0;color:#eaf1ff;font-size:17px;font-weight:800;text-align:center;outline:0}
+    .bx-go{display:flex;gap:10px;padding:2px 12px 8px}
+    .bx-sell,.bx-buy{flex:1;border:0;border-radius:14px;padding:14px 0 12px;font-weight:900;font-size:15px;letter-spacing:.4px;color:#fff;position:relative;overflow:hidden}
+    .bx-sell{background:linear-gradient(180deg,#ff5d5d,#e23a3a);box-shadow:0 6px 18px rgba(239,68,68,.28)}
+    .bx-buy{background:linear-gradient(180deg,#1fd37a,#12a85e);box-shadow:0 6px 18px rgba(34,197,94,.28)}
+    .bx-sell small,.bx-buy small{display:block;font-size:11px;font-weight:700;opacity:.9;margin-top:2px}
+    .bx-sell:active,.bx-buy:active{transform:translateY(1px)}
+    .bx-err{color:#ff6b6b;font-size:12px;font-weight:700;padding:0 14px 6px;min-height:14px;text-align:center}
+    .bx-open{padding:0 12px 6px}
+    .bx-ot{display:flex;align-items:center;gap:10px;background:#101a2e;border:1px solid #1d2c47;border-radius:12px;padding:9px 11px;margin-bottom:7px}
+    .bx-ot .d{font-weight:900;font-size:13px}.bx-ot .d.up{color:#22c55e}.bx-ot .d.down{color:#ff5d5d}
+    .bx-ot .a{flex:1;min-width:0;color:#eaf1ff;font-size:13px;font-weight:700}.bx-ot .a small{display:block;color:#7f8ea6;font-weight:600;font-size:11px}
+    .bx-ot .t{font-variant-numeric:tabular-nums;color:#eaf1ff;font-weight:800;font-size:14px;text-align:right}
+    .bx-ot .t small{display:block;font-size:11px;font-weight:800}
+    .bx-ot .t small.p{color:#22c55e}.bx-ot .t small.n{color:#ff5d5d}
+    /* modals */
+    .bx-sheet{position:fixed;inset:0;z-index:60;background:rgba(3,7,16,.72);display:flex;align-items:flex-end;justify-content:center}
+    .bx-sheet.hidden{display:none}
+    .bx-panel{width:100%;max-width:520px;background:#162036;border-radius:20px 20px 0 0;padding:16px 14px 18px;max-height:86vh;overflow:auto}
+    .bx-panel.mid{border-radius:18px;margin:auto 14px;max-height:80vh}
+    .bx-ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    .bx-ph b{font-size:17px;color:#eaf1ff}.bx-ph button{background:transparent;border:0;color:#9fb3d1;font-size:22px}
+    .bx-styles{display:flex;gap:9px;margin:10px 0 14px}
+    .bx-st{flex:1;border:0;border-radius:12px;background:#223252;color:#c7d6ea;padding:14px 0 10px;font-size:12px;font-weight:700}
+    .bx-st svg{display:block;margin:0 auto 6px}.bx-st.act{background:#2b8cff;color:#fff}
+    .bx-confirm{width:100%;border:0;border-radius:12px;background:#2b8cff;color:#fff;font-weight:800;font-size:15px;padding:13px 0}
+    .bx-tabs{display:flex;background:#101a2e;border-radius:12px;padding:3px;margin-bottom:12px}
+    .bx-tabs button{flex:1;border:0;background:transparent;color:#8fa3bd;font-weight:800;font-size:13px;padding:9px 0;border-radius:9px}
+    .bx-tabs button.act{background:#223252;color:#fff}
+    .bx-search{width:100%;box-sizing:border-box;background:#101a2e;border:1px solid #1d2c47;border-radius:12px;color:#eaf1ff;padding:11px 13px;font-size:14px;margin-bottom:10px;outline:0}
+    .bx-cats{display:flex;gap:8px;overflow:auto;margin-bottom:8px;padding-bottom:2px}
+    .bx-cats button{border:0;background:transparent;color:#8fa3bd;font-weight:700;font-size:13px;padding:6px 10px;white-space:nowrap;border-radius:8px}
+    .bx-cats button.act{background:#223252;color:#fff}
+    .bx-alh{display:flex;color:#7f8ea6;font-size:11.5px;font-weight:700;padding:4px 6px}
+    .bx-alh span:nth-child(1){flex:1}.bx-alh span:nth-child(2){width:64px;text-align:right}.bx-alh span:nth-child(3){width:92px;text-align:right;margin-right:34px}
+    .bx-ar{display:flex;align-items:center;gap:10px;padding:11px 6px;border-top:1px solid #1d2c47;color:#eaf1ff;font-size:14px;font-weight:700}
+    .bx-ar.act{background:rgba(43,140,255,.12);border-radius:10px}
+    .bx-ar img{width:24px;height:24px;border-radius:50%}.bx-ar .n{flex:1;min-width:0}.bx-ar .n small{display:block;color:#7f8ea6;font-weight:600;font-size:11px}
+    .bx-ar .pc{width:54px;text-align:right;color:#2b8cff;font-weight:800}
+    .bx-ar .sp{width:84px;height:26px}
+    .bx-ar .star{width:26px;color:#7f8ea6;font-size:17px;text-align:center}.bx-ar .star.on{color:#ffb020}
+    .bx-dl{display:flex;align-items:center;gap:10px;padding:12px 4px;border-top:1px solid #1d2c47}
+    .bx-dl .ar{width:18px;font-weight:900;font-size:14px}.bx-dl .ar.up{color:#22c55e}.bx-dl .ar.down{color:#ff5d5d}
+    .bx-dl .nm{flex:1;color:#eaf1ff;font-weight:700;font-size:14px}.bx-dl .nm small{display:block;color:#7f8ea6;font-weight:600;font-size:11.5px;margin-top:1px}
+    .bx-dl .rs{text-align:right;font-weight:800;font-size:14px}.bx-dl .rs small{display:block;color:#7f8ea6;font-weight:600;font-size:11.5px}
+    .bx-dl .rs.w{color:#22c55e}.bx-dl .rs.l{color:#ff5d5d}.bx-dl .rs.t{color:#f5c518}
+    .bx-dh{color:#7f8ea6;font-size:12.5px;font-weight:700;padding:10px 4px 4px}
+    .bx-empty{color:#7f8ea6;text-align:center;padding:30px 0;font-size:13px}
+    .bx-tr{padding:10px 4px;border-top:1px solid #1d2c47}
+    .bx-tr .row{display:flex;justify-content:space-between;color:#eaf1ff;font-weight:800;font-size:13.5px;margin-bottom:6px}
+    .bx-bar{height:9px;border-radius:6px;background:#ff5d5d;overflow:hidden;display:flex}.bx-bar i{display:block;background:#22c55e;height:100%}
+    .bx-ind{display:flex;align-items:center;justify-content:space-between;padding:13px 4px;border-top:1px solid #1d2c47;color:#eaf1ff;font-weight:700;font-size:14.5px}
+    .bx-sw{width:44px;height:26px;border-radius:14px;background:#2a3b5c;position:relative;transition:.15s;flex:none}
+    .bx-sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s}
+    .bx-sw.on{background:#2b8cff}.bx-sw.on::after{left:21px}
+    /* result flash */
+    .bx-flash{position:fixed;left:0;right:0;top:34%;z-index:70;text-align:center;pointer-events:none;opacity:0;transform:scale(.8)}
+    .bx-flash.show{animation:bxf 2.6s ease forwards}
+    .bx-flash b{display:block;font-size:46px;font-weight:900;letter-spacing:1px;text-shadow:0 6px 30px rgba(0,0,0,.6)}
+    .bx-flash span{display:block;font-size:15px;font-weight:700;color:#cfe0f8;margin-top:6px}
+    .bx-flash.w b{color:#22c55e}.bx-flash.l b{color:#ff5d5d}.bx-flash.t b{color:#f5c518}
+    @keyframes bxf{0%{opacity:0;transform:scale(.7)}12%{opacity:1;transform:scale(1.06)}22%{transform:scale(1)}78%{opacity:1}100%{opacity:0;transform:scale(1.02) translateY(-14px)}}
+    .bx-feed{position:absolute;left:10px;bottom:34px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+    .bx-feed div{font-size:10.5px;font-weight:800;color:#fff;background:rgba(16,26,46,.82);border:1px solid #1d2c47;border-radius:8px;padding:3px 7px;animation:bxi .35s ease}
+    .bx-feed div.up{border-left:3px solid #22c55e}.bx-feed div.down{border-left:3px solid #ff5d5d}
+    @keyframes bxi{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+    .ct-top{display:flex;justify-content:space-between;align-items:flex-start;margin:2px 0 10px}
   .ct-pair{display:flex;gap:11px;align-items:center}
   .ct-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;letter-spacing:.2px;color:#fff;background:#f7931a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
   .ct-sym{font-size:14px;font-weight:700;letter-spacing:.2px;color:#c9d4e4}
@@ -412,28 +503,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 
     /* binary side switch + binary panel (2026-12-17) */
-    .side-sw{display:flex;gap:6px;background:#0b1220;border:1px solid #1b2942;border-radius:12px;padding:4px;margin:10px 0 12px}
-    .side-b{flex:1;border:0;background:transparent;color:#7f8ea6;font-weight:800;font-size:12px;letter-spacing:.4px;padding:9px 0;border-radius:9px}
-    .side-b.act{background:linear-gradient(180deg,#1d2c47,#152238);color:#eaf1ff;box-shadow:0 1px 0 #2a3d5e inset}
-    .bin-lbl{color:#7f8ea6;font-size:11px;font-weight:800;letter-spacing:.6px;margin:14px 0 7px}
-    .bin-payout{color:#8fa3bd;font-size:12px;margin:8px 0 14px}
-    .bin-dirs{display:flex;gap:10px;margin-top:4px}
-    .bin-up,.bin-down{flex:1;border:0;border-radius:14px;padding:18px 0;font-weight:900;font-size:16px;letter-spacing:.5px;color:#04140c}
-    .bin-up{background:linear-gradient(180deg,#22c55e,#16a34a);box-shadow:0 6px 18px rgba(34,197,94,.25)}
-    .bin-down{background:linear-gradient(180deg,#ef4444,#dc2626);color:#2a0505;box-shadow:0 6px 18px rgba(239,68,68,.25)}
-    .bin-up:active,.bin-down:active{transform:translateY(1px)}
-    .bin-err{color:#ef4444;font-size:12px;font-weight:600;margin-top:10px;min-height:16px}
-    .bin-active{text-align:center;padding:26px 0 10px}
-    .bin-dir{font-weight:900;font-size:15px;letter-spacing:1px}
-    .bin-dir.up{color:#22c55e}.bin-dir.down{color:#ef4444}
-    .bin-count{font-size:44px;font-weight:900;color:#eaf1ff;font-variant-numeric:tabular-nums;margin:6px 0}
-    .bin-meta{color:#8fa3bd;font-size:12.5px;line-height:1.7}
-    .bin-result{text-align:center;padding:22px 0 10px}
-    .bin-res-t{font-weight:900;font-size:22px;letter-spacing:1px}
-    .bin-res-t.win{color:#22c55e}.bin-res-t.lost{color:#ef4444}.bin-res-t.tie{color:#f5c518}
-    .bin-res-g{font-size:30px;font-weight:900;margin:8px 0;color:#eaf1ff}
-    .bin-res-m{color:#8fa3bd;font-size:12.5px;line-height:1.7;margin-bottom:14px}
-    .bin-receipt{width:100%;margin-top:10px;border:1px solid #2a3d5e;background:transparent;color:#c7d6ea;border-radius:12px;padding:13px 0;font-weight:800;font-size:13px}
 </style>
 </head>
 <body>
@@ -631,46 +700,83 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
   <!-- CRYPTO TRADING (2026-12-14) — the classic screen above is untouched and one tap away -->
   <div id="page-binary" class="screen hidden">
-    <div class="ct-top">
-      <div class="ct-pair">
-        <div class="ct-ic" id="binIc">&#8383;</div>
-        <div>
-          <div class="ct-sym" id="binSymLbl">BTC / USD</div>
-          <div class="ct-price" id="binPrice">--</div>
+    <div class="bx-top">
+      <div class="bx-bal"><span class="bx-acct">REAL</span><b id="bxBal">0.00</b></div>
+      <button class="bx-ib" onclick="bxOpen('bxDeals')" aria-label="Recent deals">&#9776;</button>
+    </div>
+    <div class="bx-asset" id="bxAssetBtn" onclick="bxOpenAssets()">
+      <span id="bxAssetIc"></span><span id="bxAssetName">BTC / USD</span><i id="bxAssetPct">82%</i><span class="car">&#9662;</span>
+    </div>
+    <div class="bx-chartbox">
+      <canvas id="bxChart"></canvas>
+      <div class="bx-online"><i></i><span id="bxOnline">4,800</span> online</div>
+      <div class="bx-tools">
+        <button onclick="bxOpen('bxStyle')" aria-label="Graph style">&#9638;</button>
+        <button onclick="bxOpen('bxInd')" aria-label="Indicators">&#8767;</button>
+        <button onclick="bxZoom(-1)">+</button>
+        <button onclick="bxZoom(1)">&minus;</button>
+        <button onclick="bxLatest()" aria-label="Latest">&#8250;</button>
+      </div>
+      <div class="bx-feed" id="bxFeed"></div>
+    </div>
+    <div class="bx-ctl">
+      <div class="bx-step">
+        <button onclick="bxStepAmt(-1)">&minus;</button>
+        <div class="mid"><input id="bxAmount" type="text" inputmode="decimal" value="100" onchange="bxAmtSet(this.value)"><small>investment</small></div>
+        <button onclick="bxStepAmt(1)">+</button>
+      </div>
+      <div class="bx-step">
+        <button onclick="bxDur(-1)">&lsaquo;</button>
+        <div class="mid"><b id="bxDurTxt">00:00:30</b><small>auto close</small></div>
+        <button onclick="bxDur(1)">&rsaquo;</button>
+      </div>
+    </div>
+    <div class="bx-err" id="bxErr"></div>
+    <div class="bx-go">
+      <button class="bx-sell" onclick="bxTrade('down')">SELL<small id="bxSellPct">82%</small></button>
+      <button class="bx-buy" onclick="bxTrade('up')">BUY<small id="bxBuyPct">82%</small></button>
+    </div>
+    <div class="bx-open" id="bxOpenList"></div>
+    <div class="bx-flash" id="bxFlash"><b id="bxFlashT"></b><span id="bxFlashS"></span></div>
+
+    <!-- graph style -->
+    <div class="bx-sheet hidden" id="bxStyle" onclick="if(event.target===this)bxClose('bxStyle')">
+      <div class="bx-panel mid">
+        <div class="bx-ph"><b>Graph style</b><button onclick="bxClose('bxStyle')">&times;</button></div>
+        <div style="color:#9fb3d1;font-size:13px;font-weight:700">Graph type</div>
+        <div class="bx-styles" id="bxStyles"></div>
+        <button class="bx-confirm" onclick="bxClose('bxStyle')">Confirm</button>
+      </div>
+    </div>
+    <!-- indicators -->
+    <div class="bx-sheet hidden" id="bxInd" onclick="if(event.target===this)bxClose('bxInd')">
+      <div class="bx-panel mid">
+        <div class="bx-ph"><b>Indicators</b><button onclick="bxClose('bxInd')">&times;</button></div>
+        <div id="bxIndList"></div>
+        <button class="bx-confirm" style="margin-top:12px" onclick="bxClose('bxInd')">Confirm</button>
+      </div>
+    </div>
+    <!-- assets -->
+    <div class="bx-sheet hidden" id="bxAssets" onclick="if(event.target===this)bxClose('bxAssets')">
+      <div class="bx-panel">
+        <div class="bx-ph"><b>Assets</b><button onclick="bxClose('bxAssets')">&times;</button></div>
+        <input class="bx-search" id="bxSearch" placeholder="Search assets" oninput="bxPaintAssets()">
+        <div class="bx-cats" id="bxCats"></div>
+        <div class="bx-alh"><span>Asset</span><span>Profit</span><span>1 d</span></div>
+        <div id="bxAssetList"></div>
+      </div>
+    </div>
+    <!-- recent deals / trends / social -->
+    <div class="bx-sheet hidden" id="bxDeals" onclick="if(event.target===this)bxClose('bxDeals')">
+      <div class="bx-panel">
+        <div class="bx-ph"><b>Recent deals</b><button onclick="bxClose('bxDeals')">&times;</button></div>
+        <div class="bx-tabs" id="bxDealTabs">
+          <button class="act" onclick="bxDealTab('deals')">Deals</button>
+          <button onclick="bxDealTab('trends')">Trends</button>
+          <button onclick="bxDealTab('social')">Social</button>
         </div>
+        <div id="bxDealBody"></div>
       </div>
-      <div class="ct-right">
-        <div class="ct-chg" id="binChg">0.00%</div>
-        <div class="ct-live"><i></i>live</div>
-      </div>
-    </div>
-    <div id="binPanel">
-      <div class="bin-lbl">EXPIRY</div>
-      <div class="sky-durs" id="binDurs"></div>
-      <div class="ct-amtrow">
-        <div class="ct-amt">
-          <input id="binAmount" type="number" inputmode="decimal" placeholder="Investment amount">
-          <span>USDT</span>
-        </div>
-      </div>
-      <div class="bin-payout" id="binPayout">Win payout +85%</div>
-      <div class="bin-dirs">
-        <button class="bin-up" onclick="binStart('up')">UP</button>
-        <button class="bin-down" onclick="binStart('down')">DOWN</button>
-      </div>
-      <div class="bin-err" id="binErr"></div>
-    </div>
-    <div class="bin-active hidden" id="binActive">
-      <div class="bin-dir up" id="binActiveDir">UP</div>
-      <div class="bin-count" id="binCount">00:00</div>
-      <div class="bin-meta" id="binActiveMeta"></div>
-    </div>
-    <div class="bin-result hidden" id="binResult">
-      <div class="bin-res-t" id="binResT">WIN</div>
-      <div class="bin-res-g" id="binResG">+0.00 USDT</div>
-      <div class="bin-res-m" id="binResM"></div>
-      <button class="sky-go" onclick="binAgain()">TRADE AGAIN</button>
-      <button class="bin-receipt" onclick="binReceipt()">VIEW RECEIPT</button>
     </div>
   </div>
   <div id="page-trade-crypto" class="screen hidden">
@@ -2435,7 +2541,7 @@ function go(p){
   if(ctTimer){clearInterval(ctTimer); ctTimer=null;}
   if(p==='trade') paintTrade();
   if(p==='trade-crypto') ctBoot();
-  if(p==='binary') binBoot();
+  if(p==='binary') bxBoot(); else if(typeof bxLeave === 'function') bxLeave();
   if(p==='support') loadThread();
   if(p==='traders') loadTraders('week');
   if(p==='deposit') paintDep();
@@ -3265,11 +3371,14 @@ async function renderTradeReceipt(t){
     accent = res === 'win' ? '#22c55e' : (res === 'lost' ? '#ef4444' : '#f5c518');
     statusText = res === 'win' ? 'WON' : (res === 'lost' ? 'LOST' : 'DRAW');
     title = 'OAT Trades'; sub = 'BINARY OPTION RECEIPT';
+    const _sec = Number(t.expiry_sec) || 0;
+    const _exp = _sec >= 3600 ? (_sec / 3600) + ' hour' + (_sec >= 7200 ? 's' : '') : (_sec >= 60 ? Math.round(_sec / 60) + ' minute' + (_sec >= 120 ? 's' : '') : _sec + ' seconds');
+    const _dirUp = !(String(t.direction || t.side || '').toLowerCase() === 'down' || String(t.side || '').toLowerCase() === 'sell');
     rows = [
       ['Ticket ID', idStr],
-      ['Asset', String(t.asset || '') + '/USDT'],
-      ['Direction', String(t.direction || t.side || '').toUpperCase() === 'DOWN' ? 'DOWN' : 'UP'],
-      ['Expiry', (Number(t.expiry_sec) || 0) >= 60 ? Math.round((Number(t.expiry_sec) || 0) / 60) + ' minutes' : (Number(t.expiry_sec) || 0) + ' seconds'],
+      ['Asset', String(t.asset || '') + '/USD'],
+      ['Direction', _dirUp ? '\u25B2  BUY (UP)' : '\u25BC  SELL (DOWN)'],
+      ['Auto close', _exp],
       ['Stake', money(amt) + ' USDT'],
       ['Entry price', entry ? price(entry) : 'n/a'],
       ['Exit price', exit ? price(exit) : 'n/a'],
@@ -3928,18 +4037,12 @@ async function submitKyc(){
   $('authScreen').classList.remove('hidden');
 })();
 
-// ── BINARY OPTIONS interface (2026-12-17, Bammi) ─────────────────────────────
-// Expert Option style. The user picks an expiry, a stake and UP or DOWN. The server fixes the entry
-// at the real market price and settles against the real price at expiry, so this side can lose.
-let binRun = null, binTimer = null, binPriceTimer = null, binDurSel = '1m', binBusy = false, binPayout = 85;
-let binDurs = [{ key: '30s', sec: 30 }, { key: '1m', sec: 60 }, { key: '5m', sec: 300 }, { key: '15m', sec: 900 }];
 function tradeSide(){ try { return localStorage.getItem('oat_side') === 'binary' ? 'binary' : 'crypto'; } catch(e){ return 'crypto'; } }
 function paintSideRow(){
   const v = $('pfSide'); if(v) v.textContent = (tradeSide() === 'binary' ? 'Binary' : 'Crypto') + ' \u203a';
 }
 // Bammi, 2026-12-17: the switch must not sit on the main trade screen, it lives in Profile settings
-// exactly like the classic interface switch. It only stores the choice and never navigates, so the
-// trader stays on Profile and sees the chosen side the next time they open Trade.
+// exactly like the classic interface switch. It only stores the choice and never navigates.
 function toggleSide(){
   try { localStorage.setItem('oat_side', tradeSide() === 'binary' ? 'crypto' : 'binary'); } catch(e){}
   paintSideRow();
@@ -3947,115 +4050,423 @@ function toggleSide(){
 }
 function setSide(sd){
   try { localStorage.setItem('oat_side', sd === 'binary' ? 'binary' : 'crypto'); } catch(e){}
-  if(binTimer){ clearInterval(binTimer); binTimer = null; }
   go('trade');
 }
-function binErr(m){ const e = $('binErr'); if(e) e.textContent = m || ''; }
-function binPaintDurs(){
-  const box = $('binDurs'); if(!box) return;
-  box.innerHTML = binDurs.map(function(d){
-    return '<button type="button" class="sky-dur' + (d.key === binDurSel ? ' act' : '') + '" onclick="binPickDur(\'' + d.key + '\')">' + d.key + '</button>';
+// ── BINARY TERMINAL (2026-12-17, Bammi's Expert Option recording) ───────────────────────────────
+// Own design, Expert Option behaviour: asset picker with payouts, Line/Area/Candles/Bars, indicators,
+// scroll back, investment + auto close steppers, SELL/BUY, several open trades shown ON the chart with
+// live profit, Recent deals with Trends and Social, a win/loss flash. Outcomes come from the REAL price
+// at expiry, so this side can lose. The server owns entry, payout and settlement.
+const BX_DUR_STEPS = [15,30,45,60,90,120,180,300,600,900,1800,3600,7200,14400];
+const BX_CATS = ['All','Favorites','Majors','DeFi','Layer 1','Memes','Other'];
+const BX_CAT_OF = {
+  BTC:'Majors',ETH:'Majors',BNB:'Majors',SOL:'Majors',XRP:'Majors',ADA:'Majors',DOGE:'Memes',TRX:'Majors',TON:'Layer 1',
+  AVAX:'Layer 1',DOT:'Layer 1',NEAR:'Layer 1',ATOM:'Layer 1',APT:'Layer 1',SUI:'Layer 1',ALGO:'Layer 1',FTM:'Layer 1',
+  LINK:'DeFi',UNI:'DeFi',AAVE:'DeFi',MKR:'DeFi',CRV:'DeFi',SNX:'DeFi',COMP:'DeFi',LDO:'DeFi',SUSHI:'DeFi',INJ:'DeFi',
+  SHIB:'Memes',PEPE:'Memes',FLOKI:'Memes',BONK:'Memes',WIF:'Memes'
+};
+let bxSym = 'BTC', bxMode = 'candles', bxCandles = [], bxRuns = [], bxAmt = 100, bxDurIx = 1, bxBusy = false;
+let bxTimer = null, bxPriceTimer = null, bxFeedTimer = null, bxCat = 'All', bxPay = {}, bxInds = { sma:false, ema:false, bb:false, rsi:false };
+let bxZoomN = 60, bxOff = 0, bxTouch = null, bxFavs = [], bxDealTabSel = 'deals', bxSettling = {}, bxLast = 0, bxFlashT = null;
+try { bxFavs = JSON.parse(localStorage.getItem('oat_bx_favs') || '[]') || []; } catch(e){ bxFavs = []; }
+try { const m = localStorage.getItem('oat_bx_mode'); if(m) bxMode = m; const z = parseInt(localStorage.getItem('oat_bx_zoom'), 10); if(z) bxZoomN = z; } catch(e){}
+try { const ij = JSON.parse(localStorage.getItem('oat_bx_inds') || 'null'); if(ij) bxInds = Object.assign(bxInds, ij); } catch(e){}
+function bxFmt(n){ return Number(n).toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+function bxDurLabel(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60; return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0'); }
+function bxPct(){ return bxPay[bxSym] || 82; }
+function bxErr(m){ const e = $('bxErr'); if(e) e.textContent = m || ''; }
+function bxOpen(id){ const e = $(id); if(!e) return; e.classList.remove('hidden'); if(id === 'bxDeals') bxPaintDeals(); if(id === 'bxStyle') bxPaintStyles(); if(id === 'bxInd') bxPaintInds(); }
+function bxClose(id){ const e = $(id); if(e) e.classList.add('hidden'); if(id === 'bxDeals' && bxFeedTimer){ clearInterval(bxFeedTimer); bxFeedTimer = null; } }
+// ---- amount and auto close ----
+function bxAmtSet(v){ let n = parseFloat(String(v).replace(/,/g, '')); if(!n || n < 100) n = 100; bxAmt = n; const i = $('bxAmount'); if(i) i.value = bxAmt; }
+function bxStepAmt(d){ const steps = [100,200,300,500,1000,2000,5000,10000,25000,50000,100000]; let ix = steps.findIndex(function(x){ return x >= bxAmt; }); if(ix < 0) ix = steps.length - 1; ix = Math.max(0, Math.min(steps.length - 1, ix + d)); bxAmtSet(steps[ix]); }
+function bxDur(d){ bxDurIx = Math.max(0, Math.min(BX_DUR_STEPS.length - 1, bxDurIx + d)); bxPaintCtl(); }
+function bxPaintCtl(){
+  const t = $('bxDurTxt'); if(t) t.textContent = bxDurLabel(BX_DUR_STEPS[bxDurIx]);
+  const i = $('bxAmount'); if(i && document.activeElement !== i) i.value = bxAmt;
+  const p = bxPct(); const a = $('bxSellPct'), b = $('bxBuyPct'); if(a) a.textContent = p + '%'; if(b) b.textContent = p + '%';
+  const ap = $('bxAssetPct'); if(ap) ap.textContent = p + '%';
+  const bal = $('bxBal'); if(bal && U) bal.textContent = bxFmt(U.balance);
+}
+// ---- asset picker ----
+function bxPaintHeader(){
+  const n = $('bxAssetName'); if(n) n.textContent = bxSym + ' / USD';
+  const ic = $('bxAssetIc'); if(ic) ic.innerHTML = ctLogo(bxSym, 'ct-ic-img');
+  bxPaintCtl();
+}
+async function bxLoadPayouts(){
+  try {
+    const syms = (typeof CT_PAIRS !== 'undefined' ? CT_PAIRS : []).map(function(p){ return p.s; }).join(',');
+    const r = await fetch('/api/oat-app/bin-assets?symbols=' + encodeURIComponent(syms));
+    const j = await r.json(); if(j && j.payouts) bxPay = j.payouts;
+  } catch(e){}
+  bxPaintCtl();
+}
+function bxOpenAssets(){ bxCat = 'All'; const q = $('bxSearch'); if(q) q.value = ''; bxPaintCats(); bxPaintAssets(); bxOpen('bxAssets'); }
+function bxPaintCats(){
+  const b = $('bxCats'); if(!b) return;
+  b.innerHTML = BX_CATS.map(function(c){ return '<button class="' + (c === bxCat ? 'act' : '') + '" onclick="bxSetCat(\'' + c + '\')">' + c + '</button>'; }).join('');
+}
+function bxSetCat(c){ bxCat = c; bxPaintCats(); bxPaintAssets(); }
+function bxSpark(sym){
+  let h = 0; for(let i = 0; i < sym.length; i++) h = (h * 31 + sym.charCodeAt(i)) >>> 0;
+  const pts = []; let v = 50; for(let i = 0; i < 18; i++){ h = (h * 1103515245 + 12345) >>> 0; v += ((h % 1000) / 1000 - 0.46) * 16; pts.push(Math.max(8, Math.min(92, v))); }
+  const up = pts[pts.length - 1] >= pts[0], col = up ? '#1fb872' : '#ff5d5d', w = 84, hgt = 26;
+  const d = pts.map(function(y, i){ return (i ? 'L' : 'M') + (i * w / 17).toFixed(1) + ' ' + (hgt - y * hgt / 100).toFixed(1); }).join(' ');
+  return '<svg class="sp" viewBox="0 0 ' + w + ' ' + hgt + '"><path d="' + d + ' L' + w + ' ' + hgt + ' L0 ' + hgt + ' Z" fill="' + col + '" fill-opacity=".35"/><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="1.4"/></svg>';
+}
+function bxPaintAssets(){
+  const box = $('bxAssetList'); if(!box) return;
+  const q = (($('bxSearch') || {}).value || '').trim().toUpperCase();
+  let list = (typeof CT_PAIRS !== 'undefined' ? CT_PAIRS : []).slice();
+  if(q) list = list.filter(function(p){ return p.s.indexOf(q) > -1 || String(CT_NAME[p.s] || '').toUpperCase().indexOf(q) > -1; });
+  if(bxCat === 'Favorites') list = list.filter(function(p){ return bxFavs.indexOf(p.s) > -1; });
+  else if(bxCat !== 'All') list = list.filter(function(p){ return (BX_CAT_OF[p.s] || 'Other') === bxCat; });
+  list.sort(function(a, b){ return (bxPay[b.s] || 0) - (bxPay[a.s] || 0); });
+  box.innerHTML = list.length ? list.map(function(p){
+    const fav = bxFavs.indexOf(p.s) > -1;
+    return '<div class="bx-ar' + (p.s === bxSym ? ' act' : '') + '" onclick="bxPickAsset(\'' + p.s + '\')">'
+      + ctLogo(p.s, 'ct-logo') + '<div class="n">' + p.s + ' / USD<small>' + esc(CT_NAME[p.s] || '') + '</small></div>'
+      + '<span class="pc">' + (bxPay[p.s] || 82) + '%</span>' + bxSpark(p.s)
+      + '<span class="star' + (fav ? ' on' : '') + '" onclick="event.stopPropagation();bxFav(\'' + p.s + '\')">' + (fav ? '&#9733;' : '&#9734;') + '</span></div>';
+  }).join('') : '<div class="bx-empty">No asset matches</div>';
+}
+function bxFav(sym){ const i = bxFavs.indexOf(sym); if(i > -1) bxFavs.splice(i, 1); else bxFavs.push(sym); try { localStorage.setItem('oat_bx_favs', JSON.stringify(bxFavs)); } catch(e){} bxPaintAssets(); }
+function bxPickAsset(sym){
+  bxSym = sym; bxCandles = []; bxOff = 0; bxClose('bxAssets'); bxPaintHeader(); bxLoadCandles(true);
+}
+// ---- candles / history ----
+async function bxLoadCandles(force){
+  try {
+    const r = await fetch('/api/oat-app/chart?symbol=' + bxSym + '&interval=1m&limit=300');
+    const j = await r.json();
+    if(j && j.success && j.candles && j.candles.length){ bxCandles = j.candles; bxLast = Date.now(); bxDraw(); }
+  } catch(e){}
+}
+// build a smooth price series for Line/Area from candle closes
+function bxSeries(){ return bxCandles.map(function(c){ return c.c; }); }
+function bxSMA(arr, n){ return arr.map(function(_, i){ if(i < n - 1) return null; let s = 0; for(let k = i - n + 1; k <= i; k++) s += arr[k]; return s / n; }); }
+function bxEMA(arr, n){ const k = 2 / (n + 1); let e = null; return arr.map(function(v, i){ if(i < n - 1) return null; if(e === null){ let s = 0; for(let q = i - n + 1; q <= i; q++) s += arr[q]; e = s / n; } else e = v * k + e * (1 - k); return e; }); }
+function bxBB(arr, n){ const m = bxSMA(arr, n); return arr.map(function(_, i){ if(m[i] === null) return null; let s = 0; for(let k = i - n + 1; k <= i; k++) s += Math.pow(arr[k] - m[i], 2); const sd = Math.sqrt(s / n); return { m: m[i], u: m[i] + 2 * sd, l: m[i] - 2 * sd }; }); }
+function bxRSI(arr, n){ const out = arr.map(function(){ return null; }); let g = 0, l = 0; for(let i = 1; i < arr.length; i++){ const d = arr[i] - arr[i - 1]; const up = Math.max(d, 0), dn = Math.max(-d, 0); if(i <= n){ g += up; l += dn; if(i === n){ g /= n; l /= n; out[i] = 100 - 100 / (1 + (l === 0 ? 1e9 : g / l)); } } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; out[i] = 100 - 100 / (1 + (l === 0 ? 1e9 : g / l)); } } return out; }
+
+// ---- chart renderer: Area, Line, Candles, Bars + indicators + open-trade markers ----
+function bxClampView(){
+  const total = bxCandles.length || 60;
+  bxZoomN = Math.max(15, Math.min(Math.round(bxZoomN), Math.max(15, total)));
+  bxOff = Math.max(0, Math.min(Math.round(bxOff), Math.max(0, total - bxZoomN)));
+}
+function bxZoom(d){ bxZoomN = bxZoomN * (d > 0 ? 1.3 : 0.77); bxClampView(); try { localStorage.setItem('oat_bx_zoom', String(Math.round(bxZoomN))); } catch(e){} bxDraw(); }
+function bxLatest(){ bxOff = 0; bxDraw(); }
+function bxDraw(){
+  const cv = $('bxChart'); if(!cv || !bxCandles.length) return;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 360, H = 340;
+  if(cv.width !== Math.floor(W * dpr)){ cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  bxClampView();
+  const total = bxCandles.length, endIx = total - bxOff, startIx = Math.max(0, endIx - bxZoomN);
+  const cs = bxCandles.slice(startIx, endIx); if(!cs.length) return;
+  const AX = 58, RS = bxInds.rsi ? 62 : 0, TB = 22, ch = H - TB - RS, cw = (W - AX) / cs.length;
+  // price range, widened to include indicator lines and open-trade entries so nothing is clipped
+  const all = bxSeries();
+  const smaA = bxInds.sma ? bxSMA(all, 20) : null, emaA = bxInds.ema ? bxEMA(all, 20) : null, bbA = bxInds.bb ? bxBB(all, 20) : null, rsiA = bxInds.rsi ? bxRSI(all, 14) : null;
+  let hi = -Infinity, lo = Infinity;
+  cs.forEach(function(c, i){ hi = Math.max(hi, c.h); lo = Math.min(lo, c.l);
+    const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
+  bxRuns.forEach(function(r){ if(r.asset === bxSym){ hi = Math.max(hi, Number(r.entry)); lo = Math.min(lo, Number(r.entry)); } });
+  const pad = (hi - lo) * 0.14 || 1; hi += pad; lo -= pad;
+  const yOf = function(v){ return ch - ((v - lo) / (hi - lo)) * ch; };
+  const xOf = function(i){ return i * cw + cw / 2; };
+  // grid + price axis
+  g.font = '10.5px sans-serif'; g.textAlign = 'left'; g.lineWidth = 1;
+  for(let i = 0; i <= 5; i++){
+    const v = lo + (hi - lo) * i / 5, y = yOf(v);
+    g.strokeStyle = 'rgba(120,150,200,.10)'; g.beginPath(); g.moveTo(0, y); g.lineTo(W - AX, y); g.stroke();
+    g.fillStyle = '#6f86a8'; g.fillText(v >= 1000 ? v.toFixed(2) : (v >= 1 ? v.toFixed(3) : v.toFixed(5)), W - AX + 6, y + 3.5);
+  }
+  // time axis
+  g.fillStyle = '#6f86a8'; g.textAlign = 'center';
+  const stepT = Math.max(1, Math.round(cs.length / 5));
+  for(let i = 0; i < cs.length; i += stepT){
+    const t = cs[i].t ? new Date(cs[i].t) : null; if(!t) continue;
+    g.fillText(String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'), xOf(i), H - RS - 6);
+  }
+  g.textAlign = 'left';
+  const green = '#1fb872', red = '#ff5d5d';
+  if(bxMode === 'candles' || bxMode === 'bars'){
+    cs.forEach(function(c, i){
+      const up = c.c >= c.o, col = up ? green : red, x = xOf(i), bw = Math.max(1.5, cw * 0.62);
+      g.strokeStyle = col; g.fillStyle = col; g.lineWidth = Math.max(1, cw * 0.12);
+      g.beginPath(); g.moveTo(x, yOf(c.h)); g.lineTo(x, yOf(c.l)); g.stroke();
+      if(bxMode === 'candles'){
+        const yo = yOf(c.o), yc = yOf(c.c); g.fillRect(x - bw / 2, Math.min(yo, yc), bw, Math.max(1.5, Math.abs(yc - yo)));
+      } else {
+        g.lineWidth = Math.max(1.2, cw * 0.14);
+        g.beginPath(); g.moveTo(x - bw / 2, yOf(c.o)); g.lineTo(x, yOf(c.o)); g.stroke();
+        g.beginPath(); g.moveTo(x, yOf(c.c)); g.lineTo(x + bw / 2, yOf(c.c)); g.stroke();
+      }
+    });
+  } else {
+    const pts = cs.map(function(c, i){ return [xOf(i), yOf(c.c)]; });
+    if(bxMode === 'area'){
+      const gr = g.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, 'rgba(43,140,255,.38)'); gr.addColorStop(1, 'rgba(43,140,255,0)');
+      g.beginPath(); g.moveTo(pts[0][0], ch); pts.forEach(function(p){ g.lineTo(p[0], p[1]); }); g.lineTo(pts[pts.length - 1][0], ch); g.closePath(); g.fillStyle = gr; g.fill();
+    }
+    g.strokeStyle = '#2b8cff'; g.lineWidth = 2.2; g.lineJoin = 'round'; g.beginPath();
+    pts.forEach(function(p, i){ if(i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke();
+  }
+  // indicators drawn over the price
+  const line = function(arr, col, w){
+    g.strokeStyle = col; g.lineWidth = w || 1.6; g.beginPath(); let st = false;
+    cs.forEach(function(_, i){ const v = arr[startIx + i]; if(v === null || v === undefined) return; const y = yOf(v), x = xOf(i); if(st) g.lineTo(x, y); else { g.moveTo(x, y); st = true; } }); g.stroke();
+  };
+  if(smaA) line(smaA, '#ffb020');
+  if(emaA) line(emaA, '#c06bff');
+  if(bbA){
+    line(bbA.map(function(b){ return b ? b.u : null; }), 'rgba(43,140,255,.85)', 1.2);
+    line(bbA.map(function(b){ return b ? b.l : null; }), 'rgba(43,140,255,.85)', 1.2);
+    line(bbA.map(function(b){ return b ? b.m : null; }), 'rgba(43,140,255,.45)', 1);
+  }
+  // live price line and tag
+  const live = bxCandles[bxCandles.length - 1].c, ly = yOf(live);
+  if(bxOff === 0 || ly >= 0 && ly <= ch){
+    g.setLineDash([4, 4]); g.strokeStyle = 'rgba(43,140,255,.9)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - AX, ly); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#2b8cff'; g.fillRect(W - AX, ly - 9, AX, 18); g.fillStyle = '#fff'; g.font = 'bold 10.5px sans-serif';
+    g.fillText(live >= 1000 ? live.toFixed(2) : (live >= 1 ? live.toFixed(3) : live.toFixed(5)), W - AX + 4, ly + 3.5);
+  }
+  // open trades ON the chart: entry line, direction badge and live profit, the way Expert Option marks them
+  bxRuns.forEach(function(r){
+    if(r.asset !== bxSym) return;
+    const y = yOf(Number(r.entry)); if(y < 0 || y > ch) return;
+    const winning = (r.dir === 'up' && live > r.entry) || (r.dir === 'down' && live < r.entry);
+    const pnl = winning ? Math.round(r.amount * r.pct) / 100 : -r.amount, col = winning ? green : red;
+    g.setLineDash([2, 3]); g.strokeStyle = col; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, y); g.lineTo(W - AX, y); g.stroke(); g.setLineDash([]);
+    const label = (pnl >= 0 ? '+' : '-') + '$' + Math.abs(pnl).toFixed(2);
+    g.font = 'bold 11px sans-serif'; const tw = g.measureText(label).width + 30;
+    g.fillStyle = 'rgba(10,15,28,.9)'; g.strokeStyle = col; g.lineWidth = 1.2;
+    const bx = Math.max(6, W - AX - tw - 8), by = y - 11; g.beginPath(); g.roundRect ? g.roundRect(bx, by, tw, 22, 7) : g.rect(bx, by, tw, 22); g.fill(); g.stroke();
+    g.fillStyle = col; g.font = 'bold 12px sans-serif'; g.fillText(r.dir === 'up' ? '\u25B2' : '\u25BC', bx + 7, y + 4.2);
+    g.font = 'bold 11px sans-serif'; g.fillText(label, bx + 24, y + 4);
+    // entry marker on the candle nearest the entry time
+    const ei = cs.findIndex(function(c){ return c.t && c.t >= r.started_at - 30000; });
+    if(ei > -1){ g.beginPath(); g.arc(xOf(ei), y, 4.5, 0, 6.283); g.fillStyle = col; g.fill(); g.strokeStyle = '#0a0f1c'; g.lineWidth = 1.5; g.stroke(); }
+  });
+  // RSI panel
+  if(rsiA){
+    const top = H - RS, hh = RS - 6;
+    g.fillStyle = 'rgba(16,26,46,.9)'; g.fillRect(0, top, W - AX, hh);
+    g.strokeStyle = 'rgba(120,150,200,.18)'; g.lineWidth = 1;
+    [30, 70].forEach(function(l){ const y = top + hh - (l / 100) * hh; g.beginPath(); g.moveTo(0, y); g.lineTo(W - AX, y); g.stroke(); });
+    g.strokeStyle = '#ffb020'; g.lineWidth = 1.6; g.beginPath(); let st = false;
+    cs.forEach(function(_, i){ const v = rsiA[startIx + i]; if(v === null) return; const y = top + hh - (v / 100) * hh, x = xOf(i); if(st) g.lineTo(x, y); else { g.moveTo(x, y); st = true; } }); g.stroke();
+    g.fillStyle = '#6f86a8'; g.font = '10px sans-serif'; g.fillText('RSI 14', 6, top + 12);
+  }
+  const pr = $('bxPrice'); if(pr) pr.textContent = live;
+}
+// ---- pinch, drag to scroll back, wheel ----
+function bxBindChart(){
+  const cv = $('bxChart'); if(!cv || cv.__bx) return; cv.__bx = true;
+  cv.addEventListener('touchstart', function(e){
+    if(e.touches.length === 2) bxTouch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: bxZoomN, pan: false };
+    else if(e.touches.length === 1) bxTouch = { x: e.touches[0].clientX, off: bxOff, pan: true };
+  }, { passive: true });
+  cv.addEventListener('touchmove', function(e){
+    if(!bxTouch) return;
+    if(e.touches.length === 2 && bxTouch.d){
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if(d > 0){ bxZoomN = bxTouch.z * (bxTouch.d / d); bxClampView(); bxDraw(); } e.preventDefault();
+    } else if(e.touches.length === 1 && bxTouch.pan){
+      const cw = (cv.clientWidth - 58) / Math.max(1, bxZoomN);
+      bxOff = bxTouch.off + (e.touches[0].clientX - bxTouch.x) / cw; bxClampView(); bxDraw(); e.preventDefault();
+    }
+  }, { passive: false });
+  cv.addEventListener('touchend', function(){ bxTouch = null; });
+  cv.addEventListener('wheel', function(e){ e.preventDefault(); bxZoomN = bxZoomN * (e.deltaY > 0 ? 1.12 : 0.89); bxClampView(); bxDraw(); }, { passive: false });
+}
+// ---- graph style + indicators dialogs ----
+const BX_STYLE_ICON = {
+  area: '<svg width="30" height="22" viewBox="0 0 30 22"><path d="M1 19 L8 9 L15 14 L22 4 L29 10 L29 21 L1 21Z" fill="currentColor" fill-opacity=".35"/><path d="M1 19 L8 9 L15 14 L22 4 L29 10" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  line: '<svg width="30" height="22" viewBox="0 0 30 22"><path d="M1 18 L9 8 L16 13 L23 3 L29 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>',
+  candles: '<svg width="30" height="22" viewBox="0 0 30 22"><path d="M8 2v18M22 4v16" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="6" width="7" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="18.5" y="8" width="7" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  bars: '<svg width="30" height="22" viewBox="0 0 30 22"><path d="M8 3v17M22 5v15M4 7h4M22 17h4M8 15h4M18 9h4" stroke="currentColor" stroke-width="2.2" fill="none"/></svg>'
+};
+function bxPaintStyles(){
+  const b = $('bxStyles'); if(!b) return;
+  b.innerHTML = [['area', 'Area'], ['line', 'Line'], ['candles', 'Candles'], ['bars', 'Bars']].map(function(x){
+    return '<button class="bx-st' + (x[0] === bxMode ? ' act' : '') + '" onclick="bxSetMode(\'' + x[0] + '\')">' + BX_STYLE_ICON[x[0]] + x[1] + '</button>';
   }).join('');
 }
-function binPickDur(k){ binDurSel = k; binPaintDurs(); }
-function binPaint(){
-  const pEl = $('binPrice'), cEl = $('binChg'), sEl = $('binSymLbl'), iEl = $('binIc'), pay = $('binPayout');
-  if(!ctCandles || !ctCandles.length){ if(pEl) pEl.textContent = '$--'; return; }
-  const live = ctCandles[ctCandles.length - 1];
-  const prev = ctCandles[Math.max(0, ctCandles.length - 2)];
-  const chg = ((live.c - prev.c) / prev.c) * 100;
-  if(sEl) sEl.textContent = ctSym + ' / USD';
-  if(iEl) iEl.textContent = ctSym.slice(0, 1);
-  if(pEl) pEl.textContent = '$' + Number(live.c).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: live.c < 1 ? 6 : 2 });
-  if(cEl){ cEl.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'; cEl.classList.toggle('up', chg >= 0); }
-  if(pay) pay.textContent = 'Win payout +' + Number(binPayout) + '%';
+function bxSetMode(m){ bxMode = m; try { localStorage.setItem('oat_bx_mode', m); } catch(e){} bxPaintStyles(); bxDraw(); }
+function bxPaintInds(){
+  const b = $('bxIndList'); if(!b) return;
+  const rows = [['sma', 'Moving Average (SMA 20)'], ['ema', 'Exponential MA (EMA 20)'], ['bb', 'Bollinger Bands'], ['rsi', 'RSI (14)']];
+  b.innerHTML = rows.map(function(r){ return '<div class="bx-ind" onclick="bxToggleInd(\'' + r[0] + '\')"><span>' + r[1] + '</span><div class="bx-sw' + (bxInds[r[0]] ? ' on' : '') + '"></div></div>'; }).join('');
 }
-function binShow(which){
-  ['binPanel', 'binActive', 'binResult'].forEach(function(id){ const e = $(id); if(e) e.classList.toggle('hidden', id !== which); });
+function bxToggleInd(k){ bxInds[k] = !bxInds[k]; try { localStorage.setItem('oat_bx_inds', JSON.stringify(bxInds)); } catch(e){} bxPaintInds(); bxDraw(); }
+
+// ---- open trades list, countdown, settlement ----
+function bxPaintOpen(){
+  const box = $('bxOpenList'); if(!box) return;
+  const now = Date.now() + (window.SRV_OFFSET || 0);
+  const live = bxCandles.length ? bxCandles[bxCandles.length - 1].c : 0;
+  box.innerHTML = bxRuns.map(function(r){
+    const left = Math.max(0, Math.ceil((Number(r.ends_at) - now) / 1000));
+    const cur = r.asset === bxSym ? live : Number(r.entry);
+    const winning = (r.dir === 'up' && cur > r.entry) || (r.dir === 'down' && cur < r.entry);
+    const pnl = r.asset === bxSym ? (winning ? Math.round(r.amount * r.pct) / 100 : -r.amount) : null;
+    return '<div class="bx-ot"><span class="d ' + r.dir + '">' + (r.dir === 'up' ? '\u25B2' : '\u25BC') + '</span>'
+      + '<div class="a">' + esc(r.asset) + ' / USD<small>$' + bxFmt(r.amount) + ' &middot; ' + r.pct + '%</small></div>'
+      + '<div class="t">' + bxDurLabel(left).replace(/^00:/, '') + (pnl === null ? '' : '<small class="' + (pnl >= 0 ? 'p' : 'n') + '">' + (pnl >= 0 ? '+' : '-') + '$' + Math.abs(pnl).toFixed(2) + '</small>') + '</div></div>';
+  }).join('');
 }
-function binShowPanel(){ binRun = null; if(binTimer){ clearInterval(binTimer); binTimer = null; } binShow('binPanel'); binPaint(); }
-async function binBoot(){
-  if(!U) return;
-  binPaintDurs(); binPaint();
-  if(!ctCandles || !ctCandles.length){ ctLoad().then(binPaint).catch(function(){}); }
-  // price refresh only. The settlement ticker is owned by binBegin, so a screen change or a refresh
-  // can never cancel a live trade's countdown (that bug left an expired trade unsettled).
-  if(binPriceTimer){ clearInterval(binPriceTimer); binPriceTimer = null; }
-  binPriceTimer = setInterval(function(){
-    if($('page-binary') && !$('page-binary').classList.contains('hidden')) ctLoad().then(binPaint).catch(function(){});
-  }, 3000);
+function bxTick(){
+  const now = Date.now() + (window.SRV_OFFSET || 0);
+  bxPaintOpen();
+  bxRuns.slice().forEach(function(r){
+    if(now >= Number(r.ends_at) - 300 && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); }
+  });
+  if(bxRuns.length) bxDraw();
+}
+async function bxSettle(id){
+  let r = null;
+  for(let i = 0; i < 6 && !(r && r.success); i++){
+    r = await post('/api/oat-app/bin', { uid: U.uid, action: 'settle', id: id });
+    if(r && r.success) break;
+    if(r && /already|No binary/i.test(String(r.error || ''))) break;
+    await new Promise(function(res){ setTimeout(res, 700); });
+  }
+  delete bxSettling[id];
+  if(r && r.success){
+    bxRuns = bxRuns.filter(function(x){ return x.id !== id; });
+    if(r.balance != null){ U.balance = r.balance; }
+    try { refreshState(); } catch(e){}
+    bxShowResult(r.result, r.tradeId);
+    bxPaintCtl(); bxPaintOpen(); bxDraw();
+  } else {
+    bxRuns = bxRuns.filter(function(x){ return x.id !== id; }); bxPaintOpen();
+  }
+}
+function bxShowResult(res, tradeId){
+  const f = $('bxFlash'); if(!f) return;
+  const w = res.result === 'win', t = res.result === 'tie';
+  f.className = 'bx-flash ' + (w ? 'w' : t ? 't' : 'l');
+  $('bxFlashT').textContent = w ? '+$' + bxFmt(res.profit) : t ? 'TIE' : '-$' + bxFmt(Math.abs(res.profit));
+  $('bxFlashS').textContent = (w ? 'You won' : t ? 'Stake returned' : 'You lost') + ' \u00B7 ' + res.asset + ' ' + (res.dir === 'up' ? 'BUY' : 'SELL');
+  void f.offsetWidth; f.classList.add('show');
+  clearTimeout(bxFlashT); bxFlashT = setTimeout(function(){ f.classList.remove('show'); }, 2700);
+  window._lastBinTrade = tradeId || null;
+  try { if(w && typeof celebrateCashout === 'function') celebrateCashout(res.profit, { stay: true }); } catch(e){}
+}
+async function bxTrade(dir){
+  if(bxBusy) return; bxErr('');
+  const amt = bxAmt, sec = BX_DUR_STEPS[bxDurIx];
+  if(amt < 100) return bxErr('Minimum is 100 USDT.');
+  if(Number(U.balance) < amt) return bxErr('Insufficient balance.');
+  if(bxRuns.length >= 5) return bxErr('You can have up to 5 open trades.');
+  bxBusy = true;
+  // optimistic: show the trade on the chart the instant the user taps, then adopt the server's figures
+  const now = Date.now() + (window.SRV_OFFSET || 0);
+  const live = bxCandles.length ? bxCandles[bxCandles.length - 1].c : 0;
+  const tmp = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true };
+  bxRuns.push(tmp); U.balance = Number(U.balance) - amt; bxPaintCtl(); bxPaintOpen(); bxDraw();
+  const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir });
+  bxBusy = false;
+  bxRuns = bxRuns.filter(function(x){ return x.id !== tmp.id; });
+  if(r && r.success && r.run){
+    bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
+  } else {
+    U.balance = Number(U.balance) + amt; bxErr((r && r.error) || 'Could not place the trade.');
+  }
+  bxPaintCtl(); bxPaintOpen(); bxDraw();
+}
+// ---- deals / trends / social ----
+function bxDealTab(t){
+  bxDealTabSel = t;
+  const tabs = document.querySelectorAll('#bxDealTabs button'); const keys = ['deals', 'trends', 'social'];
+  tabs.forEach(function(b, i){ b.classList.toggle('act', keys[i] === t); });
+  bxPaintDeals();
+}
+function bxDayLabel(ts){ return new Date(Number(ts)).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, ' '); }
+async function bxPaintDeals(){
+  const body = $('bxDealBody'); if(!body) return;
+  if(bxFeedTimer){ clearInterval(bxFeedTimer); bxFeedTimer = null; }
+  if(bxDealTabSel === 'deals'){
+    body.innerHTML = '<div class="bx-empty">&nbsp;</div>';
+    try {
+      const r = await fetch('/api/oat-app/bin-deals?uid=' + encodeURIComponent(U.uid)); const j = await r.json();
+      const d = (j && j.deals) || [];
+      if(!d.length){ body.innerHTML = '<div class="bx-empty">No deals yet. Your trades will appear here.</div>'; return; }
+      let day = '', html = '';
+      d.forEach(function(x){
+        const dl = bxDayLabel(x.started_at); if(dl !== day){ day = dl; html += '<div class="bx-dh">' + dl + '</div>'; }
+        const profit = Number(x.payout_amount) - Number(x.amount); const cls = x.result === 'win' ? 'w' : x.result === 'tie' ? 't' : 'l';
+        const tm = new Date(Number(x.started_at)).toLocaleTimeString('en-GB');
+        html += '<div class="bx-dl" onclick="bxDealReceipt(' + x.id + ')"><span class="ar ' + x.direction + '">' + (x.direction === 'up' ? '\u25B2' : '\u25BC') + '</span>'
+          + '<div class="nm">' + esc(x.asset) + ' / USD<small>' + tm + '</small></div>'
+          + '<div class="rs ' + cls + '">' + (profit >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(profit)) + '<small>$' + bxFmt(x.amount) + '</small></div></div>';
+      });
+      body.innerHTML = html;
+    } catch(e){ body.innerHTML = '<div class="bx-empty">Could not load deals.</div>'; }
+    return;
+  }
+  const load = async function(){
+    try {
+      const r = await fetch('/api/oat-app/bin-feed'); const j = await r.json(); if(!j || !j.success) return;
+      const o = $('bxOnline'); if(o) o.textContent = Number(j.online).toLocaleString('en-US');
+      if(bxDealTabSel === 'trends'){
+        const keys = Object.keys(j.trends).sort(function(a, b){ return (j.trends[b].up + j.trends[b].down) - (j.trends[a].up + j.trends[a].down); });
+        body.innerHTML = keys.map(function(k){ const t = j.trends[k], tot = t.up + t.down, up = Math.round(t.up * 100 / tot);
+          return '<div class="bx-tr"><div class="row"><span>' + ctLogo(k, 'ct-logo') + ' ' + k + ' / USD</span><span><span style="color:#22c55e">' + up + '%</span> &middot; <span style="color:#ff5d5d">' + (100 - up) + '%</span></span></div><div class="bx-bar"><i style="width:' + up + '%"></i></div></div>'; }).join('');
+      } else {
+        body.innerHTML = j.items.map(function(x){
+          const cls = x.result === 'win' ? 'w' : 'l';
+          return '<div class="bx-dl"><span class="ar ' + x.dir + '">' + (x.dir === 'up' ? '\u25B2' : '\u25BC') + '</span><div class="nm">' + esc(x.name) + ' &middot; ' + x.country + '<small>' + x.asset + ' / USD</small></div>'
+            + '<div class="rs ' + cls + '">' + (x.profit >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(x.profit)) + '<small>$' + bxFmt(x.stake) + '</small></div></div>'; }).join('');
+      }
+    } catch(e){}
+  };
+  body.innerHTML = '<div class="bx-empty">&nbsp;</div>'; load(); bxFeedTimer = setInterval(load, 4000);
+}
+function bxDealReceipt(tradeId){
+  try { bxClose('bxDeals'); const i = (STATE.trades || []).findIndex(function(t){ return Number(t.id) === Number(tradeId); }); if(i > -1) showTradeReceipt(i); else refreshState().then(function(){ const j = (STATE.trades || []).findIndex(function(t){ return Number(t.id) === Number(tradeId); }); if(j > -1) showTradeReceipt(j); }); } catch(e){}
+}
+// ---- the live "other traders" ticker over the chart ----
+let bxFeedSeen = {};
+async function bxPollTicker(){
   try {
-    const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid));
-    const j = await r.json();
-    if(j && j.success){
-      if(j.durations && j.durations.length){ binDurs = j.durations; binPaintDurs(); }
-      if(j.payoutPct) binPayout = Number(j.payoutPct);
-      if(j.run){ binBegin(j.run); if(Date.now() >= Number(j.run.ends_at) - 500) binSettle(); }
-      else if(!binRun) binShowPanel();
-      binPaint();
-    }
-  } catch(e){ binShowPanel(); }
+    const r = await fetch('/api/oat-app/bin-feed'); const j = await r.json(); if(!j || !j.success) return;
+    const o = $('bxOnline'); if(o) o.textContent = Number(j.online).toLocaleString('en-US');
+    const box = $('bxFeed'); if(!box) return;
+    j.items.slice(0, 3).forEach(function(x, i){
+      if(bxFeedSeen[x.id]) return; bxFeedSeen[x.id] = 1;
+      setTimeout(function(){
+        const d = document.createElement('div'); d.className = x.dir;
+        d.textContent = x.name + '  ' + (x.dir === 'up' ? '\u25B2' : '\u25BC') + ' $' + x.stake + ' ' + x.asset;
+        box.appendChild(d); while(box.children.length > 3) box.removeChild(box.firstChild);
+        setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 7000);
+      }, i * 900);
+    });
+  } catch(e){}
 }
-function binBegin(run){
-  binRun = run;
-  const a = $('binAmount'); if(a) a.value = '';
-  const d = $('binActiveDir');
-  if(d){ d.textContent = run.dir === 'down' ? 'DOWN' : 'UP'; d.className = 'bin-dir ' + (run.dir === 'down' ? 'down' : 'up'); }
-  const m = $('binActiveMeta');
-  if(m) m.textContent = fmtInCur(run.amount) + ' · entry ' + Number(run.entry).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' · payout +' + Number(run.pct) + '%';
-  binShow('binActive');
-  if(binTimer){ clearInterval(binTimer); binTimer = null; }
-  binTimer = setInterval(binTick, 500);
-  binTick();
+// ---- boot ----
+async function bxBoot(){
+  if(!U) return;
+  bxPaintHeader(); bxBindChart(); bxPaintCtl();
+  // paint what we already have before any network call: the chart cache the crypto screen keeps
+  try { const c = (typeof ctCacheRead === 'function') ? ctCacheRead() : null; if(!bxCandles.length && ctCandles && ctCandles.length && ctSym === bxSym) bxCandles = ctCandles.slice(); } catch(e){}
+  bxDraw();
+  bxLoadPayouts(); bxLoadCandles();
+  try {
+    const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid)); const j = await r.json();
+    if(j && j.success){ window.SRV_OFFSET = (j.now || Date.now()) - Date.now(); bxRuns = j.runs || []; bxPaintOpen(); bxDraw(); }
+  } catch(e){}
+  if(bxTimer) clearInterval(bxTimer); bxTimer = setInterval(bxTick, 500);
+  if(bxPriceTimer) clearInterval(bxPriceTimer);
+  bxPriceTimer = setInterval(function(){ if($('page-binary') && !$('page-binary').classList.contains('hidden')){ bxLoadCandles(); bxPollTicker(); } }, 4000);
+  bxPollTicker();
 }
-function binTick(){
-  if(!binRun) return;
-  const left = Math.max(0, Math.ceil((Number(binRun.ends_at) - Date.now()) / 1000));
-  const c = $('binCount');
-  if(c){ const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0'); c.textContent = mm + ':' + ss; }
-  if(left <= 0){ if(binTimer){ clearInterval(binTimer); binTimer = null; } binSettle(); }
-}
-async function binStart(dir){
-  if(binBusy) return;
-  binErr('');
-  const v = parseFloat(($('binAmount').value || '').replace(/,/g, ''));
-  if(!v) return binErr('Enter an amount.');
-  if(v < 100) return binErr('Minimum is 100 USDT.');
-  binBusy = true;
-  const dd = binDurs.filter(function(x){ return x.key === binDurSel; })[0] || { sec: 60 };
-  const now = Date.now();
-  binBegin({ asset: ctSym, amount: v, dir: dir, entry: (ctCandles.length ? ctCandles[ctCandles.length - 1].c : 0),
-    pct: binPayout, sec: dd.sec, dur: binDurSel, started_at: now, ends_at: now + dd.sec * 1000 });
-  let r;
-  try { r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: ctSym, amount: v, duration: binDurSel, direction: dir }); }
-  catch(e){ r = { success: false, error: 'Could not start.' }; }
-  binBusy = false;
-  if(!r || !r.success){ binShowPanel(); return binErr((r && r.error) || 'Could not start.'); }
-  if(r.run) binBegin(r.run);
-  refreshState().catch(function(){});
-}
-async function binSettle(){
-  if(binBusy || !binRun) return;
-  binBusy = true;
-  let r;
-  try { r = await post('/api/oat-app/bin', { uid: U.uid, action: 'settle' }); }
-  catch(e){ r = { success: false }; }
-  binBusy = false;
-  if(!r || !r.success){ setTimeout(function(){ if(binRun) binSettle(); }, 900); return; }
-  const res = r.result || {};
-  binRun = null;
-  if(binTimer){ clearInterval(binTimer); binTimer = null; }
-  const t = $('binResT'), g = $('binResG'), m = $('binResM');
-  const out = res.result || 'tie';
-  if(t){ t.textContent = out === 'win' ? 'YOU WON' : (out === 'lost' ? 'YOU LOST' : 'DRAW, REFUNDED'); t.className = 'bin-res-t ' + out; }
-  if(g) g.textContent = (res.profit >= 0 ? '+' : '') + fmtInCur(Math.abs(res.profit) * (res.profit < 0 ? -1 : 1));
-  if(m) m.textContent = (res.dir === 'down' ? 'DOWN' : 'UP') + ' · entry ' + Number(res.entry).toLocaleString('en-US', { maximumFractionDigits: 2 }) +
-    ' → exit ' + Number(res.exit).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' · ' + fmtInCur(res.amount) + ' stake';
-  binShow('binResult');
-  refreshState().catch(function(){});
-}
-function binAgain(){ binShowPanel(); }
-function binReceipt(){ go('trade'); try { showTradeReceipt(0); } catch(e){} }
+function bxLeave(){ if(bxTimer){ clearInterval(bxTimer); bxTimer = null; } if(bxPriceTimer){ clearInterval(bxPriceTimer); bxPriceTimer = null; } if(bxFeedTimer){ clearInterval(bxFeedTimer); bxFeedTimer = null; } }
+
 
 setInterval(function(){ if(U) refreshState(); }, 60000);
 // Bammi, 2026-11-22 (recording): the bank SMS kept arriving before the "Withdrawal approved" card
