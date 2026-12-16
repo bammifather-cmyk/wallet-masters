@@ -4402,7 +4402,7 @@ function bxPickAsset(sym){ bxSym = sym; bxPick = ''; try { localStorage.setItem(
 async function bxLoadCandles(force){
   const sym = bxSym;
   try {
-    const r = await fetch('/api/oat-app/chart?symbol=' + sym + '&interval=1m&limit=300&_=' + Date.now()); const j = await r.json();
+    const r = await fetch('/api/oat-app/chart?symbol=' + sym + '&interval=1m&limit=300&bodies=1&_=' + Date.now()); const j = await r.json();
     if(sym !== bxSym) return;
     if(j && j.success && j.candles && j.candles.length){
       bxCandles = j.candles; bxLastFetch = Date.now(); if(bxTickSym !== bxSym || !bxTicks.length) bxSeedTicks();

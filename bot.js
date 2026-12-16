@@ -4299,9 +4299,13 @@ app.get('/api/oat-app/chart', async (req, res) => {
     // synthetic assets are computed from the clock and must never be served from cache; real ones keep a very short cache
     const isSyn = !!(MKT_BY_ID[sym] && !MKT_BY_ID[sym].y);
     if (!isSyn && !MKT_BY_ID[sym] && hit && Date.now() - hit.ts < 2500) return res.json({ success: true, symbol: sym, interval: itv, candles: hit.candles, cached: true });
-    const candles = await fetchCandles(sym, itv, lim);
+    let candles = await fetchCandles(sym, itv, lim);
     if (!candles.length) throw new Error('no candles');
     _chartCache.set(key, { ts: Date.now(), candles });
+    // the binary terminal asks for bodies=1: thin coins have minutes with no trade, which arrive as open=high=low=close and
+    // collapse candles and bars into hairlines. They are rebuilt from the real closes (same repair as the FX pairs). The crypto
+    // trade screen does not send the flag, so what it receives is unchanged.
+    if (String(req.query.bodies || '') === '1' && CRYPTO_BY_ID[sym]) candles = mkRealBodies(candles.map(function (c) { return { t: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: c.v }; }));
     res.json({ success: true, symbol: sym, interval: itv, candles });
   } catch (e) {
     console.error('[OATAPP] chart:', e.message);
