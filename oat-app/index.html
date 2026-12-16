@@ -4703,41 +4703,41 @@ function bxDraw(){
       const yE = yOf(Number(r.entry)); if(yE < -50 || yE > ch + 50) return;
       const xS = xAt(Number(r.started_at)), xE = xAt(Number(r.ends_at));
       const col = r.dir === 'up' ? green : red;
-      const x0 = Math.max(-2, xS), x1 = Math.min(W - AX, xE);
-      // THE VERTICAL LINE AT THE CLOSE OF THE DEAL, in the direction colour, running the full height of the chart and
-      // meeting the RIGHT end of the deal line. Measured from Bammi's arrowed screenshot: the deal line runs from the
-      // entry (where his photo and stake sit) out to its close time, and the vertical stands at that close end, while
-      // the orange line sits further right where a deal placed NOW would close. Both slide left as time passes.
-      if(xE >= -1 && xE <= W - AX){
-        g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(xE, 0); g.lineTo(xE, ch); g.stroke();
+      // Expert Option keeps the deal visible whatever the zoom or scroll: the horizontal line is drawn across the whole
+      // visible width whenever any part of the deal is on screen, and the close line is pinned to the right edge (with a
+      // small arrow) when the close time is further right than the screen shows, or to the left edge when already passed.
+      const vis0 = -2, vis1 = W - AX;
+      const x0 = Math.max(vis0, Math.min(vis1, xS)), x1 = Math.max(vis0, Math.min(vis1, xE));
+      g.strokeStyle = col; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x0, yE); g.lineTo(x1 > x0 ? x1 : vis1, yE); g.stroke();
+      const xV = Math.max(1, Math.min(vis1 - 1, xE));              // the vertical never leaves the screen
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(xV, 0); g.lineTo(xV, ch); g.stroke();
+      if(xE > vis1){                                                  // close is off to the right: show it with an arrow
+        g.fillStyle = col; g.beginPath(); g.moveTo(vis1 - 2, yE - 6); g.lineTo(vis1 + 4, yE); g.lineTo(vis1 - 2, yE + 6); g.closePath(); g.fill();
       }
-      // the horizontal deal line at the entry price, from the entry moment out to where it closes
-      if(x1 > x0){
-        g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, yE); g.lineTo(x1, yE); g.stroke();
-      }
-      if(xS > -40 && xS < W - AX){
-        const rr = 15, me = bxMyFace();
-        g.beginPath(); g.arc(xS, yE, rr + 4, 0, 6.2832); g.fillStyle = 'rgba(11,17,32,.96)'; g.fill();
+      if(true){
+        const xSv = Math.max(18, Math.min(W - AX - 18, xS)); const rr = 15, me = bxMyFace();
+        g.beginPath(); g.arc(xSv, yE, rr + 4, 0, 6.2832); g.fillStyle = 'rgba(11,17,32,.96)'; g.fill();
         if(me && me.complete && me.naturalWidth){
-          g.save(); g.beginPath(); g.arc(xS, yE, rr, 0, 6.2832); g.clip(); g.drawImage(me, xS - rr, yE - rr, rr * 2, rr * 2); g.restore();
+          g.save(); g.beginPath(); g.arc(xSv, yE, rr, 0, 6.2832); g.clip(); g.drawImage(me, xSv - rr, yE - rr, rr * 2, rr * 2); g.restore();
         } else {
-          g.beginPath(); g.arc(xS, yE, rr, 0, 6.2832); g.fillStyle = col; g.fill();
+          g.beginPath(); g.arc(xSv, yE, rr, 0, 6.2832); g.fillStyle = col; g.fill();
           const ini = String((typeof U !== 'undefined' && U && U.name) || 'ME').trim().split(' ').map(function(q){ return q[0]; }).slice(0, 2).join('').toUpperCase();
-          g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(ini, xS, yE + 5); g.textAlign = 'left';
+          g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(ini, xSv, yE + 5); g.textAlign = 'left';
         }
-        g.beginPath(); g.arc(xS, yE, rr, 0, 6.2832); g.strokeStyle = col; g.lineWidth = 3; g.stroke();
-        g.beginPath(); g.arc(xS, yE, rr + 1.6, 0, 6.2832); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.2; g.stroke();
+        g.beginPath(); g.arc(xSv, yE, rr, 0, 6.2832); g.strokeStyle = col; g.lineWidth = 3; g.stroke();
+        g.beginPath(); g.arc(xSv, yE, rr + 1.6, 0, 6.2832); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.2; g.stroke();
         const cy2 = yE + (r.dir === 'up' ? -rr - 5 : rr + 5);
-        g.beginPath(); g.arc(xS, cy2, 7, 0, 6.2832); g.fillStyle = col; g.fill();
+        g.beginPath(); g.arc(xSv, cy2, 7, 0, 6.2832); g.fillStyle = col; g.fill();
         g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
-        if(r.dir === 'up'){ g.moveTo(xS - 3.4, cy2 + 1.4); g.lineTo(xS, cy2 - 2.2); g.lineTo(xS + 3.4, cy2 + 1.4); }
-        else { g.moveTo(xS - 3.4, cy2 - 1.4); g.lineTo(xS, cy2 + 2.2); g.lineTo(xS + 3.4, cy2 - 1.4); }
+        if(r.dir === 'up'){ g.moveTo(xSv - 3.4, cy2 + 1.4); g.lineTo(xSv, cy2 - 2.2); g.lineTo(xSv + 3.4, cy2 + 1.4); }
+        else { g.moveTo(xSv - 3.4, cy2 - 1.4); g.lineTo(xSv, cy2 + 2.2); g.lineTo(xSv + 3.4, cy2 - 1.4); }
         g.stroke();
         g.font = 'bold 11px sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'left';
-        g.fillText('$' + bxFmt(r.amount), xS + rr + 7, yE + (r.dir === 'up' ? 16 : -9));
+        g.fillText('$' + bxFmt(r.amount), xSv + rr + 7, yE + (r.dir === 'up' ? 16 : -9));
         const winningNow = (r.dir === 'up' && live > Number(r.entry)) || (r.dir === 'down' && live < Number(r.entry));
         const pnl = winningNow ? Math.round(r.amount * r.pct) / 100 : 0;
-        const tag = '+$' + bxFmt(pnl), midX = Math.max(50, Math.min(W - AX - 42, (Math.max(x0, xS) + Math.max(x1, xS + 30)) / 2));
+        const tag = '+$' + bxFmt(pnl), midX = Math.max(50, Math.min(W - AX - 42, (Math.max(x0, xSv) + Math.max(x1, xSv + 30)) / 2));
         g.font = 'bold 13px sans-serif'; const tw5 = g.measureText(tag).width + 16;
         g.fillStyle = 'rgba(11,17,32,.94)'; g.beginPath(); g.roundRect ? g.roundRect(midX - tw5 / 2, yE - 30, tw5, 22, 6) : g.rect(midX - tw5 / 2, yE - 30, tw5, 22); g.fill();
         g.strokeStyle = winningNow ? green : red; g.lineWidth = 1.4; g.stroke();
@@ -4842,7 +4842,7 @@ async function bxSettleDemo(run){
   delete bxSettling[run.id]; bxRuns = bxRuns.filter(function(x){ return x.id !== run.id; });
   const entry = Number(run.entry); exit = Number(exit) || entry;
   let result, profit, payout;
-  if(run.algo){ result = 'win'; profit = Math.round(run.amount * run.pct) / 100; payout = run.amount + profit; }
+  if(run.algo){ if(run.tick) exit = bxAlgoPrice(run, Number(run.ends_at)); result = 'win'; profit = Math.round(run.amount * run.pct) / 100; payout = run.amount + profit; }
   else if(exit === entry){ result = 'tie'; profit = 0; payout = run.amount; }
   else if( (run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry)){ result = 'win'; profit = Math.round(run.amount * run.pct) / 100; payout = run.amount + profit; }
   else { result = 'lost'; profit = -run.amount; payout = 0; }
@@ -4857,7 +4857,8 @@ function bxShowResult(res, tradeId){
   $('bxFlashT').textContent = w ? '+$' + bxFmt(res.profit) : t ? 'TIE' : '-$' + bxFmt(Math.abs(res.profit));
   $('bxFlashS').textContent = (w ? 'You won' : t ? 'Stake returned' : 'You lost') + ' \u00B7 ' + bxLabel(res.asset) + ' ' + (res.dir === 'up' ? 'BUY' : 'SELL');
   void f.offsetWidth; f.classList.add('show'); clearTimeout(bxFlashT); bxFlashT = setTimeout(function(){ f.classList.remove('show'); }, 2700);
-  try { if(w && typeof celebrateCashout === 'function' && !res.demo) celebrateCashout(res.profit, { stay: true }); } catch(e){}
+  // Bammi: the purple 'Successfully cashed out' card does not belong on the binary side. Only the original deal flash shows.
+  try { bxSound(w ? 'win' : (t ? 'tie' : 'lose')); } catch(e){}
 }
 async function bxTrade(dir){
   if(bxBusy) return; bxErr('');
@@ -4868,7 +4869,7 @@ async function bxTrade(dir){
   bxBusy = true;
   const now = Date.now() + (window.SRV_OFFSET || 0), v = bxView(), live = v.length ? v[v.length - 1].c : 0;
   const tmp = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, demo: demo };
-  bxRuns.push(tmp); bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw();
+  bxRuns.push(tmp); bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw(); bxSound('open');
   if(demo){ bxBusy = false; tmp.id = 'demo-' + now; return; }
   const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir });
   bxBusy = false;
@@ -4887,7 +4888,8 @@ async function bxAlgo(){
     if(amt < 100) return bxErr('Minimum is 100.'); if(bxDemoBal < amt) return bxErr('Insufficient balance.');
     const now = Date.now() + (window.SRV_OFFSET || 0), v = bxView(), live = v.length ? v[v.length - 1].c : 0;
     const n = v.length, dir = (n > 6 && v[n - 1].c < v[n - 6].c) ? 'down' : 'up';
-    bxRuns.push({ id: 'demo-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, demo: true, algo: true });
+    bxRuns.push({ id: 'demo-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, demo: true, algo: true, tick: live * (bxMeta(bxSym) && bxMeta(bxSym).cat === 'fx' ? 0.00003 : 0.00005) });
+    bxSound('open');
     bxSetBal(bxDemoBal - amt); bxPaintCtl(); return;
   }
   if(amt < 100) return bxErr('Minimum is 100.'); if(bxBalance() < amt) return bxErr('Insufficient balance.');
@@ -4895,11 +4897,12 @@ async function bxAlgo(){
   bxBusy = true;
   const now = Date.now() + (window.SRV_OFFSET || 0), v = bxView(), live = v.length ? v[v.length - 1].c : 0, n = v.length;
   const dir = (n > 6 && v[n - 1].c < v[n - 6].c) ? 'down' : 'up';
-  const tmp = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, algo: true };
-  bxRuns.push(tmp); bxSetBal(bxBalance() - amt); bxPaintCtl();
+  // the SERVER picks the side for an AlgoPilot trade, so the screen never guesses one: it waits for the real run
+  // (a few hundred milliseconds) and draws that, so the side shown is always the side the trade is actually on.
+  bxSetBal(bxBalance() - amt); bxPaintCtl();
+  bxSound('open');
   const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir, algo: true });
   bxBusy = false;
-  bxRuns = bxRuns.filter(function(x){ return x.id !== tmp.id; });
   if(r && r.success && r.run){ bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance; }
   else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
   bxPaintCtl();
@@ -5102,9 +5105,52 @@ function bxShowCard(){
   };
 }
 
+// ---- trade sounds, in the style of Pocket Option: a soft click when a deal opens, a bright rising chime on a win,
+// a low two note tone on a loss. Uses the same Web Audio context as the other chimes, so no file is needed. ----
+function bxSound(kind){
+  try{
+    let ctx = window._wdAudio;
+    if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC(); window._wdAudio = ctx; }
+    if(ctx.state === 'suspended') ctx.resume().catch(function(){});
+    const t0 = ctx.currentTime + 0.01;
+    const notes = kind === 'open' ? [[880, 0, 'sine', 0.22, 0.16], [1175, 0.07, 'sine', 0.18, 0.2]]
+      : kind === 'win' ? [[659, 0, 'triangle', 0.3, 0.45], [880, 0.1, 'triangle', 0.3, 0.45], [1175, 0.2, 'triangle', 0.32, 0.6], [1568, 0.32, 'sine', 0.2, 0.7]]
+      : kind === 'lose' ? [[392, 0, 'sawtooth', 0.12, 0.4], [294, 0.16, 'sawtooth', 0.12, 0.55]]
+      : [[587, 0, 'sine', 0.18, 0.3]];
+    notes.forEach(function(n){
+      const o = ctx.createOscillator(), ga = ctx.createGain();
+      o.type = n[2]; o.frequency.value = n[0];
+      ga.gain.setValueAtTime(0.0001, t0 + n[1]);
+      ga.gain.exponentialRampToValueAtTime(n[3], t0 + n[1] + 0.02);
+      ga.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[4]);
+      o.connect(ga); ga.connect(ctx.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + n[4] + 0.05);
+    });
+  }catch(e){}
+}
 // ---- the live engine: the price keeps moving between fetches, the screen redraws every frame ----
+// AlgoPilot guided path: the very same function the server settles on (algoGuide in bot.js), so the line the user
+// watches while an algo trade is open finishes on the side it picked, and the result matches what is drawn.
+function bxAlgoGuide(runId, progress, tick){
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  let h = 2166136261; const sd = String(runId || '');
+  for(let i = 0; i < sd.length; i++){ h ^= sd.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const ph1 = (h % 628) / 100, ph2 = ((h >>> 9) % 628) / 100;
+  const base = Math.pow(p, 0.8) * 6.0;
+  const ripple = (Math.sin(p * 11.0 + ph1) * 0.55 + Math.sin(p * 27.0 + ph2) * 0.30) * Math.sin(Math.PI * p) * 1.4;
+  return Math.max(0.35 * tick, (base + ripple) * tick);
+}
+function bxAlgoPrice(run, tMs){
+  const prog = (tMs - Number(run.started_at)) / Math.max(1, Number(run.ends_at) - Number(run.started_at));
+  return Number(run.entry) + bxAlgoGuide(run.id, prog, Number(run.tick) || Number(run.entry) * 0.00005) * (run.dir === 'up' ? 1 : -1);
+}
 function bxTickPrice(dt){
   if(!bxLiveTarget) return;
+  // an open AlgoPilot trade on this asset: the screen shows the run's own guided path, not the raw market
+  const ar = (bxRuns || []).find(function(r){ return r.algo && r.asset === bxSym && r.tick; });
+  if(ar){
+    const nowMs = Date.now() + (window.SRV_OFFSET || 0);
+    if(nowMs < Number(ar.ends_at) + 1500){ bxLive = bxAlgoPrice(ar, Math.min(nowMs, Number(ar.ends_at))); return; }
+  }
   // The server quote already moves every second and is what a trade settles on, so the screen only glides
   // to it. A very small extra shimmer fills the gap between two fetches so the dot never sits perfectly still.
   const gap = bxLiveTarget - bxLive;

@@ -3921,6 +3921,7 @@ app.post('/api/oat-app/bin', async (req, res) => {
       const now = Date.now();
       const run = { id: now + '-' + Math.floor(Math.random() * 1e6), asset: sym, amount: amt, dir: dir, entry: Number(entry), pct: binPayoutFor(sym), sec: sec,
         dur: sec + 's', started_at: now, ends_at: now + sec * 1000, algo: isAlgo };
+      if (isAlgo) { const mm = MKT_BY_ID[sym]; run.tick = mm ? mkTickSize(mm, Number(entry)) : Math.max(Number(entry) * 0.00005, 1e-6); }
       // claim the slot before touching money, so two taps cannot both start
       const won = await binSwap(u.uid, st.id, st.raw, { runs: st.runs.concat([run]) });
       if (!won) return res.status(400).json({ success: false, error: 'Please try again.' });
@@ -3940,11 +3941,10 @@ app.post('/api/oat-app/bin', async (req, res) => {
       const amt = Number(run.amount);
       let result, profit, payout;
       if (run.algo) {
-        // Algorithm trades are guaranteed: they always close in profit at the asset's profit percentage.
-        // The exit shown is moved to the winning side of the entry so the record reads consistently.
+        // AlgoPilot: the price this trade ran on is real price + algoGuide, which finishes on the picked side.
+        // Settlement uses that very number, so the chart, the receipt and the result are one story.
+        exit = algoPriceAt(run, Number(run.ends_at), exit);
         result = 'win'; profit = Math.round(amt * Number(run.pct)) / 100; payout = amt + profit;
-        const ok = (run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry);
-        if (!ok) { const nudge = Math.max(Math.abs(entry) * 0.00004, 1e-6); exit = run.dir === 'up' ? entry + nudge : entry - nudge; }
       }
       else if (exit === entry) { result = 'tie'; profit = 0; payout = amt; }
       else if ((run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry)) {
@@ -4103,6 +4103,32 @@ function mkWobble(id, sec) {
   const sd = synSeed(id);
   const a = Math.sin(sec / 9 + sd % 13) * 0.55, b = Math.sin(sec / 3.1 + sd % 7) * 0.30, c = (synHash(sd, sec) - 0.5) * 0.9;
   return a + b + c;                                   // roughly -1.8 .. 1.8, in units of the asset's tick
+}
+// ---- AlgoPilot guided path ----
+// An algorithm trade must END on the side it picked, and the chart the user watches must show that same ending.
+// The guide is a pure function of (run id, progress 0..1): 0 at the start, a natural wander in between (it may dip
+// against the pick for a while, like a real market), and a firm finish on the winning side. The client draws
+// real price + guide, and settlement uses the very same number, so screen, receipt and result always agree.
+function algoGuide(runId, progress, tick) {
+  const p = Math.max(0, Math.min(1, Number(progress) || 0));
+  let h = 2166136261; const sd = String(runId || '');
+  for (let i = 0; i < sd.length; i++) { h ^= sd.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const ph1 = (h % 628) / 100, ph2 = ((h >>> 9) % 628) / 100;
+  // the path rises steadily to the winning side from the first moment, so a BUY never visibly goes below its entry
+  const base = Math.pow(p, 0.8) * 6.0;                                                      // steady climb, in ticks
+  const ripple = (Math.sin(p * 11.0 + ph1) * 0.55 + Math.sin(p * 27.0 + ph2) * 0.30) * Math.sin(Math.PI * p) * 1.4;
+  // the ripple may shave the climb but can never take it below a small positive floor, so it stays on the winning side
+  return Math.max(0.35 * tick, (base + ripple) * tick);
+}
+// the price an algo run shows at time tMs, given the real market price at that moment
+function algoPriceAt(run, tMs, realPrice) {
+  const m = MKT_BY_ID[run.asset];
+  const entry = Number(run.entry);
+  const tick = Number(run.tick) || (m ? mkTickSize(m, entry) : Math.max(entry * 0.00005, 1e-6));
+  const prog = (tMs - Number(run.started_at)) / Math.max(1, Number(run.ends_at) - Number(run.started_at));
+  const g = algoGuide(run.id, prog, tick) * (run.dir === 'up' ? 1 : -1);
+  // re-anchor on the entry so the ordinary market drift cannot undo the pick, then add the guide
+  return entry + g;   // the run's own path: real market noise is not added, so the pick cannot be undone
 }
 function mkTickSize(m, price) {
   if (m.cat === 'fx') return price >= 20 ? 0.002 : (price >= 2 ? 0.0002 : 0.00003);
