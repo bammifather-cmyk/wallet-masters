@@ -3767,13 +3767,26 @@ app.post('/api/oat-app/sky', async (req, res) => {
 // decided by the REAL market price at expiry against the entry price. Unlike the algorithm side this
 // can genuinely lose, which is what a binary option is. The platform is the counterparty.
 const BIN_MIN = 100;
-const BIN_PAYOUT_PCT = 85;          // profit on a winning trade
-const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };
+const BIN_PAYOUT_PCT = 85;          // default profit on a win
+const BIN_MIN_SEC = 15, BIN_MAX_SEC = 4 * 3600;   // auto close from 15 seconds to 4 hours, like Expert Option
+const BIN_MAX_OPEN = 5;             // simultaneous open trades per user
+const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };   // kept for old clients
+// Per-asset payout, 78 to 90 percent, derived from the symbol so it is stable and needs no table.
+// Liquid majors pay a little less than thin coins, the way a broker prices risk.
+function binPayoutFor(sym) {
+  const majors = { BTC: 82, ETH: 83, BNB: 84, SOL: 85, XRP: 85, ADA: 86, DOGE: 86, LTC: 84, AVAX: 86, DOT: 86 };
+  if (majors[sym]) return majors[sym];
+  let h = 0; const t = String(sym);
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+  return 84 + (h % 7);               // 84..90
+}
 async function binGet(uid) {
   const { data } = await getSupabase().from('app_settings').select('id,value').eq('key', 'oat_bin_' + uid).maybeSingle();
   let o = {};
   try { o = data && data.value ? JSON.parse(data.value) : {}; } catch (e) { o = {}; }
-  return { run: o.run || null, raw: data ? data.value : null, id: data ? data.id : null };
+  let runs = Array.isArray(o.runs) ? o.runs : [];
+  if (!runs.length && o.run) runs = [o.run];             // a trade opened before this version still settles
+  return { runs: runs, run: runs[0] || null, raw: data ? data.value : null, id: data ? data.id : null };
 }
 async function binSwap(uid, id, expectedRaw, nextObj) {
   const supa = getSupabase();
@@ -3792,42 +3805,103 @@ app.get('/api/oat-app/bin', async (req, res) => {
     const u = await oatAppFindUser(String(req.query.uid || ''));
     if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
     const st = await binGet(u.uid);
-    res.json({ success: true, run: st.run, durations: Object.keys(BIN_DURATIONS).map(function (k) { return { key: k, sec: BIN_DURATIONS[k] }; }),
-      min: BIN_MIN, payoutPct: BIN_PAYOUT_PCT, now: Date.now() });
+    res.json({ success: true, runs: st.runs, run: st.run, durations: Object.keys(BIN_DURATIONS).map(function (k) { return { key: k, sec: BIN_DURATIONS[k] }; }),
+      min: BIN_MIN, minSec: BIN_MIN_SEC, maxSec: BIN_MAX_SEC, maxOpen: BIN_MAX_OPEN, payoutPct: BIN_PAYOUT_PCT, now: Date.now() });
   } catch (e) { console.error('[BIN] get:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+// Payout for each asset the picker lists, so the list can show Expert Option style percentages.
+app.get('/api/oat-app/bin-assets', async (req, res) => {
+  try {
+    const syms = String(req.query.symbols || '').split(',').map(function (x) { return x.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }).filter(Boolean).slice(0, 80);
+    const out = {}; syms.forEach(function (x) { out[x] = binPayoutFor(x); });
+    res.json({ success: true, payouts: out, default: BIN_PAYOUT_PCT });
+  } catch (e) { res.status(500).json({ success: false }); }
+});
+// Recent deals: the user's own settled binary trades, newest first, for the Deals tab.
+app.get('/api/oat-app/bin-deals', async (req, res) => {
+  try {
+    const u = await oatAppFindUser(String(req.query.uid || ''));
+    if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
+    const { data } = await getSupabase().from('oat_app_trades')
+      .select('id,asset,amount,payout_amount,started_at,ends_at,direction,entry_price,exit_price,result,payout_pct,expiry_sec')
+      .eq('uid', u.uid).eq('kind', 'binary').order('id', { ascending: false }).limit(40);
+    res.json({ success: true, deals: data || [] });
+  } catch (e) { console.error('[BIN] deals:', e.message); res.status(500).json({ success: false }); }
+});
+// "Other traders" for the Social and Trends tabs. These are generated, anonymous and clearly not
+// real accounts, the same way a broker shows market activity. Deterministic per minute so every
+// screen shows the same feed, and never uses a real user's name or UID.
+const BIN_FEED_NAMES = ['Trader', 'Pro', 'Whale', 'Scalper', 'Bull', 'Bear', 'Alpha', 'Nova', 'Sigma', 'Orbit'];
+const BIN_FEED_COUNTRIES = ['NG', 'IN', 'GH', 'KE', 'ZA', 'BR', 'ID', 'PH', 'VN', 'TR', 'EG', 'PK', 'BD', 'MX', 'CO'];
+const BIN_FEED_ASSETS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'ADA', 'LTC', 'AVAX', 'DOT', 'LINK', 'TRX'];
+function binSeed(n) { let x = Math.sin(n * 9301 + 49297) * 233280; return x - Math.floor(x); }
+app.get('/api/oat-app/bin-feed', async (req, res) => {
+  try {
+    const now = Date.now();
+    const slot = Math.floor(now / 4000);                 // a new batch every 4 seconds
+    const items = [];
+    for (let k = 0; k < 14; k++) {
+      const id = slot - k;
+      const r1 = binSeed(id * 7 + 1), r2 = binSeed(id * 7 + 2), r3 = binSeed(id * 7 + 3), r4 = binSeed(id * 7 + 4), r5 = binSeed(id * 7 + 5);
+      const stake = [10, 25, 50, 100, 200, 500, 1000, 2500, 5000][Math.floor(r3 * 9)];
+      const asset = BIN_FEED_ASSETS[Math.floor(r2 * BIN_FEED_ASSETS.length)];
+      const dir = r1 < 0.5 ? 'up' : 'down';
+      const won = r4 < 0.46;
+      const pct = binPayoutFor(asset);
+      items.push({ id: id, name: BIN_FEED_NAMES[Math.floor(r5 * BIN_FEED_NAMES.length)] + String(1000 + Math.floor(binSeed(id) * 8999)),
+        country: BIN_FEED_COUNTRIES[Math.floor(binSeed(id * 3) * BIN_FEED_COUNTRIES.length)], asset: asset, dir: dir, stake: stake,
+        result: won ? 'win' : 'lost', profit: won ? Math.round(stake * pct) / 100 : -stake, at: id * 4000 });
+    }
+    // trends: share of traders buying vs selling per asset over the last stretch of the feed
+    const trends = {};
+    for (let k = 0; k < 60; k++) {
+      const id = slot - k;
+      const asset = BIN_FEED_ASSETS[Math.floor(binSeed(id * 7 + 2) * BIN_FEED_ASSETS.length)];
+      const up = binSeed(id * 7 + 1) < 0.5;
+      trends[asset] = trends[asset] || { up: 0, down: 0 };
+      if (up) trends[asset].up++; else trends[asset].down++;
+    }
+    res.json({ success: true, items: items, trends: trends, online: 4700 + Math.floor(binSeed(slot) * 260), now: now });
+  } catch (e) { res.status(500).json({ success: false }); }
 });
 app.post('/api/oat-app/bin', async (req, res) => {
   try {
-    const { uid, action, asset, amount, duration, direction } = req.body || {};
+    const { uid, action, asset, amount, duration, seconds, direction, id } = req.body || {};
     const u = await oatAppFindUser(uid);
     if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
     const supa = getSupabase();
     const st = await binGet(u.uid);
 
     if (action === 'start') {
-      if (st.run) return res.status(400).json({ success: false, error: 'A binary trade is already running.' });
-      const sec = BIN_DURATIONS[String(duration || '1m')];
-      if (!sec) return res.status(400).json({ success: false, error: 'Choose an expiry.' });
+      if (st.runs.length >= BIN_MAX_OPEN) return res.status(400).json({ success: false, error: 'You can have up to ' + BIN_MAX_OPEN + ' open trades.' });
+      // auto close time: any whole number of seconds in range, or one of the old named expiries
+      let sec = parseInt(seconds, 10);
+      if (!sec && duration) sec = BIN_DURATIONS[String(duration)] || 0;
+      if (!sec) return res.status(400).json({ success: false, error: 'Choose an auto close time.' });
+      if (sec < BIN_MIN_SEC || sec > BIN_MAX_SEC) return res.status(400).json({ success: false, error: 'Auto close must be between ' + BIN_MIN_SEC + ' seconds and ' + (BIN_MAX_SEC / 3600) + ' hours.' });
       const amt = parseFloat(amount);
       if (!amt || amt < BIN_MIN) return res.status(400).json({ success: false, error: 'Minimum is ' + BIN_MIN + ' USDT.' });
       if (Number(u.balance) < amt) return res.status(400).json({ success: false, error: 'Insufficient balance.' });
-      const sym = String(asset || 'BTC').toUpperCase();
+      const sym = String(asset || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '');
       const entry = await oatLivePrice(sym);
       if (!entry) return res.status(400).json({ success: false, error: 'Price unavailable, try again.' });
       const dir = String(direction || 'up').toLowerCase() === 'down' ? 'down' : 'up';
       const now = Date.now();
-      const run = { asset: sym, amount: amt, dir: dir, entry: Number(entry), pct: BIN_PAYOUT_PCT, sec: sec,
-        dur: String(duration || '1m'), started_at: now, ends_at: now + sec * 1000 };
+      const run = { id: now + '-' + Math.floor(Math.random() * 1e6), asset: sym, amount: amt, dir: dir, entry: Number(entry), pct: binPayoutFor(sym), sec: sec,
+        dur: sec + 's', started_at: now, ends_at: now + sec * 1000 };
       // claim the slot before touching money, so two taps cannot both start
-      const won = await binSwap(u.uid, st.id, st.raw, { run: run });
-      if (!won) return res.status(400).json({ success: false, error: 'A binary trade is already running.' });
+      const won = await binSwap(u.uid, st.id, st.raw, { runs: st.runs.concat([run]) });
+      if (!won) return res.status(400).json({ success: false, error: 'Please try again.' });
       await supa.from('oat_app_users').update({ balance: Number(u.balance) - amt }).eq('uid', u.uid);
-      return res.json({ success: true, run: run, now: now });
+      return res.json({ success: true, run: run, runs: st.runs.concat([run]), now: now, balance: Number(u.balance) - amt });
     }
 
     if (action === 'settle') {
-      const run = st.run;
-      if (!run) return res.status(400).json({ success: false, error: 'No binary trade in progress.' });
+      // settle one named trade, or the earliest one that has expired
+      let run = null;
+      if (id) run = st.runs.find(function (r) { return r.id === id; }) || null;
+      else run = st.runs.filter(function (r) { return Date.now() >= Number(r.ends_at) - 500; }).sort(function (a, b) { return a.ends_at - b.ends_at; })[0] || null;
+      if (!run) return res.status(400).json({ success: false, error: st.runs.length ? 'Trade still running.' : 'No binary trade in progress.' });
       if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Trade still running.' });
       const exit = Number(await oatLivePrice(run.asset)) || Number(run.entry);
       const entry = Number(run.entry);
@@ -3837,16 +3911,17 @@ app.post('/api/oat-app/bin', async (req, res) => {
       else if ((run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry)) {
         result = 'win'; profit = Math.round(amt * Number(run.pct)) / 100; payout = amt + profit;
       } else { result = 'lost'; profit = -amt; payout = 0; }
-      const wonSettle = await binSwap(u.uid, st.id, st.raw, { run: null });
-      if (!wonSettle) return res.status(400).json({ success: false, error: 'No binary trade in progress.' });
+      const remaining = st.runs.filter(function (r) { return r.id !== run.id; });
+      const wonSettle = await binSwap(u.uid, st.id, st.raw, { runs: remaining });
+      if (!wonSettle) return res.status(400).json({ success: false, error: 'Already settled.' });
       const u2 = await oatAppFindUser(u.uid);
       const prevTotal = Number(u2.total_profit || 0);
       await supa.from('oat_app_users').update({ balance: Number(u2.balance) + payout, total_profit: prevTotal + profit }).eq('uid', u.uid);
-      await supa.from('oat_app_trades').insert({ uid: u.uid, asset: run.asset, amount: amt, payout_amount: payout,
+      const ins = await supa.from('oat_app_trades').insert({ uid: u.uid, asset: run.asset, amount: amt, payout_amount: payout,
         status: 'completed', started_at: run.started_at, ends_at: run.ends_at, claimed_at: Date.now(),
         kind: 'binary', side: run.dir === 'up' ? 'buy' : 'sell', direction: run.dir,
         entry_price: entry, exit_price: exit, fee: 0, expiry_sec: Number(run.sec) || null,
-        result: result, payout_pct: Number(run.pct) });
+        result: result, payout_pct: Number(run.pct) }).select('id');
       if (profit > 0) {
         try {
           const { data: team } = await supa.from('oat_app_users').select('*').eq('team_leader_uid', u.uid);
@@ -3858,8 +3933,9 @@ app.post('/api/oat-app/bin', async (req, res) => {
           }
         } catch (e) { console.error('[BIN] team share:', e.message); }
       }
-      return res.json({ success: true, result: { amount: amt, profit: profit, payout: payout, dir: run.dir, entry: entry, exit: exit,
-        asset: run.asset, dur: run.dur, pct: run.pct, result: result }, balance: Number(u2.balance) + payout });
+      return res.json({ success: true, tradeId: ins.data && ins.data[0] ? ins.data[0].id : null, runs: remaining,
+        result: { id: run.id, amount: amt, profit: profit, payout: payout, dir: run.dir, entry: entry, exit: exit,
+          asset: run.asset, dur: run.dur, pct: run.pct, result: result }, balance: Number(u2.balance) + payout });
     }
 
     return res.status(400).json({ success: false, error: 'Unknown action.' });

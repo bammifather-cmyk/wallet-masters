@@ -631,10 +631,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
   <!-- CRYPTO TRADING (2026-12-14) — the classic screen above is untouched and one tap away -->
   <div id="page-binary" class="screen hidden">
-    <div class="side-sw">
-      <button class="side-b" onclick="setSide('crypto')">CRYPTO</button>
-      <button class="side-b act" onclick="setSide('binary')">BINARY</button>
-    </div>
     <div class="ct-top">
       <div class="ct-pair">
         <div class="ct-ic" id="binIc">&#8383;</div>
@@ -678,10 +674,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     </div>
   </div>
   <div id="page-trade-crypto" class="screen hidden">
-    <div class="side-sw">
-      <button class="side-b" onclick="setSide('crypto')">CRYPTO</button>
-      <button class="side-b" onclick="setSide('binary')">BINARY</button>
-    </div>
     <div class="ct-top">
       <div class="ct-pair">
         <div class="ct-ic" id="ctIc">&#8383;</div>
@@ -918,6 +910,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <div class="settings-item"><span class="sl">Team earnings</span><span class="sv" id="pfTeamEarn"></span></div>
       <div class="settings-item" onclick="openCurrencyModal()"><span class="sl">Display currency</span><span class="sv" id="pfCur">USDT ›</span></div>
       <div class="settings-item hidden" id="pfTradeUiRow" onclick="toggleTradeUi()"><span class="sl">Trading interface</span><span class="sv" id="pfTradeUi">Crypto ›</span></div>
+      <div class="settings-item" id="pfSideRow" onclick="toggleSide()"><span class="sl">Trading mode</span><span class="sv" id="pfSide">Crypto &#8250;</span></div>
       <div class="settings-item" onclick="go('terms')"><span class="sl">Terms &amp; Conditions</span><span class="sv">View ›</span></div>
       <div class="settings-item" id="signOutRow" onclick="signOut()"><span class="sl" style="color:#f87171">Sign out</span><span class="sv"></span></div>
     </div>
@@ -1712,6 +1705,7 @@ function tradeUiMode(){
 }
 
 function paintTradeUiRow(){
+  try { paintSideRow(); } catch(e){}
   const row = $('pfTradeUiRow'); if(!row) return;
   row.classList.toggle('hidden', !isEliteTrader());
   const v = $('pfTradeUi'); if(v) v.textContent = (tradeUiMode() === 'classic' ? 'Classic' : 'Crypto') + ' \u203a';
@@ -3940,6 +3934,17 @@ async function submitKyc(){
 let binRun = null, binTimer = null, binPriceTimer = null, binDurSel = '1m', binBusy = false, binPayout = 85;
 let binDurs = [{ key: '30s', sec: 30 }, { key: '1m', sec: 60 }, { key: '5m', sec: 300 }, { key: '15m', sec: 900 }];
 function tradeSide(){ try { return localStorage.getItem('oat_side') === 'binary' ? 'binary' : 'crypto'; } catch(e){ return 'crypto'; } }
+function paintSideRow(){
+  const v = $('pfSide'); if(v) v.textContent = (tradeSide() === 'binary' ? 'Binary' : 'Crypto') + ' \u203a';
+}
+// Bammi, 2026-12-17: the switch must not sit on the main trade screen, it lives in Profile settings
+// exactly like the classic interface switch. It only stores the choice and never navigates, so the
+// trader stays on Profile and sees the chosen side the next time they open Trade.
+function toggleSide(){
+  try { localStorage.setItem('oat_side', tradeSide() === 'binary' ? 'crypto' : 'binary'); } catch(e){}
+  paintSideRow();
+  toast('Trading mode: ' + (tradeSide() === 'binary' ? 'Binary' : 'Crypto'));
+}
 function setSide(sd){
   try { localStorage.setItem('oat_side', sd === 'binary' ? 'binary' : 'crypto'); } catch(e){}
   if(binTimer){ clearInterval(binTimer); binTimer = null; }
