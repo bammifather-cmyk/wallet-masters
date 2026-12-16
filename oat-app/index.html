@@ -4683,8 +4683,9 @@ function bxDraw(){
     // sits on the line and inside the chart.
     const f = Math.max(0.02, Math.min(0.98, (tr.col + tr.frac) / BX_COLS));
     const x = Math.max(10, Math.min(NOW_X - 8, NOW_X * f));
-    const span = Math.max(1, endIx - startIx - 1);
-    const idx = startIx + Math.min(span, Math.round(f * span));
+    // cs is already the VISIBLE slice (view.slice(startIx, endIx)), so it is indexed from 0. Adding startIx
+    // ran past its end, cs[idx] was undefined and every marker was skipped: nothing was drawn at all.
+    const idx = Math.min(cs.length - 1, Math.max(0, Math.round(f * (cs.length - 1))));
     const cRef = cs[idx]; if(!cRef) return;
     const y0 = yOf(cRef.c); if(y0 < 8 || y0 > ch - 8) return;
     plc.push({ tr: tr, x: x, y: y0, ly: y0 });
