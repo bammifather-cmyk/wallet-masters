@@ -4740,7 +4740,7 @@ function bxDraw(){
       const xV = Math.max(1, Math.min(vis1 - 1, xE));              // the vertical never leaves the screen
       g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(xV, 0); g.lineTo(xV, ch); g.stroke();
       if(xEraw > vis1){                                               // close is off to the right: show it with an arrow
-        g.fillStyle = col; g.beginPath(); g.moveTo(vis1 - 2, yE - 6); g.lineTo(vis1 + 4, yE); g.lineTo(vis1 - 2, yE + 6); g.closePath(); g.fill();
+        g.fillStyle = col; g.beginPath(); g.moveTo(vis1 - 9, yE - 6); g.lineTo(vis1 - 3, yE); g.lineTo(vis1 - 9, yE + 6); g.closePath(); g.fill();
       }
       if(true){
         const xSv = Math.max(18, Math.min(W - AX - 18, xS)); const rr = 15, me = bxMyFace();
