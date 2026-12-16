@@ -4202,7 +4202,7 @@ const BX_TF = [['1m','1m'],['5m','5m'],['15m','15m'],['30m','30m'],['1h','1h']];
 const BX_TRADING_CATS = ['All','Favorites','Currencies','Commodities','Indices'];
 const BX_STOCK_CATS = ['All','Favorites','Stocks','ETF'];
 const BX_CAT_TITLE = { fx:'Currencies', cm:'Commodities', ix:'Indices', st:'Stocks', etf:'ETF', cr:'Crypto' };
-let bxDealTimer = null, bxPick = '', bxSym = 'EURUSD', bxMode = 'candles', bxCandles = [], bxRuns = [], bxAmt = 100, bxDurIx = 3, bxBusy = false, bxTf = '1m';
+let bxDealTimer = null, bxPick = '', bxSym = 'EURUSD', bxMode = 'line', bxCandles = [], bxRuns = [], bxAmt = 100, bxDurIx = 3, bxBusy = false, bxTf = '1m';
 let bxTimer = null, bxPriceTimer = null, bxFeedTimer = null, bxCat = 'All', bxTab = 'trading', bxPay = {}, bxMk = [], bxMkBy = {};
 try { const c0 = JSON.parse(localStorage.getItem('oat_bx_mk') || 'null'); if(c0 && c0.length){ bxMk = c0; c0.forEach(function(m){ bxMkBy[m.id] = m; bxPay[m.id] = m.payout; }); } } catch(e){}
 let bxInds = { sma:false, ema:false, bb:false, rsi:false }, bxAuto = false, bxTimerOn = true;
@@ -4395,7 +4395,7 @@ async function bxLoadCandles(force){
     const r = await fetch('/api/oat-app/chart?symbol=' + sym + '&interval=1m&limit=300&_=' + Date.now()); const j = await r.json();
     if(sym !== bxSym) return;
     if(j && j.success && j.candles && j.candles.length){
-      bxCandles = j.candles; bxLastFetch = Date.now();
+      bxCandles = j.candles; bxLastFetch = Date.now(); if(bxTickSym !== bxSym || !bxTicks.length) bxSeedTicks();
       const last = j.candles[j.candles.length - 1].c;
       // the real price is the anchor; the live price glides toward it and keeps ticking in between
       bxLiveTarget = last; if(!bxLive || force || Math.abs(bxLive - last) / last > 0.02) bxLive = last;
@@ -4403,6 +4403,39 @@ async function bxLoadCandles(force){
     }
   } catch(e){}
 }
+// Expert Option plots every tick. Our feed gives one candle per minute, so the screen keeps its own per second
+// tick stream. It is seeded from the last real candles (interpolated to seconds) and then fed by the live quote,
+// so the line the dot draws is a real second by second path that can travel toward the orange expiry line.
+let bxTicks = [], bxTickSym = '', bxTickLast = 0;
+function bxSeedTicks(){
+  bxTicks = []; bxTickSym = bxSym; bxTickLast = 0;
+  const cs = bxCandles.slice(-40); if(!cs.length) return;
+  // interpolate each minute candle into 60 seconds along open, high/low, close so history reads as a line
+  cs.forEach(function(c, ci){
+    const t0 = Number(c.t) || 0, up = c.c >= c.o;
+    const pts = up ? [c.o, c.l, c.h, c.c] : [c.o, c.h, c.l, c.c];
+    for(let k = 0; k < 60; k++){
+      const f = k / 59, seg = Math.min(2, Math.floor(f * 3)), lf = f * 3 - seg;
+      const a = pts[seg], b = pts[seg + 1], v = a + (b - a) * lf;
+      const wob = (c.h - c.l) * 0.06 * Math.sin((ci * 60 + k) * 1.7);
+      bxTicks.push({ t: t0 + k * 1000, v: v + wob });
+    }
+  });
+}
+function bxPushTick(){
+  if(bxTickSym !== bxSym){ bxSeedTicks(); }
+  if(!bxLive) return;
+  const now = Date.now() + (window.SRV_OFFSET || 0), sec = Math.floor(now / 1000) * 1000;
+  const last = bxTicks[bxTicks.length - 1];
+  if(last && last.t >= sec){ last.v = bxLive; return; }
+  // fill any gap (tab was in the background) so the line never jumps
+  if(last && sec - last.t > 1500 && sec - last.t < 120000){
+    for(let t = last.t + 1000; t < sec; t += 1000){ bxTicks.push({ t: t, v: last.v + (bxLive - last.v) * ((t - last.t) / (sec - last.t)) }); }
+  }
+  bxTicks.push({ t: sec, v: bxLive });
+  if(bxTicks.length > 5400) bxTicks.splice(0, bxTicks.length - 5400);
+}
+function bxSelSecs(){ try { return Number(BX_DUR_STEPS[bxDurIx]) || 30; } catch(e){ return 30; } }
 function bxTfMin(){ return ({ '1m':1, '5m':5, '15m':15, '30m':30, '1h':60 })[bxTf] || 1; }
 function bxView(){
   const n = bxTfMin(); let out;
@@ -4474,16 +4507,32 @@ function bxDraw(){
   const tfMs = bxTfMin() * 60000, lastT = cs[cs.length - 1].t || 0;
   const frac = bxOff === 0 && lastT ? Math.max(0, Math.min(1, ((Date.now() + (window.SRV_OFFSET || 0)) - lastT) / tfMs)) : 0;
   const AX = 60, RS = bxInds.rsi ? 70 : 0, TB = 34, ch = H - TB - RS;
-  const FUT = 0.10;                                  // empty space ahead of the live point
+  const tickMode = (bxMode === 'area' || bxMode === 'line') && bxTicks.length > 30 && bxOff === 0 && !bxInds.rsi;
+  // Expert Option keeps a stretch of empty time to the right of the live point. The orange line marks the moment
+  // the next deal would close (or the open deal does): the point travels toward it and the chart slides under it.
+  const nowT = Date.now() + (window.SRV_OFFSET || 0);
+  const openMine = (bxRuns || []).filter(function(r){ return r.asset === bxSym; });
+  const farEnd = openMine.reduce(function(m, r){ return Math.max(m, Number(r.ends_at)); }, 0);
+  const aheadMs = Math.max(farEnd ? farEnd - nowT : 0, bxSelSecs() * 1000);
+  const FUT = Math.max(0.10, Math.min(cs.length * 0.9, aheadMs / tfMs));   // candles of empty time ahead
   const cw = (W - AX) / (cs.length + FUT);
+  // tick mode: x is time. The window spans spanMs of past, then aheadMs of future, and slides every frame.
+  const spanMs = Math.max(12000, Math.round(bxZoomN) * 1000 * 1.6);
+  const futMs = Math.max(8000, aheadMs * 1.05);
+  const pxPerMs = (W - AX) / (spanMs + futMs);
+  const xT = function(tMs){ return (tMs - (nowT - spanMs)) * pxPerMs; };
   const closes = view.map(function(c){ return c.c; });
   const smaA = bxInds.sma ? bxSMA(closes, 20) : null, emaA = bxInds.ema ? bxEMA(closes, 20) : null, bbA = bxInds.bb ? bxBB(closes, 20) : null, rsiA = bxInds.rsi ? bxRSI(closes, 14) : null;
   let hi = -Infinity, lo = Infinity;
-  cs.forEach(function(c, i){ hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
+  const tkWin = tickMode ? bxTicks.filter(function(k){ return k.t >= nowT - spanMs - 2000; }) : [];
+  tkWin.forEach(function(k){ hi = Math.max(hi, k.v); lo = Math.min(lo, k.v); });
+  if(bxLive && tickMode){ hi = Math.max(hi, bxLive); lo = Math.min(lo, bxLive); }
+  cs.forEach(function(c, i){ if(tickMode) return; hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
   bxRuns.forEach(function(r){ if(r.asset === bxSym){ hi = Math.max(hi, Number(r.entry)); lo = Math.min(lo, Number(r.entry)); } });
   const pad = (hi - lo) * 0.16 || (hi * 0.0004) || 1; hi += pad; lo -= pad;
   const yOf = function(v){ return ch - ((v - lo) / (hi - lo)) * ch; };
   const xOf = function(i){ return (i - frac) * cw + cw / 2; };
+  const xTime = function(tMs){ return tickMode ? xT(tMs) : (xOf(cs.length - 1) + frac * cw + ((tMs - nowT) / tfMs) * cw); };
   // grid, price axis on the right
   g.font = '11px sans-serif'; g.textAlign = 'left'; g.lineWidth = 1;
   for(let i = 0; i <= 6; i++){
@@ -4494,7 +4543,17 @@ function bxDraw(){
   // vertical grid + date and time under the axis, two lines like Expert Option: "17 Dec 03:55"
   const stepT = Math.max(1, Math.round(cs.length / 4));
   g.textAlign = 'center';
-  for(let i = 0; i < cs.length; i += stepT){
+  if(tickMode){
+    const stepMs = spanMs > 600000 ? 120000 : spanMs > 240000 ? 60000 : spanMs > 90000 ? 30000 : 10000;
+    const t0 = Math.ceil((nowT - spanMs) / stepMs) * stepMs;
+    for(let t = t0; t < nowT + futMs; t += stepMs){
+      const x = xT(t); if(x < 20 || x > W - AX - 24) continue;
+      g.strokeStyle = 'rgba(120,150,200,.08)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, ch); g.stroke();
+      const d = new Date(t); g.fillStyle = '#5f7595'; g.font = '10.5px sans-serif';
+      g.fillText(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + (stepMs < 60000 ? ':' + String(d.getSeconds()).padStart(2, '0') : ''), x, ch + 16);
+    }
+  }
+  for(let i = 0; i < cs.length && !tickMode; i += stepT){
     const x = xOf(i); g.strokeStyle = 'rgba(120,150,200,.08)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, ch); g.stroke();
     const t = cs[i].t ? new Date(cs[i].t) : null; if(!t) continue;
     g.fillStyle = '#5f7595'; g.font = '10.5px sans-serif';
@@ -4520,7 +4579,9 @@ function bxDraw(){
       g.beginPath(); g.moveTo(x, yOf(c.c)); g.lineTo(x + tk, yOf(c.c)); g.stroke();
     });
   } else {
-    const pts = cs.map(function(c, i){ return [xOf(i), yOf(c.c)]; });
+    const pts = tickMode
+      ? tkWin.map(function(k){ return [xT(k.t), yOf(k.v)]; }).concat([[xT(nowT), yOf(bxLive || tkWin[tkWin.length - 1].v)]])
+      : cs.map(function(c, i){ return [xOf(i), yOf(c.c)]; });
     if(bxMode === 'area'){
       const gr = g.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, 'rgba(43,140,255,.4)'); gr.addColorStop(1, 'rgba(43,140,255,0)');
       g.beginPath(); g.moveTo(pts[0][0], ch); pts.forEach(function(p){ g.lineTo(p[0], p[1]); }); g.lineTo(pts[pts.length - 1][0], ch); g.closePath(); g.fillStyle = gr; g.fill();
@@ -4551,13 +4612,43 @@ function bxDraw(){
   if(ly >= 0 && ly <= ch){
     g.strokeStyle = 'rgba(43,140,255,.95)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - AX, ly); g.stroke();
     if(bxOff === 0){
-      const dx = Math.min(W - AX - 2, xOf(cs.length - 1) + frac * cw), ph = (Date.now() % 1100) / 1100, k = 0.5 - 0.5 * Math.cos(ph * 6.2832);
+      const dx = Math.min(W - AX - 2, tickMode ? xT(nowT) : xOf(cs.length - 1) + frac * cw), ph = (Date.now() % 1100) / 1100, k = 0.5 - 0.5 * Math.cos(ph * 6.2832);
       g.beginPath(); g.arc(dx, ly, 7 + 9 * k, 0, 6.2832); g.fillStyle = 'rgba(43,140,255,' + (0.38 * (1 - k) + 0.06).toFixed(3) + ')'; g.fill();
       g.beginPath(); g.arc(dx, ly, 5.2, 0, 6.2832); g.fillStyle = '#2b8cff'; g.fill();
       g.beginPath(); g.arc(dx, ly, 2.3, 0, 6.2832); g.fillStyle = '#ffffff'; g.fill();
     }
     g.fillStyle = '#2b8cff'; const tw = AX - 2; g.beginPath(); g.roundRect ? g.roundRect(W - AX, ly - 11, tw, 22, 11) : g.rect(W - AX, ly - 11, tw, 22); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillText(bxPrice(live), W - AX + tw / 2, ly + 4); g.textAlign = 'left';
+  }
+  // the orange line: where the open deal closes, or where a deal placed now would close
+  {
+    const xAt = xTime;
+    const closeAt = farEnd || (nowT + bxSelSecs() * 1000), ex = xAt(closeAt);
+    if(bxOff === 0 && ex > 0 && ex < W - AX){
+      g.strokeStyle = 'rgba(255,170,40,.95)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(ex, 0); g.lineTo(ex, ch); g.stroke();
+      const left = Math.max(0, Math.round((closeAt - nowT) / 1000)), lb = bxDurLabel(left).replace(/^00:/, '');
+      g.font = 'bold 10.5px sans-serif'; const lw = g.measureText(lb).width + 12;
+      g.fillStyle = 'rgba(255,170,40,.95)'; g.beginPath(); g.roundRect ? g.roundRect(Math.min(W - AX - lw - 2, ex - lw / 2), 4, lw, 17, 6) : g.rect(ex - lw / 2, 4, lw, 17); g.fill();
+      g.fillStyle = '#1a1200'; g.textAlign = 'center'; g.fillText(lb, Math.min(W - AX - lw / 2 - 2, ex), 16.5); g.textAlign = 'left';
+    }
+    // each open deal: line from its entry point to the orange line, with a round chevron badge carrying the stake
+    openMine.forEach(function(r){
+      const yE = yOf(Number(r.entry)); if(yE < -10 || yE > ch + 10) return;
+      const xS = xAt(Number(r.started_at)), xE = xAt(Number(r.ends_at));
+      const winningNow = (r.dir === 'up' && live > r.entry) || (r.dir === 'down' && live < r.entry), col = r.dir === 'up' ? green : red;
+      g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.moveTo(Math.max(0, xS), yE); g.lineTo(Math.min(W - AX, xE), yE); g.stroke();
+      if(xS > -20 && xS < W - AX){
+        g.beginPath(); g.arc(xS, yE, 11, 0, 6.2832); g.fillStyle = col; g.fill();
+        g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
+        if(r.dir === 'up'){ g.moveTo(xS - 4.5, yE + 2); g.lineTo(xS, yE - 3); g.lineTo(xS + 4.5, yE + 2); } else { g.moveTo(xS - 4.5, yE - 2); g.lineTo(xS, yE + 3); g.lineTo(xS + 4.5, yE - 2); }
+        g.stroke();
+        const lab = '$' + bxFmt(r.amount); g.font = 'bold 11px sans-serif'; const tw3 = g.measureText(lab).width + 14;
+        g.fillStyle = col; g.beginPath(); g.roundRect ? g.roundRect(xS + 13, yE - 10, tw3, 20, 6) : g.rect(xS + 13, yE - 10, tw3, 20); g.fill();
+        g.fillStyle = '#fff'; g.fillText(lab, xS + 20, yE + 4);
+      }
+      // a dot on the finish line shows where this deal stands right now: past the entry line wins
+      if(xE < W - AX && xE > 0){ g.beginPath(); g.arc(xE, yE, 4, 0, 6.2832); g.fillStyle = winningNow ? green : red; g.fill(); }
+    });
   }
   // my open trades ON the chart: entry line, badge and live profit
   bxRuns.forEach(function(r){
@@ -4826,7 +4917,7 @@ function bxFrame(ts){
   bxRaf = requestAnimationFrame(bxFrame);
   const pg = $('page-binary'); if(!pg || pg.classList.contains('hidden')) return;
   const dt = Math.min(0.25, (ts - (bxLastFrame || ts)) / 1000); if(ts - bxLastFrame < 45) return; bxLastFrame = ts;
-  bxTickPrice(dt);
+  bxTickPrice(dt); bxPushTick();
   if(!bxTouch){ bxDraw(); if((Date.now() % 1000) < 60) bxPaintMine(); }
 }
 function bxStartLoop(){ if(!bxRaf) bxRaf = requestAnimationFrame(bxFrame); }
