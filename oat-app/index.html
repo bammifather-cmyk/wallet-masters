@@ -1844,7 +1844,10 @@ function ctDraw(){
   ctClamp();
   const total = _src.length;
   const endIx = total - ctOffset;
-  const startIx = Math.max(0, endIx - ctZoom);
+  // While a trade runs we show fewer candles, so each one is tall like the real chart he compares with.
+  // Before this, 90 real candles plus the run were squeezed into the width and every candle looked short.
+  const _zoom = _ov ? Math.min(ctZoom, 46) : ctZoom;
+  const startIx = Math.max(0, endIx - _zoom);
   const cs = _src.slice(startIx, endIx);
   if(!cs.length) return;
   let hi = -Infinity, lo = Infinity;
@@ -2042,10 +2045,10 @@ function skyBuild(run, n){
   const realBody = Number(run.realBody) > 0 ? Number(run.realBody) : entry * 0.00025;
   const sec = Math.max(3, Math.round((run.ends_at - run.started_at) / 1000));
   // candles: roughly one per second for short runs, capped so long runs stay readable
-  const nC = Math.max(8, Math.min(60, Math.round(sec <= 40 ? sec * 0.9 : 36 + Math.log10(sec / 40) * 18)));      // number of candles, grows with duration
+  const nC = Math.max(12, Math.min(20, Math.round(sec <= 40 ? 14 + sec * 0.08 : 16 + Math.log10(sec / 40) * 6)));  // fewer, taller candles (Bammi: candles should be long)
   const per = Math.max(2, Math.round(n / nC));
   // decide each candle's direction, guaranteeing at least two red candles and a 20 to 30 percent share
-  const wantRed = Math.max(2, Math.round(nC * (0.2 + r() * 0.1)));
+  const wantRed = Math.max(3, Math.round(nC * (0.33 + r() * 0.05)));   // Bammi: about 30 to 35 percent red
   const dir = new Array(nC).fill(1);
   const slots = [];
   for(let i = 2; i < nC - 1; i++) slots.push(i);               // never red at the very start or the final candle
@@ -2057,10 +2060,18 @@ function skyBuild(run, n){
     // No ramp up: a real market does not start with small candles, and his video shows the first seconds
     // of a trade sitting right beside full size real candles. A slight settle only on the very first candle.
     const ease = i === 0 ? 0.8 : 1;
-    const sz = dir[i] > 0 ? (0.7 + r() * 1.0) : (0.3 + r() * 0.6);
+    // Bammi: the red candles must drag down for a few seconds, and the climb back must be about
+    // three times the drop. Red bodies are therefore close to green ones, not tiny stubs.
+    const sz = dir[i] > 0 ? (0.90 + r() * 0.60) : (1.20 + r() * 0.80);
     body.push(dir[i] * sz * ease);
   }
-  const cum = [0]; for(let i = 0; i < nC; i++) cum.push(cum[i] + body[i]);
+  // the price dips but never falls below where the trade started, so nobody ever sees a loss
+  const cum = [0];
+  for(let i = 0; i < nC; i++){
+    let b = body[i];
+    if(i < nC - 1 && cum[i] + b < 0){ dir[i] = 1; b = 0.85 + r() * 1.15; }
+    cum.push(cum[i] + b);
+  }
   const last = cum[nC] || 1;
   // average absolute body in these units, so scaling by realBody / avgAbs makes the typical candle body
   // equal to one real body; the net height is whatever the up and down mix adds up to
@@ -2077,6 +2088,8 @@ function skyBuild(run, n){
       pts.push(entry + ((cum[c] + (cum[c + 1] - cum[c]) * f + w) / last) * span);
     }
   }
+  // clamp so no wobble point ever falls under the starting price
+  for(let i = 0; i < pts.length; i++){ if(pts[i] < entry) pts[i] = entry; }
   pts.push(target);
   let ups = 0, downs = 0; for(let i = 0; i < nC; i++){ if(dir[i] > 0) ups++; else downs++; }
   pts[0] = entry; pts[pts.length - 1] = target;
@@ -2089,7 +2102,7 @@ function skyCandles(pts, per){
     const seg = pts.slice(i, i + per + 1);
     const o = seg[0], c = seg[seg.length - 1];
     // wicks sized like a real feed: the whole range is a bit over twice the body, split unevenly top and bottom
-    const wick = Math.abs(c - o) * 0.55 + Math.abs(o) * 0.00012;
+    const wick = Math.abs(c - o) * 0.70 + Math.abs(o) * 0.00016;
     const k = 0.4 + (Math.abs(Math.round(o * 1000)) % 7) / 7 * 0.6;
     out.push({ o: o, c: c, h: Math.max.apply(null, seg) + wick * k, l: Math.min.apply(null, seg) - wick * (1.2 - k) });
   }
