@@ -5173,7 +5173,14 @@ function bxWinReady(){
   try{ bxWinAudio = new Audio(BX_WIN_SRC); bxWinAudio.preload = 'auto'; bxWinAudio.volume = 1; }catch(e){ bxWinAudio = null; }
   return bxWinAudio;
 }
+var bxWinLast = 0;
 function bxWinPlay(){
+  // ONE ding per settlement. The result is shown on the close frame AND again when the server confirms, so without
+  // this the clip restarted about 0.6s later and Bammi heard the chime twice.
+  const t = Date.now();
+  if(t - bxWinLast < 900) return true;
+  bxWinLast = t;
+  try{ window.__bxWinAudible = (window.__bxWinAudible || 0) + 1; }catch(e){}
   const a = bxWinReady(); if(!a) return false;
   try{ a.currentTime = 0; const pr = a.play(); if(pr && pr.catch) pr.catch(function(){}); return true; }catch(e){ return false; }
 }
