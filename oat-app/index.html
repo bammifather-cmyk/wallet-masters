@@ -2251,13 +2251,44 @@ async function skyStart(){
   const usdt = usdtFromCur(v);
   if(usdt < 100) return skyErr('Minimum is 100 USDT.');
   skyBusy = true;
-  const r = await post('/api/oat-app/sky', { uid:U.uid, action:'start', asset:ctSym, amount:usdt, duration:skyDurSel });
-  skyBusy = false;
-  if(!r.success) return skyErr(r.error || 'Could not start.');
-  window.SRV_OFFSET = (r.now || Date.now()) - Date.now();
+  // Bammi, 2026-12-17: the tap must respond at once. Start the run on this device from the local
+  // duration table, then let the server confirm. If the server refuses, the run is rolled back and
+  // the reason is shown, so nothing is ever claimed that did not happen.
+  const d = skyDurList.filter(function(x){ return x.key === skyDurSel; })[0] || ALGO_DUR_LOCAL[0];
+  const now0 = Date.now();
+  const guess = {
+    asset: ctSym, amount: usdt, entry: (ctCandles.length ? ctCandles[ctCandles.length - 1].c : 0),
+    pct: d.pct, sec: d.sec, dur: skyDurSel, started_at: now0, ends_at: now0 + d.sec * 1000,
+    seed: Math.floor(Math.random() * 1e9), _guess: true
+  };
+  skyBeginRun(guess);
   $('skyAmount').value = '';
-  // start the run immediately; the balance refresh happens behind it so the tap never feels stuck
-  skyBeginRun(r.run);
+  let r;
+  try { r = await post('/api/oat-app/sky', { uid:U.uid, action:'start', asset:ctSym, amount:usdt, duration:skyDurSel }); }
+  catch(e){ r = { success:false, error:'Could not start.' }; }
+  skyBusy = false;
+  if(!r || !r.success){
+    // roll back: the trade never existed on the server
+    if(skyTimer){ clearInterval(skyTimer); skyTimer = null; }
+    skyState = null; skySeries = null;
+    skyShow('skyPanel'); ctDraw();
+    return skyErr((r && r.error) || 'Could not start.');
+  }
+  window.SRV_OFFSET = (r.now || Date.now()) - Date.now();
+  if(r.run){
+    const srv = r.run;
+    const local = skyState && skyState.run;
+    if(local && local._guess && srv.dur === local.dur){
+      // keep the animation already on screen, adopt the server's authoritative timing and rate
+      local.started_at = srv.started_at; local.ends_at = srv.ends_at;
+      local.pct = srv.pct; local.sec = srv.sec; local.amount = srv.amount;
+      if(srv.entry) local.entry = srv.entry;
+      delete local._guess;
+      skyState.run = local;
+    } else {
+      skyBeginRun(srv);
+    }
+  }
   refreshState().catch(function(){});
 }
 async function skyClaim(){
