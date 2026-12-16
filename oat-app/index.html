@@ -402,7 +402,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-durgrid button.act{background:#2b8cff;color:#fff}.bx-durgrid button:disabled{opacity:.28}
     .bx-tmwheel{display:flex;gap:10px;margin-bottom:6px}.bx-tmwheel div{flex:1;background:#101a2e;border:1px solid #1d2c47;border-radius:12px;padding:8px 10px;text-align:center}
     .bx-tmwheel small{display:block;color:#7f8ea6;font-size:11px;font-weight:700}.bx-tmwheel input{width:100%;background:transparent;border:0;color:#eaf1ff;font-size:24px;font-weight:900;text-align:center;outline:0;padding:2px 0}
-    .bx-algo{flex:none;padding:2px 10px 0}
+    .bx-algo{display:none!important}
     .bx-algob{width:100%;display:flex;align-items:center;gap:12px;border:1px solid #2a4a7a;border-radius:12px;background:linear-gradient(90deg,rgba(43,140,255,.20),rgba(38,194,129,.16));color:#eaf1ff;padding:8px 12px;text-align:left}
     .bx-algob .ico{font-size:20px}.bx-algob b{display:block;font-size:14.5px;font-weight:900}.bx-algob small{display:block;color:#9fb3d1;font-size:11px;font-weight:600;margin-top:1px}
     .bx-algob em{margin-left:auto;font-style:normal;color:#26c281;font-weight:900;font-size:15px}
@@ -799,6 +799,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <div class="bx-ltools">
         <button onclick="bxOpen('bxStyle')" aria-label="Graph style"><span>&#9638;</span><em id="bxIndCount" style="display:none">0</em></button>
         <button onclick="bxOpen('bxInd')" aria-label="Indicators">&#8767;</button>
+        <button onclick="bxAlgo()" aria-label="AlgoPilot" style="color:#26c281;border-color:#1e5a44">&#9889;<em id="bxAlgoPc" style="display:block;background:#26c281;font-size:9px;min-width:0;padding:0 4px;right:-6px;top:-7px">+90%</em></button>
       </div>
       <div class="bx-rtools hide" id="bxJump"><button onclick="bxLatest()" aria-label="Latest">&#8250;</button></div>
       <div class="bx-err" id="bxErr"></div>
@@ -816,7 +817,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       </div>
     </div>
     <div class="bx-mine" id="bxMine"></div>
-    <div class="bx-algo" id="bxAlgoRow"><button class="bx-algob" onclick="bxAlgo()"><span class="ico">&#9889;</span><span><b>AlgoPilot</b><small id="bxAlgoSub">Smart trade, always in profit</small></span><em id="bxAlgoPct">86%</em></button></div>
     <div class="bx-go">
       <button class="bx-sell" onclick="bxTrade('down')">
         <svg viewBox="0 0 80 58" preserveAspectRatio="none"><path d="M0 14 L40 58 L0 58Z" fill="#ff5d5d"/></svg>
@@ -4442,6 +4442,13 @@ function bxPushTick(){
   bxTicks.push({ t: sec, v: bxLive });
   if(bxTicks.length > 5400) bxTicks.splice(0, bxTicks.length - 5400);
 }
+let _bxMe = null, _bxMeSrc = '';
+function bxMyFace(){
+  const src = (typeof U !== 'undefined' && U && U.profilePicture) || '';
+  if(!src) return null;
+  if(_bxMeSrc !== src){ _bxMeSrc = src; _bxMe = new Image(); _bxMe.src = src; }
+  return _bxMe;
+}
 function bxSelSecs(){ try { return Number(BX_DUR_STEPS[bxDurIx]) || 30; } catch(e){ return 30; } }
 function bxTfMin(){ return ({ '1m':1, '5m':5, '15m':15, '30m':30, '1h':60 })[bxTf] || 1; }
 function bxView(){
@@ -4467,7 +4474,7 @@ function bxBB(arr, n){ const m = bxSMA(arr, n); return arr.map(function(_, i){ i
 function bxRSI(arr, n){ const out = arr.map(function(){ return null; }); let g = 0, l = 0; for(let i = 1; i < arr.length; i++){ const d = arr[i] - arr[i - 1]; const up = Math.max(d, 0), dn = Math.max(-d, 0); if(i <= n){ g += up; l += dn; if(i === n){ g /= n; l /= n; out[i] = 100 - 100 / (1 + (l === 0 ? 1e9 : g / l)); } } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; out[i] = 100 - 100 / (1 + (l === 0 ? 1e9 : g / l)); } } return out; }
 function bxClampView(){
   const total = bxView().length || 60;
-  bxZoomN = Math.max(6, Math.min(Math.round(bxZoomN), Math.max(6, total)));
+  bxZoomN = Math.max(2, Math.min(Math.round(bxZoomN), Math.max(6, total)));
   bxOff = Math.max(0, Math.min(Math.round(bxOff), Math.max(0, total - bxZoomN)));
 }
 function bxZoom(d){ bxZoomN = bxZoomN * (d > 0 ? 1.22 : 0.82); bxClampView(); try { localStorage.setItem('oat_bx_zoom', String(Math.round(bxZoomN))); } catch(e){} bxDraw(); }
@@ -4524,25 +4531,18 @@ function bxDraw(){
   const FUT = Math.max(0.10, Math.min(cs.length * 0.9, aheadMs / tfMs));   // candles of empty time ahead
   const cw = (W - AX) / (cs.length + FUT);
   // tick mode: x is time. The window spans spanMs of past, then aheadMs of future, and slides every frame.
-  const spanMs = Math.max(12000, Math.round(bxZoomN) * 1000 * 1.6);
-  // The right edge is pinned to the close time, so the orange line stays where it is and the point travels to it.
-  // With no deal open the close time keeps moving with the clock, which is why an idle chart slides.
-  if(!window.__bxPin || window.__bxPin.sym !== bxSym){ window.__bxPin = { sym: bxSym, closeAt: 0 }; }
-  const pin = window.__bxPin;
-  if(farEnd){
-    if(pin.closeAt !== farEnd){
-      // a new deal (or a longer one) fixes the window once: show some history behind the entry, the whole deal, a little margin
-      const firstStart = openMine.reduce(function(m, r){ return Math.min(m, Number(r.started_at)); }, nowT);
-      const dealMs = farEnd - firstStart;
-      pin.closeAt = farEnd; pin.right = farEnd + Math.max(3000, dealMs * 0.08);
-      pin.left = firstStart - Math.max(spanMs * 0.5, dealMs * 1.2);
-    }
-  } else { pin.closeAt = 0; pin.right = 0; pin.left = 0; }
-  const rightT = farEnd ? pin.right : nowT + Math.max(8000, aheadMs * 1.05);
-  const leftT = farEnd ? pin.left : nowT - spanMs;
-  const pxPerMs = (W - AX) / (rightT - leftT);
+  // Expert Option geometry. The blue dot ("now") and the orange line sit at FIXED places on the screen; time scrolls
+  // beneath them, so the whole picture slides left together. The distance from the dot to the orange line is the
+  // time you picked in auto close, so a deal placed now ends exactly when its entry line reaches the dot.
+  const NOW_X = (W - AX) * 0.62, ORANGE_BASE = (W - AX) * 0.80;
+  const pickMs = Math.max(5000, bxSelSecs() * 1000);
+  const zoomK = 50 / Math.max(2, bxZoomN);                    // pinch in makes the same time wider, up to 25x
+  const pxPerMs = ((ORANGE_BASE - NOW_X) / pickMs) * zoomK;   // one scale for everything: auto close fills the gap at the default zoom
+  const ORANGE_X = Math.min(W - AX - 4, NOW_X + pickMs * pxPerMs);                  // where an auto close deal placed now would end
+  const leftT = nowT - NOW_X / pxPerMs, rightT = nowT + (W - AX - NOW_X) / pxPerMs;
   const futMs = rightT - nowT;
-  const xT = function(tMs){ return (tMs - leftT) * pxPerMs; };
+  const spanMs = nowT - leftT;                              // how much past is on screen
+  const xT = function(tMs){ return NOW_X + (tMs - nowT) * pxPerMs; };
   const closes = view.map(function(c){ return c.c; });
   const smaA = bxInds.sma ? bxSMA(closes, 20) : null, emaA = bxInds.ema ? bxEMA(closes, 20) : null, bbA = bxInds.bb ? bxBB(closes, 20) : null, rsiA = bxInds.rsi ? bxRSI(closes, 14) : null;
   let hi = -Infinity, lo = Infinity;
@@ -4613,81 +4613,97 @@ function bxDraw(){
   const line = function(arr, col, w){ g.strokeStyle = col; g.lineWidth = w || 1.6; g.beginPath(); let st = false; cs.forEach(function(_, i){ const v = arr[startIx + i]; if(v === null || v === undefined) return; const y = yOf(v), x = xOf(i); if(st) g.lineTo(x, y); else { g.moveTo(x, y); st = true; } }); g.stroke(); };
   if(smaA) line(smaA, '#ffb020'); if(emaA) line(emaA, '#c06bff');
   if(bbA){ line(bbA.map(function(b){ return b ? b.u : null; }), 'rgba(43,140,255,.85)', 1.2); line(bbA.map(function(b){ return b ? b.l : null; }), 'rgba(43,140,255,.85)', 1.2); line(bbA.map(function(b){ return b ? b.m : null; }), 'rgba(43,140,255,.45)', 1); }
-  // OTHER TRADERS: avatars sitting ON the candles. They are anchored to a candle by time, so they scroll with
-  // the chart, and they are never removed while this screen is open.
+  // OTHER TRADERS, Expert Option style: each one sits ON the price line at the moment they traded, a ring in their
+  // direction colour with a short name tag and the stake. Their own deal line runs forward to where it closes.
+  // Everything is placed by TIME, so the whole crowd scrolls with the chart instead of gathering in one spot.
+  const priceAt = function(tMs){
+    if(tickMode && tkWin.length){
+      let lo2 = 0, hi2 = tkWin.length - 1; if(tMs <= tkWin[0].t) return tkWin[0].v; if(tMs >= tkWin[hi2].t) return tkWin[hi2].v;
+      while(hi2 - lo2 > 1){ const m = (lo2 + hi2) >> 1; if(tkWin[m].t <= tMs) lo2 = m; else hi2 = m; }
+      const A = tkWin[lo2], B = tkWin[hi2], f = (tMs - A.t) / Math.max(1, B.t - A.t); return A.v + (B.v - A.v) * f;
+    }
+    for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tMs) return cs[i].c; } return cs[0].c;
+  };
   bxTraders.forEach(function(tr){
-    let idx = -1; for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tr.at){ idx = i; break; } }
-    if(idx < 0) return;
-    const c = cs[idx], x = xOf(idx), base = tr.dir === 'up' ? c.l : c.h;
-    let yy = yOf(base) + (tr.dir === 'up' ? 18 + tr.lane * 26 : -18 - tr.lane * 26);
-    yy = Math.max(12, Math.min(ch - 12, yy));
-    const ring = tr.dir === 'up' ? green : red, r = 9, age = Date.now() - tr.born, pop = Math.min(1, age / 260);
-    g.globalAlpha = pop; g.strokeStyle = ring; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, yOf(base)); g.lineTo(x, yy); g.stroke(); g.setLineDash([]);
-    bxAvatar(g, x, yy, r * (0.6 + 0.4 * pop), tr.seed, ring);
-    g.font = 'bold 11px sans-serif'; g.fillStyle = ring; g.textAlign = 'left';
-    const lab = (tr.result === 'win' ? '+$' : '$') + (tr.result === 'win' ? tr.profit : tr.stake);
-    g.fillText(lab, x + r + 5, yy + 4); g.globalAlpha = 1;
-    bxHit.push({ x: x, y: yy, r: r + 6, tr: tr });
+    const tt = tr.at; if(!tt) return;
+    const x = tickMode ? xT(tt) : (function(){ let ix = -1; for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tt){ ix = i; break; } } return ix < 0 ? -999 : xOf(ix); })();
+    if(x < -30 || x > W - AX + 10) return;
+    const y = yOf(priceAt(tt)); if(y < 10 || y > ch - 10) return;
+    const ring = tr.dir === 'up' ? green : red, r = 11, age = Date.now() - tr.born, pop = Math.min(1, age / 260);
+    g.globalAlpha = pop;
+    // their deal line: from where they placed it to where it closes
+    if(tickMode){
+      const closeT = tt + (tr.dur || 30000), xe = xT(closeT);
+      g.strokeStyle = ring; g.lineWidth = 1.3; g.globalAlpha = pop * 0.75; g.beginPath(); g.moveTo(x, y); g.lineTo(Math.min(W - AX, xe), y); g.stroke(); g.globalAlpha = pop;
+    }
+    bxAvatar(g, x, y, r * (0.6 + 0.4 * pop), tr.seed, ring);
+    // a tiny chevron chip on the ring and the short name tag under it
+    const cy3 = y + (tr.dir === 'up' ? -r - 4 : r + 4);
+    g.beginPath(); g.arc(x, cy3, 4.6, 0, 6.2832); g.fillStyle = ring; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
+    if(tr.dir === 'up'){ g.moveTo(x - 2.4, cy3 + 1); g.lineTo(x, cy3 - 1.6); g.lineTo(x + 2.4, cy3 + 1); } else { g.moveTo(x - 2.4, cy3 - 1); g.lineTo(x, cy3 + 1.6); g.lineTo(x + 2.4, cy3 - 1); }
+    g.stroke();
+    g.font = 'bold 10.5px sans-serif'; g.fillStyle = ring; g.textAlign = 'center';
+    const tag = (tr.tag || ('' + 'SR RM AK MJ TB KO LN PD'.split(' ')[tr.seed % 8])) + ' ' + (tr.stake >= 1000 ? Math.round(tr.stake / 1000) + 'k' : tr.stake);
+    g.fillText(tag, x, y + (tr.dir === 'up' ? r + 14 : -r - 9)); g.textAlign = 'left'; g.globalAlpha = 1;
+    bxHit.push({ x: x, y: y, r: r + 6, tr: tr });
   });
   // live price line, tag and the PULSING dot at the newest point, like Expert Option
   const live = view[view.length - 1].c, ly = yOf(live);
   if(ly >= 0 && ly <= ch){
-    g.strokeStyle = 'rgba(43,140,255,.95)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - AX, ly); g.stroke();
+    g.strokeStyle = 'rgba(43,140,255,.95)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - AX, ly); g.stroke();
     if(bxOff === 0){
-      const dx = Math.min(W - AX - 2, tickMode ? xT(nowT) : xOf(cs.length - 1) + frac * cw); window.__bxDot = { x: dx, y: ly, t: nowT, tickMode: tickMode }; const ph = (Date.now() % 1100) / 1100, k = 0.5 - 0.5 * Math.cos(ph * 6.2832);
+      const dx = tickMode ? NOW_X : Math.min(W - AX - 2, xOf(cs.length - 1) + frac * cw);
+      window.__bxDot = { x: dx, y: ly, t: nowT, tickMode: tickMode, orangeX: ORANGE_X };
+      const ph = (Date.now() % 1100) / 1100, k = 0.5 - 0.5 * Math.cos(ph * 6.2832);
       g.beginPath(); g.arc(dx, ly, 7 + 9 * k, 0, 6.2832); g.fillStyle = 'rgba(43,140,255,' + (0.38 * (1 - k) + 0.06).toFixed(3) + ')'; g.fill();
       g.beginPath(); g.arc(dx, ly, 5.2, 0, 6.2832); g.fillStyle = '#2b8cff'; g.fill();
       g.beginPath(); g.arc(dx, ly, 2.3, 0, 6.2832); g.fillStyle = '#ffffff'; g.fill();
     }
-    g.fillStyle = '#2b8cff'; const tw = AX - 2; g.beginPath(); g.roundRect ? g.roundRect(W - AX, ly - 11, tw, 22, 11) : g.rect(W - AX, ly - 11, tw, 22); g.fill();
-    g.fillStyle = '#fff'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillText(bxPrice(live), W - AX + tw / 2, ly + 4); g.textAlign = 'left';
+    // the price pill on the LEFT edge with the two payout labels beside it, exactly like the recording
+    const pw = 84, ph2 = 26;
+    g.fillStyle = '#2b9bff'; g.beginPath(); g.roundRect ? g.roundRect(2, ly - ph2 / 2, pw, ph2, 13) : g.rect(2, ly - ph2 / 2, pw, ph2); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; g.fillText(bxPrice(live), 2 + pw / 2, ly + 5); g.textAlign = 'left';
+    const pay = '$' + bxFmt(bxAmt * (1 + bxPct() / 100));
+    g.font = 'bold 12.5px sans-serif'; g.fillStyle = '#26c281'; g.fillText(pay, pw + 8, ly - 3); g.fillStyle = '#ff5d5d'; g.fillText(pay, pw + 8, ly + 12);
   }
-  // the orange line: where the open deal closes, or where a deal placed now would close
+  // The permanent orange line, fixed on the screen. A deal placed now closes when its entry line reaches the dot.
   {
     const xAt = xTime;
-    const closeAt = farEnd || (nowT + bxSelSecs() * 1000), ex = xAt(closeAt);
-    if(bxOff === 0 && ex > 0 && ex < W - AX){
-      g.strokeStyle = 'rgba(255,170,40,.95)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(ex, 0); g.lineTo(ex, ch); g.stroke();
-      const left = Math.max(0, Math.round((closeAt - nowT) / 1000)), lb = bxDurLabel(left).replace(/^00:/, '');
-      g.font = 'bold 10.5px sans-serif'; const lw = g.measureText(lb).width + 12;
-      g.fillStyle = 'rgba(255,170,40,.95)'; g.beginPath(); g.roundRect ? g.roundRect(Math.min(W - AX - lw - 2, ex - lw / 2), 4, lw, 17, 6) : g.rect(ex - lw / 2, 4, lw, 17); g.fill();
-      g.fillStyle = '#1a1200'; g.textAlign = 'center'; g.fillText(lb, Math.min(W - AX - lw / 2 - 2, ex), 16.5); g.textAlign = 'left';
+    if(bxOff === 0){
+      g.strokeStyle = 'rgba(255,170,40,.95)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(ORANGE_X, 0); g.lineTo(ORANGE_X, ch); g.stroke();
     }
-    // each open deal: line from its entry point to the orange line, with a round chevron badge carrying the stake
+    // each of MY open deals: a coloured line from where it was placed to where it closes, my own photo on it, the live profit under it
+    const mePhoto = bxMyFace();
     openMine.forEach(function(r){
-      const yE = yOf(Number(r.entry)); if(yE < -10 || yE > ch + 10) return;
+      const yE = yOf(Number(r.entry)); if(yE < -30 || yE > ch + 30) return;
       const xS = xAt(Number(r.started_at)), xE = xAt(Number(r.ends_at));
       const winningNow = (r.dir === 'up' && live > r.entry) || (r.dir === 'down' && live < r.entry), col = r.dir === 'up' ? green : red;
-      g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.moveTo(Math.max(0, xS), yE); g.lineTo(Math.min(W - AX, xE), yE); g.stroke();
-      if(xS > -20 && xS < W - AX){
-        g.beginPath(); g.arc(xS, yE, 11, 0, 6.2832); g.fillStyle = col; g.fill();
-        g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath();
-        if(r.dir === 'up'){ g.moveTo(xS - 4.5, yE + 2); g.lineTo(xS, yE - 3); g.lineTo(xS + 4.5, yE + 2); } else { g.moveTo(xS - 4.5, yE - 2); g.lineTo(xS, yE + 3); g.lineTo(xS + 4.5, yE - 2); }
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(Math.max(-2, xS), yE); g.lineTo(Math.min(W - AX, xE), yE); g.stroke();
+      // the closing mark at the far end of the line (where the dot will meet it)
+      if(xE > 0 && xE < W - AX){ g.beginPath(); g.arc(xE, yE, 5, 0, 6.2832); g.fillStyle = '#0b1220'; g.fill(); g.lineWidth = 2; g.strokeStyle = col; g.stroke(); }
+      // the badge at the entry: my own profile photo in a ring with the chevron, and the stake beside it
+      if(xS > -30 && xS < W - AX){
+        const rr = 13;
+        g.beginPath(); g.arc(xS, yE, rr + 2.5, 0, 6.2832); g.fillStyle = 'rgba(11,17,32,.95)'; g.fill();
+        if(mePhoto && mePhoto.complete && mePhoto.naturalWidth){ g.save(); g.beginPath(); g.arc(xS, yE, rr, 0, 6.2832); g.clip(); g.drawImage(mePhoto, xS - rr, yE - rr, rr * 2, rr * 2); g.restore(); }
+        else { g.beginPath(); g.arc(xS, yE, rr, 0, 6.2832); g.fillStyle = col; g.fill(); }
+        g.beginPath(); g.arc(xS, yE, rr, 0, 6.2832); g.strokeStyle = col; g.lineWidth = 2.4; g.stroke();
+        // a small chevron chip on the ring
+        const cx2 = xS + (r.dir === 'up' ? 0 : 0), cy2 = yE + (r.dir === 'up' ? -rr - 5 : rr + 5);
+        g.beginPath(); g.arc(cx2, cy2, 6, 0, 6.2832); g.fillStyle = col; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.beginPath();
+        if(r.dir === 'up'){ g.moveTo(cx2 - 3, cy2 + 1.2); g.lineTo(cx2, cy2 - 2); g.lineTo(cx2 + 3, cy2 + 1.2); } else { g.moveTo(cx2 - 3, cy2 - 1.2); g.lineTo(cx2, cy2 + 2); g.lineTo(cx2 + 3, cy2 - 1.2); }
         g.stroke();
-        const lab = '$' + bxFmt(r.amount); g.font = 'bold 11px sans-serif'; const tw3 = g.measureText(lab).width + 14;
-        g.fillStyle = col; g.beginPath(); g.roundRect ? g.roundRect(xS + 13, yE - 10, tw3, 20, 6) : g.rect(xS + 13, yE - 10, tw3, 20); g.fill();
-        g.fillStyle = '#fff'; g.fillText(lab, xS + 20, yE + 4);
+        g.font = 'bold 11px sans-serif'; g.fillStyle = col; g.textAlign = 'left'; g.fillText('$' + bxFmt(r.amount), xS + rr + 6, yE + (r.dir === 'up' ? 14 : -7));
       }
-      // a dot on the finish line shows where this deal stands right now: past the entry line wins
-      if(xE < W - AX && xE > 0){ g.beginPath(); g.arc(xE, yE, 4, 0, 6.2832); g.fillStyle = winningNow ? green : red; g.fill(); }
+      // live profit tag sitting on the line, like +$93.00 in the recording
+      const pnl = winningNow ? Math.round(r.amount * r.pct) / 100 : 0, tag = (winningNow ? '+$' : '+$') + bxFmt(pnl);
+      const midX = Math.max(30, Math.min(W - AX - 40, Math.max(xS + 70, Math.min(xE - 60, NOW_X - 60))));
+      g.font = 'bold 13px sans-serif'; const tw4 = g.measureText(tag).width + 16;
+      g.fillStyle = 'rgba(11,17,32,.92)'; g.beginPath(); g.roundRect ? g.roundRect(midX - tw4 / 2, yE - 28, tw4, 21, 6) : g.rect(midX - tw4 / 2, yE - 28, tw4, 21); g.fill();
+      g.lineWidth = 1.4; g.strokeStyle = winningNow ? green : red; g.stroke();
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(tag, midX, yE - 13); g.textAlign = 'left';
     });
   }
-  // my open trades ON the chart: entry line, badge and live profit
-  bxRuns.forEach(function(r){
-    if(r.asset !== bxSym) return;
-    const y = yOf(Number(r.entry)); if(y < 0 || y > ch) return;
-    const winning = (r.dir === 'up' && live > r.entry) || (r.dir === 'down' && live < r.entry);
-    const pnl = winning ? Math.round(r.amount * r.pct) / 100 : -r.amount, col = winning ? green : red;
-    g.setLineDash([2, 3]); g.strokeStyle = col; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, y); g.lineTo(W - AX, y); g.stroke(); g.setLineDash([]);
-    const left = Math.max(0, Math.ceil((Number(r.ends_at) - (Date.now() + (window.SRV_OFFSET || 0))) / 1000));
-    const label = (pnl >= 0 ? '+' : '-') + '$' + Math.abs(pnl).toFixed(2) + '  ' + bxDurLabel(left).replace(/^00:/, '');
-    g.font = 'bold 11px sans-serif'; const tw2 = g.measureText(label).width + 32;
-    g.fillStyle = 'rgba(11,17,32,.94)'; g.strokeStyle = col; g.lineWidth = 1.3;
-    const bx = Math.max(6, W - AX - tw2 - 10), by = y - 12; g.beginPath(); g.roundRect ? g.roundRect(bx, by, tw2, 24, 8) : g.rect(bx, by, tw2, 24); g.fill(); g.stroke();
-    g.fillStyle = col; g.font = 'bold 12px sans-serif'; g.fillText(r.dir === 'up' ? '\u25B2' : '\u25BC', bx + 8, y + 4.5); g.font = 'bold 11px sans-serif'; g.fillText(label, bx + 26, y + 4);
-    const ei = cs.findIndex(function(c){ return c.t && c.t >= r.started_at - 30000; });
-    if(ei > -1){ bxAvatar(g, xOf(ei), y, 8, 3, col); }
-  });
   if(rsiA){
     const top = H - RS, hh = RS - 8;
     g.fillStyle = 'rgba(16,26,46,.92)'; g.fillRect(0, top, W - AX, hh);
@@ -4707,7 +4723,7 @@ function bxBindChart(){
   }, { passive: true });
   cv.addEventListener('touchmove', function(e){
     if(!bxTouch) return;
-    if(e.touches.length === 2 && bxTouch.d){ const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if(d > 0){ bxZoomN = Math.max(6, bxTouch.z * (bxTouch.d / d)); bxClampView(); bxDraw(); } e.preventDefault(); }
+    if(e.touches.length === 2 && bxTouch.d){ const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if(d > 0){ bxZoomN = Math.max(2, bxTouch.z * (bxTouch.d / d)); bxClampView(); bxDraw(); } e.preventDefault(); }
     else if(e.touches.length === 1 && bxTouch.pan){ const dx = e.touches[0].clientX - bxTouch.x; if(Math.abs(dx) > 4) bxTouch.moved = true; const cw = (cv.clientWidth - 60) / Math.max(1, bxZoomN); bxOff = bxTouch.off + dx / cw; bxClampView(); bxDraw(); e.preventDefault(); }
   }, { passive: false });
   cv.addEventListener('touchend', function(e){
@@ -4715,7 +4731,7 @@ function bxBindChart(){
     bxTouch = null;
   });
   cv.addEventListener('click', function(e){ if('ontouchstart' in window) return; const r = cv.getBoundingClientRect(); bxTapAt(e.clientX - r.left, e.clientY - r.top); });
-  cv.addEventListener('wheel', function(e){ e.preventDefault(); bxZoomN = bxZoomN * (e.deltaY > 0 ? 1.12 : 0.89); if(bxZoomN < 6) bxZoomN = 6; bxClampView(); bxDraw(); }, { passive: false });
+  cv.addEventListener('wheel', function(e){ e.preventDefault(); bxZoomN = bxZoomN * (e.deltaY > 0 ? 1.12 : 0.89); if(bxZoomN < 2) bxZoomN = 2; bxClampView(); bxDraw(); }, { passive: false });
 }
 const BX_FIRST = ['Roshan','Aisha','Carlos','Mei','Tunde','Priya','Diego','Fatima','Kwame','Lucia','Arjun','Chloe','Omar','Sofia','Ibrahim','Nadia','Rahul','Zainab','Mateo','Amara'];
 const BX_LAST = ['Okafor','Sharma','Silva','Wang','Mensah','Patel','Garcia','Khan','Adeyemi','Costa','Nair','Dubois','Hassan','Rossi','Bello','Ali','Verma','Mwangi','Torres','Eze'];
@@ -5025,10 +5041,24 @@ async function bxDealReceipt(tradeId){
     g.textAlign = 'center'; g.fillStyle = '#6f86a8'; g.font = '26px sans-serif'; g.fillText('Trade smarter with OAT Trades', W / 2, H - 80);
     const blob = await new Promise(function(r){ c.toBlob(r, 'image/png'); });
     const file = new File([blob], 'oat-deal-' + x.id + '.png', { type: 'image/png' });
-    if(navigator.canShare && navigator.canShare({ files: [file] })){ try { await navigator.share({ files: [file], title: 'My OAT Trades deal' }); return; } catch(e){ if(e && e.name === 'AbortError') return; } }
-    const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = 'oat-deal-' + x.id + '.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
-    toast('Deal card saved');
+    window.__bxCard = { blob: blob, file: file, id: x.id, url: URL.createObjectURL(blob) };
+    bxShowCard();
   } catch(e){ toast('Could not make the card'); }
+}
+// Share opens the card as a FULL PAGE on screen, like Expert Option, with Share and Save on it
+function bxShowCard(){
+  const c = window.__bxCard; if(!c) return;
+  let ov = document.getElementById('bxCardPage');
+  if(!ov){ ov = document.createElement('div'); ov.id = 'bxCardPage'; document.body.appendChild(ov); }
+  ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#0b1220;display:flex;flex-direction:column';
+  ov.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;color:#fff;font-weight:800;font-size:17px"><span>Deal</span><button id="bxCardX" style="background:none;border:0;color:#9fb3d1;font-size:30px;line-height:1">&times;</button></div>'
+    + '<div style="flex:1;overflow:auto;padding:0 14px 8px;display:flex;justify-content:center"><img id="bxCardImg" src="' + c.url + '" alt="Deal" style="width:100%;max-width:440px;height:auto;align-self:flex-start;border-radius:14px"></div>'
+    + '<div style="display:flex;gap:10px;padding:10px 14px calc(14px + env(safe-area-inset-bottom))"><button id="bxCardSave" style="flex:1;height:48px;border-radius:12px;border:1px solid #2a4a7a;background:#16233d;color:#eaf1ff;font-weight:800;font-size:15px">Save</button><button id="bxCardShare" style="flex:1;height:48px;border-radius:12px;border:0;background:#2b8cff;color:#fff;font-weight:800;font-size:15px">Share</button></div>';
+  document.getElementById('bxCardX').onclick = function(){ ov.remove(); };
+  document.getElementById('bxCardSave').onclick = function(){ const a = document.createElement('a'); a.href = c.url; a.download = 'oat-deal-' + c.id + '.png'; document.body.appendChild(a); a.click(); a.remove(); toast('Saved'); };
+  document.getElementById('bxCardShare').onclick = async function(){
+    try { if(navigator.canShare && navigator.canShare({ files: [c.file] })) await navigator.share({ files: [c.file], title: 'My OAT Trades deal' }); else { const a = document.createElement('a'); a.href = c.url; a.download = 'oat-deal-' + c.id + '.png'; document.body.appendChild(a); a.click(); a.remove(); toast('Saved'); } } catch(e){}
+  };
 }
 
 // ---- the live engine: the price keeps moving between fetches, the screen redraws every frame ----
@@ -5055,7 +5085,7 @@ function bxStopLoop(){ if(bxRaf){ cancelAnimationFrame(bxRaf); bxRaf = 0; } }
 // ---- other traders, live ON the chart ----
 function bxAddTrader(x, at){
   const h = Math.abs(Number(x.id) || bxTraders.length + 7);
-  bxTraders.push({ id: x.id, seed: h, at: at, dir: x.dir, stake: x.stake, result: x.result, profit: x.profit > 0 ? x.profit : 0, country: x.country, asset: bxSym, born: Date.now(), lane: h % 4 });
+  bxTraders.push({ id: x.id, seed: h, at: at, dir: x.dir, stake: x.stake, result: x.result, profit: x.profit > 0 ? x.profit : 0, country: x.country, asset: bxSym, born: Date.now(), lane: h % 4, dur: [5000, 10000, 15000, 30000, 45000, 60000][h % 6] });
 }
 // The visible chart is split into 14 columns. A trader is placed in the emptiest column, so the avatars
 // spread across the whole chart like Expert Option instead of stacking up at the newest candle.
@@ -5064,6 +5094,11 @@ function bxColOf(t, v, startIx, endIx, zoom){
   let idx = -1; for(let i = v.length - 1; i >= 0; i--){ if(v[i].t <= t.at){ idx = i; break; } }
   if(idx < startIx || idx >= endIx) return -1;
   return Math.max(0, Math.min(BX_COLS - 1, Math.floor((idx - startIx) / Math.max(1, zoom) * BX_COLS)));
+}
+function bxVisiblePastMs(){
+  // matches the screen geometry: the dot sits at 62 percent, the orange line at 80, and the gap is the auto close time
+  const pick = Math.max(5000, bxSelSecs() * 1000), zk = 50 / Math.max(2, bxZoomN);
+  return (pick * (0.62 / 0.18)) / zk;
 }
 function bxEmptiestColumn(){
   const v = bxView(); if(!v.length) return { at: Date.now(), col: 0 };
@@ -5077,6 +5112,20 @@ function bxEmptiestColumn(){
 }
 function bxSeedTraders(){
   const v = bxView(); if(!v.length) return;
+  // spread the crowd over the whole visible past by TIME, one per slot, so it is never a pile in one spot
+  const spanPast = bxVisiblePastMs(), nowS = Date.now() + (window.SRV_OFFSET || 0);
+  bxTraders = [];
+  const N = 16;
+  for(let k = 0; k < N; k++){
+    const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1) + k * 101;
+    const r1 = ((seed * 9301 + 49297) % 233280) / 233280, r2 = ((seed * 7919 + 1013) % 233280) / 233280, r3 = ((seed * 4421 + 331) % 233280) / 233280;
+    const stake = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][Math.floor(r3 * 10)], win = r2 < 0.42, pct = bxPct();
+    const at = nowS - spanPast * ((k + 0.25 + r2 * 0.5) / N);
+    bxTraders.push({ id: seed, seed: seed, at: at, dir: r1 < 0.5 ? 'up' : 'down', stake: stake, result: win ? 'win' : 'open',
+      profit: win ? Math.round(stake * pct) / 100 : 0, country: ['NG','GH','IN','ZA','KE','AE','BR','ID','EG','PK'][Math.floor(r1 * 10)],
+      asset: bxSym, born: Date.now() - 500 - k * 40, lane: 0, dur: [5000, 10000, 15000, 30000, 45000, 60000][Math.floor(r3 * 6) % 6] });
+  }
+  return;
   // top up to a busy but tidy chart, one trader per column at a time so nothing overlaps
   const want = 26;
   for(let k = 0; k < want; k++){
@@ -5086,7 +5135,7 @@ function bxSeedTraders(){
     const stake = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][Math.floor(r3 * 10)], win = r2 < 0.42, pct = bxPct();
     bxTraders.push({ id: seed, seed: seed, at: slot.at, dir: r1 < 0.5 ? 'up' : 'down', stake: stake, result: win ? 'win' : 'open',
       profit: win ? Math.round(stake * pct) / 100 : 0, country: ['NG','GH','IN','ZA','KE','AE','BR','ID','EG','PK'][Math.floor(r1 * 10)],
-      asset: bxSym, born: Date.now() - 500 - k * 40, lane: Math.floor(r1 * 4) });
+      asset: bxSym, born: Date.now() - 500 - k * 40, lane: Math.floor(r1 * 4), dur: [5000, 10000, 15000, 30000, 45000, 60000][Math.floor(r3 * 6) % 6] });
   }
 }
 async function bxPollTraders(){
@@ -5098,8 +5147,7 @@ async function bxPollTraders(){
     // new traders join at the newest candle and stay put, so the chart fills up and nobody vanishes
     j.items.slice(0, 4).forEach(function(x){
       if(bxFeedSeen[x.id]) return; bxFeedSeen[x.id] = 1;
-      const slot = bxEmptiestColumn();
-      bxAddTrader(x, slot.at);
+      bxAddTrader(x, Date.now() + (window.SRV_OFFSET || 0));
     });
     if(bxTraders.length > 140) bxTraders = bxTraders.slice(-140);
   } catch(e){}
