@@ -3234,6 +3234,18 @@ async function loadOatLogoDataUrl(){
 function loadImg(src){
   return new Promise((res)=>{ const img=new Image(); img.onload=()=>res(img); img.onerror=()=>res(null); img.src=src; });
 }
+// rounded rectangle path helper: the receipt renderer needs it, and it used to live inside the old
+// renderTradeReceipt, so rewriting that function removed it and every receipt threw 'rr is not defined'.
+function rr(g, x, y, w, h, r){
+  const rad = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + rad, y);
+  g.arcTo(x + w, y, x + w, y + h, rad);
+  g.arcTo(x + w, y + h, x, y + h, rad);
+  g.arcTo(x, y + h, x, y, rad);
+  g.arcTo(x, y, x + w, y, rad);
+  g.closePath();
+}
 async function renderTradeReceipt(t){
   // Two receipt styles (Bammi, 2026-12-17): the crypto side mirrors a real exchange Order Details
   // record, the binary side mirrors a binary option receipt. Both keep the OAT wordmark and the
