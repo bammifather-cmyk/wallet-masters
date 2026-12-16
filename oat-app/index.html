@@ -4212,7 +4212,7 @@ let bxTimer = null, bxPriceTimer = null, bxFeedTimer = null, bxCat = 'All', bxTa
 try { const c0 = JSON.parse(localStorage.getItem('oat_bx_mk') || 'null'); if(c0 && c0.length){ bxMk = c0; c0.forEach(function(m){ bxMkBy[m.id] = m; bxPay[m.id] = m.payout; }); } } catch(e){}
 let bxInds = { sma:false, ema:false, bb:false, rsi:false }, bxAuto = false, bxTimerOn = true;
 let bxLive = 0, bxLiveTarget = 0, bxLiveBase = 0, bxRaf = 0, bxLastFrame = 0, bxLastFetch = 0, bxTraderSeq = 0, bxMinSec = 15;
-let bxZoomN = 50, bxOff = 0, bxTouch = null, bxFavs = [], bxDealTabSel = 'deals', bxSettling = {}, bxFlashT = null, bxAcctMode = 'real';
+let bxZoomN = 21, bxOff = 0, bxTouch = null, bxFavs = [], bxDealTabSel = 'deals', bxSettling = {}, bxFlashT = null, bxAcctMode = 'real';
 let bxDemoBal = 10000, bxTraders = [], bxFeedSeen = {}, bxHit = [], bxColCursor = 0;
 try { bxFavs = JSON.parse(localStorage.getItem('oat_bx_favs') || '[]') || []; } catch(e){ bxFavs = []; }
 try { const ls = localStorage.getItem('oat_bx_sym'); if(ls && !/^(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|LTC|AVAX|DOT|LINK|TRX)$/.test(ls)) bxSym = ls; } catch(e){}
