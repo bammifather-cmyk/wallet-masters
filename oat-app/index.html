@@ -4738,6 +4738,7 @@ function bxDraw(){
     // MY OWN DEAL, exactly like Expert Option: a band at the entry price with a TOP and a BOTTOM edge running from
     // where the deal was placed to where it closes, edged in the direction colour, with MY OWN PROFILE PHOTO on the
     // entry point, my stake beside it, and the live profit sitting on the band.
+    window.__bxDealVX = 0;                            // for measurement: where the close line sits this frame
     openMine.forEach(function(r){
       const yE = yOf(Number(r.entry)); if(yE < -50 || yE > ch + 50) return;
       const xS = xAt(Number(r.started_at)), xEraw = xAt(Number(r.ends_at));
@@ -4750,7 +4751,11 @@ function bxDraw(){
       const x0 = Math.max(vis0, Math.min(vis1, xS)), x1 = Math.max(vis0, Math.min(vis1, xE));
       g.strokeStyle = col; g.lineWidth = 2;
       g.beginPath(); g.moveTo(x0, yE); g.lineTo(x1 > x0 ? x1 : vis1, yE); g.stroke();
-      const xV = Math.max(1, Math.min(vis1 - 1, xE));              // the vertical never leaves the screen
+      // THE CLOSE LINE MUST MEET THE DOT, NEVER SLIDE PAST IT (Bammi, 12:16: a trade kept running after the dot had gone
+      // past the line). The dot sits at NOW_X, so while the deal is open its close line stops exactly there; it only
+      // travels left of the dot once the run has settled and is leaving the chart.
+      const xV = Math.max(bxOff === 0 ? NOW_X : 1, Math.min(vis1 - 1, xE));   // and never leaves the screen
+      window.__bxDealVX = xV;
       g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(xV, 0); g.lineTo(xV, ch); g.stroke();
       if(xEraw > vis1){                                               // close is off to the right: show it with an arrow
         g.fillStyle = col; g.beginPath(); g.moveTo(vis1 - 9, yE - 6); g.lineTo(vis1 - 3, yE); g.lineTo(vis1 - 9, yE + 6); g.closePath(); g.fill();
@@ -4854,7 +4859,9 @@ function bxToggleInd(k){ bxInds[k] = !bxInds[k]; try { localStorage.setItem('oat
 // ---- my open trades, countdown, settlement ----
 function bxTick(){
   const now = Date.now() + (window.SRV_OFFSET || 0);
-  bxRuns.slice().forEach(function(r){ if(now >= Number(r.ends_at) - 300 && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); } });
+  // settle exactly ON the close time, never before it: settling 300ms early ended the trade while the line was still
+  // short of the dot, and waiting for the next poll let the line travel past it
+  bxRuns.slice().forEach(function(r){ if(now >= Number(r.ends_at) && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); } });
   if(bxRuns.length) bxDraw();
 }
 async function bxSettle(id){
@@ -5156,6 +5163,7 @@ function bxSound(kind){
     if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC(); window._wdAudio = ctx; }
     if(ctx.state === 'suspended') ctx.resume().catch(function(){});
     const t0 = ctx.currentTime + 0.01;
+    if(kind === 'win'){ bxWinSound(ctx, t0); return; }
     const notes = kind === 'open' ? [[880, 0, 'sine', 0.22, 0.16], [1175, 0.07, 'sine', 0.18, 0.2]]
       : kind === 'win' ? [[659, 0, 'triangle', 0.3, 0.45], [880, 0.1, 'triangle', 0.3, 0.45], [1175, 0.2, 'triangle', 0.32, 0.6], [1568, 0.32, 'sine', 0.2, 0.7]]
       : kind === 'lose' ? [[392, 0, 'sawtooth', 0.12, 0.4], [294, 0.16, 'sawtooth', 0.12, 0.55]]
@@ -5169,6 +5177,31 @@ function bxSound(kind){
       o.connect(ga); ga.connect(ctx.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + n[4] + 0.05);
     });
   }catch(e){}
+}
+// The win sound, built to the character of the Pocket Option payout chime: a fast bright bell arpeggio that lifts, with
+// a warm body underneath and a shimmering tail. Synthesised here from oscillators, so there is no audio file to load and
+// nothing of theirs is copied.
+function bxWinSound(ctx, t0){
+  const bus = ctx.createGain(); bus.gain.value = 0.85; bus.connect(ctx.destination);
+  const dly = ctx.createDelay(0.5); dly.delayTime.value = 0.125;          // the sparkle tail
+  const fb = ctx.createGain(); fb.gain.value = 0.3;
+  const wet = ctx.createGain(); wet.gain.value = 0.32;
+  bus.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(ctx.destination);
+  const bell = function(freq, at, dur, gain, type){
+    const o = ctx.createOscillator(), g2 = ctx.createGain();
+    o.type = type || 'triangle'; o.frequency.setValueAtTime(freq, t0 + at);
+    g2.gain.setValueAtTime(0.0001, t0 + at);
+    g2.gain.exponentialRampToValueAtTime(gain, t0 + at + 0.012);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+    o.connect(g2); g2.connect(bus); o.start(t0 + at); o.stop(t0 + at + dur + 0.06);
+  };
+  // the lift: C6 E6 G6 C7, tight so it reads as one bright "you won"
+  [[1046.5, 0.000, 0.42, 0.30], [1318.5, 0.055, 0.42, 0.30], [1568.0, 0.110, 0.46, 0.32], [2093.0, 0.165, 0.62, 0.34]]
+    .forEach(function(n){ bell(n[0], n[1], n[2], n[3], 'triangle'); });
+  // body, so it is warm on a phone speaker instead of thin
+  bell(261.6, 0.0, 0.34, 0.16, 'sine'); bell(523.3, 0.0, 0.40, 0.13, 'sine');
+  // sparkle on the tail
+  bell(2637.0, 0.225, 0.30, 0.10, 'sine'); bell(3136.0, 0.285, 0.26, 0.075, 'sine');
 }
 // ---- the live engine: the price keeps moving between fetches, the screen redraws every frame ----
 // AlgoPilot guided path: the very same function the server settles on (algoGuide in bot.js), so the line the user
@@ -5217,7 +5250,10 @@ function bxTickPrice(dt){
   const ar = (bxRuns || []).find(function(r){ return r.algo && r.asset === bxSym && r.tick; });
   if(ar){
     const nowMs = Date.now() + (window.SRV_OFFSET || 0);
-    if(nowMs < Number(ar.ends_at) + 1500){ bxLive = bxAlgoPrice(ar, Math.min(nowMs, Number(ar.ends_at))); return; }
+    // the path stops dead on the close time and holds its final value there. It used to keep running for another
+    // 1.5 seconds, which is exactly what made the price travel past the close line before the trade ended.
+    bxLive = bxAlgoPrice(ar, Math.min(nowMs, Number(ar.ends_at)));
+    return;
   }
   // The server quote already moves every second and is what a trade settles on, so the screen only glides
   // to it. A very small extra shimmer fills the gap between two fetches so the dot never sits perfectly still.
@@ -5232,6 +5268,10 @@ function bxFrame(ts){
   const pg = $('page-binary'); if(!pg || pg.classList.contains('hidden')) return;
   const dt = Math.min(0.25, (ts - (bxLastFrame || ts)) / 1000); if(ts - bxLastFrame < 45) return; bxLastFrame = ts;
   bxTickPrice(dt); bxPushTick(); bxReleaseArrival();
+  // the trade ends the moment its close time arrives, checked every frame so the result lands as the line touches the
+  // dot rather than up to half a second later
+  (function(){ const n2 = Date.now() + (window.SRV_OFFSET || 0);
+    bxRuns.slice().forEach(function(r){ if(n2 >= Number(r.ends_at) && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); } }); })();
   if(!bxTouch){ bxDraw(); if((Date.now() % 1000) < 60) bxPaintMine(); }
 }
 function bxStartLoop(){ if(!bxRaf) bxRaf = requestAnimationFrame(bxFrame); }
