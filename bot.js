@@ -3737,7 +3737,10 @@ app.post('/api/oat-app/sky', async (req, res) => {
       const prevTotal = Number(u2.total_profit || 0);
       const newTotal = prevTotal + profit;
       await supa.from('oat_app_users').update({ balance: Number(u2.balance) + payout, total_profit: newTotal }).eq('uid', u.uid);
-      await supa.from('oat_app_trades').insert({ uid: u.uid, asset: run.asset, amount: amt, payout_amount: payout, status: 'completed', started_at: run.started_at, ends_at: run.ends_at, claimed_at: Date.now() });
+      const _entry = Number(run.entry) || 0;
+      const _exit = _entry ? Math.round(_entry * (1 + Number(run.pct) / 100) * 1e8) / 1e8 : null;
+      await supa.from('oat_app_trades').insert({ uid: u.uid, asset: run.asset, amount: amt, payout_amount: payout, status: 'completed', started_at: run.started_at, ends_at: run.ends_at, claimed_at: Date.now(),
+        kind: 'crypto', side: 'buy', direction: 'up', entry_price: _entry || null, exit_price: _exit, fee: 0, expiry_sec: Number(run.sec) || null, result: 'win', payout_pct: Number(run.pct) });
       // 5% team profit to members under this user, same rule as the 24h claim
       try {
         const { data: team } = await supa.from('oat_app_users').select('*').eq('team_leader_uid', u.uid);
@@ -3757,6 +3760,110 @@ app.post('/api/oat-app/sky', async (req, res) => {
 
     return res.status(400).json({ success: false, error: 'Unknown action.' });
   } catch (e) { console.error('[ALGO] post:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
+// ── BINARY OPTIONS (2026-12-17, Bammi) ──────────────────────────────────────
+// Expert Option style: pick an asset, a stake and an expiry, then choose UP or DOWN. The outcome is
+// decided by the REAL market price at expiry against the entry price. Unlike the algorithm side this
+// can genuinely lose, which is what a binary option is. The platform is the counterparty.
+const BIN_MIN = 100;
+const BIN_PAYOUT_PCT = 85;          // profit on a winning trade
+const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };
+async function binGet(uid) {
+  const { data } = await getSupabase().from('app_settings').select('id,value').eq('key', 'oat_bin_' + uid).maybeSingle();
+  let o = {};
+  try { o = data && data.value ? JSON.parse(data.value) : {}; } catch (e) { o = {}; }
+  return { run: o.run || null, raw: data ? data.value : null, id: data ? data.id : null };
+}
+async function binSwap(uid, id, expectedRaw, nextObj) {
+  const supa = getSupabase();
+  const nextVal = JSON.stringify(nextObj);
+  if (id == null) {
+    const { data: ex } = await supa.from('app_settings').select('id').eq('key', 'oat_bin_' + uid).maybeSingle();
+    if (ex) return false;
+    const ins = await supa.from('app_settings').insert({ key: 'oat_bin_' + uid, value: nextVal }).select('id');
+    return !ins.error && ins.data && ins.data.length === 1;
+  }
+  const upd = await supa.from('app_settings').update({ value: nextVal, updated_at: new Date().toISOString() }).eq('id', id).eq('value', expectedRaw).select('id');
+  return !upd.error && upd.data && upd.data.length === 1;
+}
+app.get('/api/oat-app/bin', async (req, res) => {
+  try {
+    const u = await oatAppFindUser(String(req.query.uid || ''));
+    if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
+    const st = await binGet(u.uid);
+    res.json({ success: true, run: st.run, durations: Object.keys(BIN_DURATIONS).map(function (k) { return { key: k, sec: BIN_DURATIONS[k] }; }),
+      min: BIN_MIN, payoutPct: BIN_PAYOUT_PCT, now: Date.now() });
+  } catch (e) { console.error('[BIN] get:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+app.post('/api/oat-app/bin', async (req, res) => {
+  try {
+    const { uid, action, asset, amount, duration, direction } = req.body || {};
+    const u = await oatAppFindUser(uid);
+    if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
+    const supa = getSupabase();
+    const st = await binGet(u.uid);
+
+    if (action === 'start') {
+      if (st.run) return res.status(400).json({ success: false, error: 'A binary trade is already running.' });
+      const sec = BIN_DURATIONS[String(duration || '1m')];
+      if (!sec) return res.status(400).json({ success: false, error: 'Choose an expiry.' });
+      const amt = parseFloat(amount);
+      if (!amt || amt < BIN_MIN) return res.status(400).json({ success: false, error: 'Minimum is ' + BIN_MIN + ' USDT.' });
+      if (Number(u.balance) < amt) return res.status(400).json({ success: false, error: 'Insufficient balance.' });
+      const sym = String(asset || 'BTC').toUpperCase();
+      const entry = await oatLivePrice(sym);
+      if (!entry) return res.status(400).json({ success: false, error: 'Price unavailable, try again.' });
+      const dir = String(direction || 'up').toLowerCase() === 'down' ? 'down' : 'up';
+      const now = Date.now();
+      const run = { asset: sym, amount: amt, dir: dir, entry: Number(entry), pct: BIN_PAYOUT_PCT, sec: sec,
+        dur: String(duration || '1m'), started_at: now, ends_at: now + sec * 1000 };
+      // claim the slot before touching money, so two taps cannot both start
+      const won = await binSwap(u.uid, st.id, st.raw, { run: run });
+      if (!won) return res.status(400).json({ success: false, error: 'A binary trade is already running.' });
+      await supa.from('oat_app_users').update({ balance: Number(u.balance) - amt }).eq('uid', u.uid);
+      return res.json({ success: true, run: run, now: now });
+    }
+
+    if (action === 'settle') {
+      const run = st.run;
+      if (!run) return res.status(400).json({ success: false, error: 'No binary trade in progress.' });
+      if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Trade still running.' });
+      const exit = Number(await oatLivePrice(run.asset)) || Number(run.entry);
+      const entry = Number(run.entry);
+      const amt = Number(run.amount);
+      let result, profit, payout;
+      if (exit === entry) { result = 'tie'; profit = 0; payout = amt; }
+      else if ((run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry)) {
+        result = 'win'; profit = Math.round(amt * Number(run.pct)) / 100; payout = amt + profit;
+      } else { result = 'lost'; profit = -amt; payout = 0; }
+      const wonSettle = await binSwap(u.uid, st.id, st.raw, { run: null });
+      if (!wonSettle) return res.status(400).json({ success: false, error: 'No binary trade in progress.' });
+      const u2 = await oatAppFindUser(u.uid);
+      const prevTotal = Number(u2.total_profit || 0);
+      await supa.from('oat_app_users').update({ balance: Number(u2.balance) + payout, total_profit: prevTotal + profit }).eq('uid', u.uid);
+      await supa.from('oat_app_trades').insert({ uid: u.uid, asset: run.asset, amount: amt, payout_amount: payout,
+        status: 'completed', started_at: run.started_at, ends_at: run.ends_at, claimed_at: Date.now(),
+        kind: 'binary', side: run.dir === 'up' ? 'buy' : 'sell', direction: run.dir,
+        entry_price: entry, exit_price: exit, fee: 0, expiry_sec: Number(run.sec) || null,
+        result: result, payout_pct: Number(run.pct) });
+      if (profit > 0) {
+        try {
+          const { data: team } = await supa.from('oat_app_users').select('*').eq('team_leader_uid', u.uid);
+          for (const m of (team || [])) {
+            const share = Math.round(profit * 0.05 * 100) / 100;
+            if (share <= 0) break;
+            if (!(await oatTeamMemberEligible(supa, m.uid))) continue;
+            await supa.from('oat_app_users').update({ balance: Number(m.balance) + share, team_earnings: Number(m.team_earnings) + share }).eq('uid', m.uid);
+          }
+        } catch (e) { console.error('[BIN] team share:', e.message); }
+      }
+      return res.json({ success: true, result: { amount: amt, profit: profit, payout: payout, dir: run.dir, entry: entry, exit: exit,
+        asset: run.asset, dur: run.dur, pct: run.pct, result: result }, balance: Number(u2.balance) + payout });
+    }
+
+    return res.status(400).json({ success: false, error: 'Unknown action.' });
+  } catch (e) { console.error('[BIN] post:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
 // Real coin logos, names and 24h volume for the pair list, one cached call for all coins.
