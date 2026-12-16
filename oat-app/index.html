@@ -4667,43 +4667,17 @@ function bxDraw(){
     for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tMs) return cs[i].c; } return cs[0].c;
   };
   const plc = [];
-  // A trader is drawn in a fixed SCREEN COLUMN across the whole chart, not at the moment they traded. Placing them by
-  // time was why the whole crowd gathered in one narrow strip next to the dot: most arrivals share almost the same
-  // timestamp, so they collapsed into one or two columns. A column assignment keeps them spread like Expert Option.
-  if(bxColCursor == null) bxColCursor = 0;
   bxTraders.forEach(function(tr){
-    if(typeof tr.col !== 'number' || tr.col < 0 || tr.col >= BX_COLS){
-      tr.col = bxColCursor % BX_COLS; bxColCursor++;
-      tr.frac = ((tr.seed == null ? 0 : tr.seed) % 97) / 97;
-    }
-    if(tr.frac == null) tr.frac = 0.5;
-    // x comes STRAIGHT from the column as a fraction of the visible past, never via a timestamp: converting the
-    // column back into a time put most of them outside the window, xT clamped them all to 0 and the whole crowd
-    // stacked against the left edge. y is the price of the visible candle at that same fraction, so every marker
-    // sits on the line and inside the chart.
-    const f = Math.max(0.02, Math.min(0.98, (tr.col + tr.frac) / BX_COLS));
-    const x = Math.max(10, Math.min(NOW_X - 8, NOW_X * f));
-    // y must come from the price line VISIBLE at that x, not from the old candle closes. With a trade open the
-    // vertical scale is squeezed to the entry price plus the live price, so candle closes sit far outside it and
-    // almost every marker was rejected (2 drawn out of 19). priceAt reads the tick stream that is actually plotted.
-    const geo = window.__bxGeo;
-    let y0;
-    if(geo && geo.pxPerMs){
-      const tAtX = geo.nowT - (geo.NOW_X - x) / geo.pxPerMs;
-      y0 = yOf(priceAt(tAtX));
-    } else {
-      const idx = Math.min(cs.length - 1, Math.max(0, Math.round(f * (cs.length - 1))));
-      const cRef = cs[idx]; if(!cRef) return;
-      y0 = yOf(cRef.c);
-    }
-    if(!isFinite(y0)) return;
-    y0 = Math.max(8, Math.min(ch - 8, y0));   // never drop a trader off the chart
+    const tt = tr.at; if(!tt) return;
+    const x = xT(tt);
+    if(x < -20 || x > W - AX + 6) return;
+    const y0 = yOf(priceAt(tt)); if(y0 < 8 || y0 > ch - 8) return;
     plc.push({ tr: tr, x: x, y: y0, ly: y0 });
   });
   // keep every avatar clear of its neighbours: a marker that would sit on another slides up or down off the line a little,
   // joined to the line by a thin stem, so nobody is hidden and nothing stacks
   plc.sort(function(a, b){ return a.x - b.x; });
-  const MIN_D = 34;
+  const MIN_D = 27;
   for(let i = 0; i < plc.length; i++){
     for(let pass = 0; pass < 6; pass++){
       let clash = false;
@@ -4722,18 +4696,18 @@ function bxDraw(){
   }
   plc.forEach(function(P){
     const tr = P.tr, x = P.x, y = P.y, tt = tr.at;
-    const ring = tr.dir === 'up' ? green : red, r = 14, age = Date.now() - tr.born, pop = Math.max(0, Math.min(1, age / 260));
+    const ring = tr.dir === 'up' ? green : red, r = 11, age = Date.now() - tr.born, pop = Math.max(0, Math.min(1, age / 260));
     g.globalAlpha = pop;
     if(Math.abs(y - P.ly) > 1){ g.strokeStyle = ring; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, P.ly); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
     bxAvatar(g, x, y, r * (0.6 + 0.4 * pop), tr.seed, ring);
-    const cy3 = y + (tr.dir === 'up' ? -r - 5 : r + 5);
-    g.beginPath(); g.arc(x, cy3, 5.6, 0, 6.2832); g.fillStyle = ring; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
+    const cy3 = y + (tr.dir === 'up' ? -r - 4 : r + 4);
+    g.beginPath(); g.arc(x, cy3, 4.6, 0, 6.2832); g.fillStyle = ring; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
     if(tr.dir === 'up'){ g.moveTo(x - 2.4, cy3 + 1); g.lineTo(x, cy3 - 1.6); g.lineTo(x + 2.4, cy3 + 1); } else { g.moveTo(x - 2.4, cy3 - 1); g.lineTo(x, cy3 + 1.6); g.lineTo(x + 2.4, cy3 - 1); }
     g.stroke();
-    g.font = 'bold 12.5px sans-serif'; g.fillStyle = ring; g.textAlign = 'center';
+    g.font = 'bold 10.5px sans-serif'; g.fillStyle = ring; g.textAlign = 'center';
     const tag = (tr.tag || ('SR RM AK MJ TB KO LN PD'.split(' ')[tr.seed % 8])) + ' ' + (tr.stake >= 1000 ? Math.round(tr.stake / 1000) + 'k' : tr.stake);
-    g.fillText(tag, x, y + (tr.dir === 'up' ? r + 17 : -r - 12)); g.textAlign = 'left'; g.globalAlpha = 1;
-    bxHit.push({ x: x, y: y, r: r + 8, tr: tr });
+    g.fillText(tag, x, y + (tr.dir === 'up' ? r + 14 : -r - 9)); g.textAlign = 'left'; g.globalAlpha = 1;
+    bxHit.push({ x: x, y: y, r: r + 6, tr: tr });
   });
   // live price line, tag and the PULSING dot at the newest point, like Expert Option
   const live = view[view.length - 1].c, ly = yOf(live);
@@ -4752,11 +4726,11 @@ function bxDraw(){
       g.beginPath(); g.arc(dx, ly, 2.3, 0, 6.2832); g.fillStyle = '#ffffff'; g.fill();
     }
     // the price pill on the LEFT edge with the two payout labels beside it, exactly like the recording
-    const pw = 96, ph2 = 30;
-    g.fillStyle = '#2b9bff'; g.beginPath(); g.roundRect ? g.roundRect(2, ly - ph2 / 2, pw, ph2, 15) : g.rect(2, ly - ph2 / 2, pw, ph2); g.fill();
-    g.fillStyle = '#fff'; g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.fillText(bxPrice(live), 2 + pw / 2, ly + 5.5); g.textAlign = 'left';
+    const pw = 84, ph2 = 26;
+    g.fillStyle = '#2b9bff'; g.beginPath(); g.roundRect ? g.roundRect(2, ly - ph2 / 2, pw, ph2, 13) : g.rect(2, ly - ph2 / 2, pw, ph2); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; g.fillText(bxPrice(live), 2 + pw / 2, ly + 5); g.textAlign = 'left';
     const pay = '$' + bxFmt(bxAmt * (1 + bxPct() / 100));
-    g.font = 'bold 13.5px sans-serif'; g.fillStyle = '#26c281'; g.fillText(pay, pw + 9, ly - 4); g.fillStyle = '#ff5d5d'; g.fillText(pay, pw + 9, ly + 13);
+    g.font = 'bold 12.5px sans-serif'; g.fillStyle = '#26c281'; g.fillText(pay, pw + 8, ly - 3); g.fillStyle = '#ff5d5d'; g.fillText(pay, pw + 8, ly + 12);
   }
   // The permanent orange line, fixed on the screen. A deal placed now closes when its entry line reaches the dot.
   {
