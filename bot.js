@@ -4115,7 +4115,9 @@ function algoGuide(runId, progress, tick) {
   for (let i = 0; i < sd.length; i++) { h ^= sd.charCodeAt(i); h = Math.imul(h, 16777619); }
   const ph1 = (h % 628) / 100, ph2 = ((h >>> 9) % 628) / 100;
   // the path rises steadily to the winning side from the first moment, so a BUY never visibly goes below its entry
-  const base = Math.pow(p, 0.8) * 6.0;                                                      // steady climb, in ticks
+  const reach = 4.2 + ((h >>> 17) % 1000) / 1000 * 5.0;                                       // how far this run finishes: 4.2 to 9.2 ticks
+  const shape = 0.65 + ((h >>> 5) % 1000) / 1000 * 0.5;                                        // how front or back loaded the climb is
+  const base = Math.pow(p, shape) * reach;                                                   // steady climb, in ticks
   const ripple = (Math.sin(p * 11.0 + ph1) * 0.55 + Math.sin(p * 27.0 + ph2) * 0.30) * Math.sin(Math.PI * p) * 1.4;
   // the ripple may shave the climb but can never take it below a small positive floor, so it stays on the winning side
   return Math.max(0.35 * tick, (base + ripple) * tick);
