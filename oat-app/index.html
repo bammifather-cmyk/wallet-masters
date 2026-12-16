@@ -4672,8 +4672,9 @@ function bxDraw(){
   const ownOpen = openMine.length ? openMine[0] : null;
   const ownWin = ownOpen ? ((ownOpen.dir === 'up' && live > Number(ownOpen.entry)) || (ownOpen.dir === 'down' && live < Number(ownOpen.entry))) : null;
   if(ly >= 0 && ly <= ch){
-    g.strokeStyle = ownOpen ? (ownWin ? 'rgba(38,194,129,.95)' : 'rgba(255,93,93,.95)') : 'rgba(43,140,255,.95)';
-    g.lineWidth = ownOpen ? 2 : 1.2; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - AX, ly); g.stroke();
+    // the live price line is ALWAYS blue; only the deal line carries a colour, so there is never a second coloured line
+    g.strokeStyle = 'rgba(43,140,255,.95)';
+    g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - AX, ly); g.stroke();
     if(bxOff === 0){
       const dx = tickMode ? NOW_X : Math.min(W - AX - 2, xOf(cs.length - 1) + frac * cw);
       window.__bxDot = { x: dx, y: ly, t: nowT, tickMode: tickMode, orangeX: ORANGE_X };
