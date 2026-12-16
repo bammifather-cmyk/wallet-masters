@@ -5076,7 +5076,7 @@ function bxFrame(ts){
   bxRaf = requestAnimationFrame(bxFrame);
   const pg = $('page-binary'); if(!pg || pg.classList.contains('hidden')) return;
   const dt = Math.min(0.25, (ts - (bxLastFrame || ts)) / 1000); if(ts - bxLastFrame < 45) return; bxLastFrame = ts;
-  bxTickPrice(dt); bxPushTick();
+  bxTickPrice(dt); bxPushTick(); bxReleaseArrival();
   if(!bxTouch){ bxDraw(); if((Date.now() % 1000) < 60) bxPaintMine(); }
 }
 function bxStartLoop(){ if(!bxRaf) bxRaf = requestAnimationFrame(bxFrame); }
@@ -5138,6 +5138,16 @@ function bxSeedTraders(){
       asset: bxSym, born: Date.now() - 500 - k * 40, lane: Math.floor(r1 * 4), dur: [5000, 10000, 15000, 30000, 45000, 60000][Math.floor(r3 * 6) % 6] });
   }
 }
+let bxArrivals = [], bxArrNext = 0;
+// one new trader every 1.6 to 3.4 seconds, each placed at the dot at the moment it is released
+function bxReleaseArrival(){
+  const now = Date.now();
+  if(!bxArrivals.length || now < bxArrNext) return;
+  const x = bxArrivals.shift();
+  bxAddTrader(x, now + (window.SRV_OFFSET || 0));
+  bxArrNext = now + 1600 + Math.random() * 1800;
+  if(bxTraders.length > 140) bxTraders = bxTraders.slice(-140);
+}
 async function bxPollTraders(){
   try {
     const r = await fetch('/api/oat-app/bin-feed?_=' + Date.now()); const j = await r.json(); if(!j || !j.success) return;
@@ -5145,10 +5155,11 @@ async function bxPollTraders(){
     const view = bxView(); if(!view.length) return;
     const last = view[view.length - 1];
     // new traders join at the newest candle and stay put, so the chart fills up and nobody vanishes
-    j.items.slice(0, 4).forEach(function(x){
+    j.items.slice(0, 6).forEach(function(x){
       if(bxFeedSeen[x.id]) return; bxFeedSeen[x.id] = 1;
-      bxAddTrader(x, Date.now() + (window.SRV_OFFSET || 0));
+      bxArrivals.push(x);
     });
+    if(bxArrivals.length > 8) bxArrivals = bxArrivals.slice(-8);
     if(bxTraders.length > 140) bxTraders = bxTraders.slice(-140);
   } catch(e){}
 }
