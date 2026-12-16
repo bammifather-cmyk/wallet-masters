@@ -4435,19 +4435,16 @@ function bxLatest(){ bxOff = 0; bxDraw(); }
 // small round avatar with a coloured ring, drawn on the canvas (Expert Option marks each trader this way)
 const BX_AV_COL = ['#e5484d','#2b8cff','#12a594','#8a63ff','#e6a817','#d6409f','#3e9b4f','#0091ff'];
 // real portrait photos for the traders, cached; the drawn silhouette is only a fallback while a photo loads
+// real portrait photos for the traders, served from our own origin so the chart canvas is never tainted
 const BX_FACES = [];
-(function(){
-  for(let i=0;i<70;i++){ BX_FACES.push({ src:'https://randomuser.me/api/portraits/men/'+i+'.jpg', im:null }); }
-  for(let i=0;i<70;i++){ BX_FACES.push({ src:'https://randomuser.me/api/portraits/women/'+i+'.jpg', im:null }); }
-})();
+(function(){ for(let i = 0; i < 140; i++) BX_FACES.push({ src: '/api/oat-app/face?i=' + i, im: null }); })();
 function bxFace(seed){
   const f = BX_FACES[Math.abs(seed) % BX_FACES.length];
   if(!f.im){ f.im = new Image(); f.im.src = f.src; }
   return f.im;
 }
 function bxPreloadFaces(){
-  // warm the first batch so the first frame already shows real faces
-  for(let i=0;i<24;i++){ const f = BX_FACES[(i*7)%BX_FACES.length]; if(!f.im){ f.im = new Image(); f.im.src = f.src; } }
+  for(let i = 0; i < 24; i++){ const f = BX_FACES[(i * 7) % BX_FACES.length]; if(!f.im){ f.im = new Image(); f.im.src = f.src; } }
 }
 function bxAvatar(g, x, y, r, seed, ring){
   const im = bxFace(seed);

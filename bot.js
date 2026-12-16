@@ -3827,6 +3827,24 @@ app.get('/api/oat-app/bin-assets', async (req, res) => {
   } catch (e) { res.status(500).json({ success: false }); }
 });
 // Recent deals: the user's own settled binary trades, newest first, for the Deals tab.
+// Trader portraits, proxied and cached so they are same origin. Drawing a cross origin photo straight onto the
+// chart canvas taints it, which silently breaks every later canvas read and any share capture.
+const _faceCache = new Map();
+app.get('/api/oat-app/face', async (req, res) => {
+  const i = Math.max(0, Math.min(139, parseInt(req.query.i, 10) || 0));
+  const key = String(i);
+  if (_faceCache.has(key)) { res.set('Content-Type', 'image/jpeg'); res.set('Cache-Control', 'public, max-age=604800'); return res.send(_faceCache.get(key)); }
+  const n = i % 70, sex = i < 70 ? 'men' : 'women';
+  try {
+    const r = await fetch('https://randomuser.me/api/portraits/' + sex + '/' + n + '.jpg', { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return res.status(404).end();
+    const buf = Buffer.from(await r.arrayBuffer());
+    _faceCache.set(key, buf);
+    res.set('Content-Type', 'image/jpeg'); res.set('Cache-Control', 'public, max-age=604800');
+    res.send(buf);
+  } catch (e) { res.status(404).end(); }
+});
+
 app.get('/api/oat-app/bin-deals', async (req, res) => {
   try {
     const u = await oatAppFindUser(String(req.query.uid || ''));
@@ -4112,9 +4130,13 @@ function mkRealBodies(arr) {
     const c = arr[i];
     const flat = Math.abs(c.o - c.c) < 1e-12 && Math.abs(c.h - c.l) < 1e-12;
     if (!flat) { prev = c.c; continue; }
-    const open = (prev == null ? c.c : prev);
-    const close = c.c;
-    const body = Math.abs(close - open);
+    let open = (prev == null ? c.c : prev);
+    let close = c.c;
+    let body = Math.abs(close - open);
+    // a candle that opens and closes on the same tick still needs a readable body, otherwise a chart of
+    // candles or bars collapses into a line of hairlines
+    const minBody = Math.abs(close) * 6e-6;
+    if (body < minBody) { open = close - minBody * 0.5; close = close + minBody * 0.5; body = minBody; }
     const wick = body * 0.35 + Math.abs(close) * 1e-6;
     c.o = open; c.c = close;
     c.h = Math.max(open, close) + wick;
