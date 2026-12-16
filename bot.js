@@ -3774,6 +3774,11 @@ const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };   // kept 
 // Per-asset payout, 78 to 90 percent, derived from the symbol so it is stable and needs no table.
 // Liquid majors pay a little less than thin coins, the way a broker prices risk.
 function binPayoutFor(sym) {
+  const mk = (typeof MKT_BY_ID !== 'undefined') ? MKT_BY_ID[String(sym).toUpperCase()] : null;
+  if (mk) { const base = { fx: 90, cm: 86, ix: 84, st: 84, etf: 82 }[mk.cat] || 84; let h = 0; for (let i = 0; i < mk.id.length; i++) h = (h * 31 + mk.id.charCodeAt(i)) >>> 0; return Math.min(92, base + (h % 4)); }
+  return binPayoutLegacy(sym);
+}
+function binPayoutLegacy(sym) {
   const majors = { BTC: 82, ETH: 83, BNB: 84, SOL: 85, XRP: 85, ADA: 86, DOGE: 86, LTC: 84, AVAX: 86, DOT: 86 };
   if (majors[sym]) return majors[sym];
   let h = 0; const t = String(sym);
@@ -3810,6 +3815,10 @@ app.get('/api/oat-app/bin', async (req, res) => {
   } catch (e) { console.error('[BIN] get:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 // Payout for each asset the picker lists, so the list can show Expert Option style percentages.
+
+app.get('/api/oat-app/markets', async (req, res) => {
+  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: binPayoutFor(m[0]) }; }) });
+});
 app.get('/api/oat-app/bin-assets', async (req, res) => {
   try {
     const syms = String(req.query.symbols || '').split(',').map(function (x) { return x.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }).filter(Boolean).slice(0, 80);
@@ -3980,7 +3989,60 @@ const CB_GRAN = { '1m': 'ONE_MINUTE', '5m': 'FIVE_MINUTE', '15m': 'FIFTEEN_MINUT
 // Some coins trade under a new ticker upstream: MATIC became POL, RNDR became RENDER,
 // EOS became A. The app keeps the familiar symbol on screen and resolves it here.
 const CHART_ALIAS = { MATIC: 'POL', RNDR: 'RENDER', EOS: 'A' };
+
+// ===== MARKET CATALOGUE (2026-12-17, Bammi's Expert Option recording) =====================================
+// Currencies, commodities, indices, stocks and ETFs alongside crypto. Real prices and minute candles come
+// from Yahoo's public chart feed, which gives EUR/USD, gold, the S&P 500 and AAPL live (checked: EUR/USD
+// 1.0703 against 1.0705 on Expert Option at the same minute). Ids never collide with a crypto ticker.
+const MKT = [
+  // currencies
+  ['EURUSD','EUR / USD','Euro / US Dollar','fx','EURUSD=X'], ['GBPUSD','GBP / USD','British Pound / US Dollar','fx','GBPUSD=X'],
+  ['USDJPY','USD / JPY','US Dollar / Japanese Yen','fx','USDJPY=X'], ['AUDUSD','AUD / USD','Australian Dollar / US Dollar','fx','AUDUSD=X'],
+  ['USDCAD','USD / CAD','US Dollar / Canadian Dollar','fx','USDCAD=X'], ['USDCHF','USD / CHF','US Dollar / Swiss Franc','fx','USDCHF=X'],
+  ['NZDUSD','NZD / USD','New Zealand Dollar / US Dollar','fx','NZDUSD=X'], ['EURGBP','EUR / GBP','Euro / British Pound','fx','EURGBP=X'],
+  ['EURJPY','EUR / JPY','Euro / Japanese Yen','fx','EURJPY=X'], ['EURAUD','EUR / AUD','Euro / Australian Dollar','fx','EURAUD=X'],
+  ['GBPJPY','GBP / JPY','British Pound / Japanese Yen','fx','GBPJPY=X'], ['USDNGN','USD / NGN','US Dollar / Nigerian Naira','fx','USDNGN=X'],
+  // commodities
+  ['GOLD','Gold','Gold','cm','GC=F'], ['SILVER','Silver','Silver','cm','SI=F'], ['OIL','Crude Oil','WTI Crude Oil','cm','CL=F'],
+  ['BRENT','Brent Oil','Brent Crude Oil','cm','BZ=F'], ['NATGAS','Natural Gas','Natural Gas','cm','NG=F'], ['COPPER','Copper','Copper','cm','HG=F'],
+  // indices
+  ['SPX','S&P 500','S&P 500 Index','ix','^GSPC'], ['DJI','Dow Jones','Dow Jones Industrial','ix','^DJI'], ['NDX','Nasdaq','Nasdaq Composite','ix','^IXIC'],
+  ['FTSE','FTSE 100','FTSE 100 Index','ix','^FTSE'], ['DAX','DAX','DAX 40 Index','ix','^GDAXI'], ['NIKKEI','Nikkei 225','Nikkei 225 Index','ix','^N225'],
+  // stocks
+  ['AAPL','Apple','Apple Inc.','st','AAPL'], ['TSLA','Tesla','Tesla Inc.','st','TSLA'], ['MSFT','Microsoft','Microsoft Corp.','st','MSFT'],
+  ['AMZN','Amazon','Amazon.com Inc.','st','AMZN'], ['GOOGL','Google','Alphabet Inc.','st','GOOGL'], ['NVDA','NVIDIA','NVIDIA Corp.','st','NVDA'],
+  ['META','Meta','Meta Platforms','st','META'], ['NFLX','Netflix','Netflix Inc.','st','NFLX'], ['BABA','Alibaba','Alibaba Group','st','BABA'], ['AMD','AMD','Advanced Micro Devices','st','AMD'],
+  // ETFs
+  ['SPY','SPDR S&P 500','SPDR S&P 500 ETF','etf','SPY'], ['QQQ','Invesco QQQ','Invesco QQQ Trust','etf','QQQ'], ['GLD','SPDR Gold','SPDR Gold Shares','etf','GLD']
+];
+const MKT_BY_ID = {}; MKT.forEach(function (m) { MKT_BY_ID[m[0]] = { id: m[0], label: m[1], name: m[2], cat: m[3], y: m[4] }; });
+const _yahooCache = new Map();
+async function fetchYahooCandles(id, itv, lim) {
+  const m = MKT_BY_ID[id]; if (!m) return [];
+  const key = id + '|' + itv;
+  const hit = _yahooCache.get(key);
+  if (hit && Date.now() - hit.ts < 8000) return hit.arr.slice(-lim);
+  try {
+    // Yahoo serves 1 minute data for the last 7 days; use 5 days so a closed market still has candles to show
+    const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(m.y) + '?interval=1m&range=5d',
+      { signal: AbortSignal.timeout(9000), headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+    if (!r.ok) return hit ? hit.arr.slice(-lim) : [];
+    const j = await r.json();
+    const res = j && j.chart && j.chart.result && j.chart.result[0]; if (!res) return [];
+    const ts = res.timestamp || [], q = (res.indicators && res.indicators.quote && res.indicators.quote[0]) || {};
+    const arr = [];
+    for (let i = 0; i < ts.length; i++) {
+      const o = q.open && q.open[i], h = q.high && q.high[i], l = q.low && q.low[i], c = q.close && q.close[i];
+      if (o == null || h == null || l == null || c == null) continue;
+      arr.push({ t: ts[i] * 1000, o: +o, h: +h, l: +l, c: +c, v: +((q.volume && q.volume[i]) || 0) });
+    }
+    if (arr.length) _yahooCache.set(key, { ts: Date.now(), arr: arr });
+    return arr.slice(-lim);
+  } catch (e) { console.warn('[mkt] yahoo ' + id + ':', e.message); return hit ? hit.arr.slice(-lim) : []; }
+}
+
 async function fetchCandles(sym, itv, lim) {
+  if (MKT_BY_ID[String(sym).toUpperCase()]) return fetchYahooCandles(String(sym).toUpperCase(), itv, lim);
   const up = CHART_ALIAS[sym] || sym;
   // A source can be "listed" but nearly dead: Coinbase returns 3 to 15 one-minute
   // candles for thin pairs like SAND or EGLD while Kraken has the full 720. Only
