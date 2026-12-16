@@ -4727,7 +4727,8 @@ function bxDraw(){
     // entry point, my stake beside it, and the live profit sitting on the band.
     openMine.forEach(function(r){
       const yE = yOf(Number(r.entry)); if(yE < -50 || yE > ch + 50) return;
-      const xS = xAt(Number(r.started_at)), xE = xAt(Number(r.ends_at));
+      const xS = xAt(Number(r.started_at)), xEraw = xAt(Number(r.ends_at));
+      const xE = Math.min(xEraw, ORANGE_X);            // never past the orange line, whatever the zoom
       const col = r.dir === 'up' ? green : red;
       // Expert Option keeps the deal visible whatever the zoom or scroll: the horizontal line is drawn across the whole
       // visible width whenever any part of the deal is on screen, and the close line is pinned to the right edge (with a
@@ -4738,7 +4739,7 @@ function bxDraw(){
       g.beginPath(); g.moveTo(x0, yE); g.lineTo(x1 > x0 ? x1 : vis1, yE); g.stroke();
       const xV = Math.max(1, Math.min(vis1 - 1, xE));              // the vertical never leaves the screen
       g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(xV, 0); g.lineTo(xV, ch); g.stroke();
-      if(xE > vis1){                                                  // close is off to the right: show it with an arrow
+      if(xEraw > vis1){                                               // close is off to the right: show it with an arrow
         g.fillStyle = col; g.beginPath(); g.moveTo(vis1 - 2, yE - 6); g.lineTo(vis1 + 4, yE); g.lineTo(vis1 - 2, yE + 6); g.closePath(); g.fill();
       }
       if(true){
