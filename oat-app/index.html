@@ -5199,7 +5199,7 @@ function bxWinSound(ctx, t0){
   const F = 523.25;                                                    // C5, the real chime's fundamental
   // [harmonic, relative amplitude, ring time] taken from the measurement, with the upper partials given their own
   // longer ring so they survive the beating pair instead of cancelling early
-  const partials = [[1, 0.93, 0.55], [2, 1.00, 0.50], [3, 0.45, 0.42], [4, 0.50, 0.46]];
+  const partials = [[1, 0.865, 0.55], [2, 1.23, 0.50], [3, 0.34, 0.42], [4, 0.475, 0.46]];
   const strike = function(at, dur, gain){
     partials.forEach(function(pt){
       [0, 2.6].forEach(function(det){
