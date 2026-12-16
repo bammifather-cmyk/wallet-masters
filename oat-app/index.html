@@ -402,7 +402,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-durgrid button.act{background:#2b8cff;color:#fff}.bx-durgrid button:disabled{opacity:.28}
     .bx-tmwheel{display:flex;gap:10px;margin-bottom:6px}.bx-tmwheel div{flex:1;background:#101a2e;border:1px solid #1d2c47;border-radius:12px;padding:8px 10px;text-align:center}
     .bx-tmwheel small{display:block;color:#7f8ea6;font-size:11px;font-weight:700}.bx-tmwheel input{width:100%;background:transparent;border:0;color:#eaf1ff;font-size:24px;font-weight:900;text-align:center;outline:0;padding:2px 0}
-    .bx-algo{display:none!important}
+    .bx-algo{flex:none;padding:2px 10px 0}
     .bx-algob{width:100%;display:flex;align-items:center;gap:12px;border:1px solid #2a4a7a;border-radius:12px;background:linear-gradient(90deg,rgba(43,140,255,.20),rgba(38,194,129,.16));color:#eaf1ff;padding:8px 12px;text-align:left}
     .bx-algob .ico{font-size:20px}.bx-algob b{display:block;font-size:14.5px;font-weight:900}.bx-algob small{display:block;color:#9fb3d1;font-size:11px;font-weight:600;margin-top:1px}
     .bx-algob em{margin-left:auto;font-style:normal;color:#26c281;font-weight:900;font-size:15px}
@@ -799,7 +799,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <div class="bx-ltools">
         <button onclick="bxOpen('bxStyle')" aria-label="Graph style"><span>&#9638;</span><em id="bxIndCount" style="display:none">0</em></button>
         <button onclick="bxOpen('bxInd')" aria-label="Indicators">&#8767;</button>
-        <button onclick="bxAlgo()" aria-label="AlgoPilot" style="color:#26c281;border-color:#1e5a44;flex-direction:column;gap:0;line-height:1"><span style="font-size:15px">&#9889;</span><span style="font-size:8px;font-weight:900;letter-spacing:.4px;margin-top:1px">ALGO</span><em id="bxAlgoPc" style="display:block;background:#26c281;font-size:9px;min-width:0;padding:0 4px;right:-6px;top:-7px">+90%</em></button>
       </div>
       <div class="bx-rtools hide" id="bxJump"><button onclick="bxLatest()" aria-label="Latest">&#8250;</button></div>
       <div class="bx-err" id="bxErr"></div>
@@ -817,6 +816,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       </div>
     </div>
     <div class="bx-mine" id="bxMine"></div>
+    <div class="bx-algo" id="bxAlgoRow"><button class="bx-algob" onclick="bxAlgo()"><span class="ico">&#9889;</span><span><b>AlgoPilot</b><small id="bxAlgoSub">Smart trade, always in profit</small></span><em id="bxAlgoPct">86%</em></button></div>
     <div class="bx-go">
       <button class="bx-sell" onclick="bxTrade('down')">
         <svg viewBox="0 0 80 58" preserveAspectRatio="none"><path d="M0 14 L40 58 L0 58Z" fill="#ff5d5d"/></svg>
@@ -4701,15 +4701,11 @@ function bxDraw(){
     openMine.forEach(function(r){
       const yE = yOf(Number(r.entry)); if(yE < -50 || yE > ch + 50) return;
       const xS = xAt(Number(r.started_at)), xE = xAt(Number(r.ends_at));
-      const col = r.dir === 'up' ? green : red, half = 11;
+      const col = r.dir === 'up' ? green : red;
       const x0 = Math.max(-2, xS), x1 = Math.min(W - AX, xE);
+      // ONE line at the entry price, in the direction colour, from where the deal was placed out to its close. Nothing else.
       if(x1 > x0){
-        g.fillStyle = r.dir === 'up' ? 'rgba(38,194,129,.09)' : 'rgba(255,93,93,.09)';
-        g.fillRect(x0, yE - half, x1 - x0, half * 2);
-        g.strokeStyle = col; g.lineWidth = 2;
-        g.beginPath(); g.moveTo(x0, yE - half); g.lineTo(x1, yE - half); g.stroke();
-        g.beginPath(); g.moveTo(x0, yE + half); g.lineTo(x1, yE + half); g.stroke();
-        if(xE > 0 && xE < W - AX){ g.beginPath(); g.moveTo(xE, yE - half - 3); g.lineTo(xE, yE + half + 3); g.stroke(); }
+        g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, yE); g.lineTo(x1, yE); g.stroke();
       }
       if(xS > -40 && xS < W - AX){
         const rr = 15, me = bxMyFace();
@@ -4735,9 +4731,9 @@ function bxDraw(){
         const pnl = winningNow ? Math.round(r.amount * r.pct) / 100 : 0;
         const tag = '+$' + bxFmt(pnl), midX = Math.max(50, Math.min(W - AX - 42, (Math.max(x0, xS) + Math.max(x1, xS + 30)) / 2));
         g.font = 'bold 13px sans-serif'; const tw5 = g.measureText(tag).width + 16;
-        g.fillStyle = 'rgba(11,17,32,.94)'; g.beginPath(); g.roundRect ? g.roundRect(midX - tw5 / 2, yE - 12, tw5, 22, 6) : g.rect(midX - tw5 / 2, yE - 12, tw5, 22); g.fill();
+        g.fillStyle = 'rgba(11,17,32,.94)'; g.beginPath(); g.roundRect ? g.roundRect(midX - tw5 / 2, yE - 30, tw5, 22, 6) : g.rect(midX - tw5 / 2, yE - 30, tw5, 22); g.fill();
         g.strokeStyle = winningNow ? green : red; g.lineWidth = 1.4; g.stroke();
-        g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(tag, midX, yE + 3); g.textAlign = 'left';
+        g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(tag, midX, yE - 15); g.textAlign = 'left';
       }
     });
   }
