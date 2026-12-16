@@ -4118,21 +4118,27 @@ function __agHash(str){ let h = 2166136261; for(let i = 0; i < str.length; i++){
 function __agRnd(seed){ let s = seed >>> 0; return function(){ s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 const __AG_N = 240, __agCache = {};
 function __agKnots(runId){
-  const r = __agRnd(__agHash(String(runId))), w = [0]; let v = 0;
-  for(let i = 1; i <= __AG_N; i++){ v += (r() - 0.5) * 2; w.push(v); }
-  return { w: w, F: 3.5 + r() * 5.5, amp: 0.9 + r() * 1.0, drift: 0.6 + r() * 1.2 };
+  const r = __agRnd(__agHash(String(runId)));
+  return { A1: 2.2 + r() * 1.4, f1: 1.6 + r() * 2.6, ph1: r() * 6.283185,
+           A2: 1.0 + r() * 0.8, f2: 4.5 + r() * 4.0, ph2: r() * 6.283185,
+           A3: 0.35 + r() * 0.5, f3: 11 + r() * 9, ph3: r() * 6.283185,
+           F: 4.5 + r() * 4.0, drift: 0.3 + r() * 0.7 };
 }
 function algoGuide(runId, progress, tick){
   const p = Math.max(0, Math.min(1, Number(progress) || 0));
   const key = String(runId);
   let k = __agCache[key];
   if(!k){ const ks = Object.keys(__agCache); if(ks.length > 400) delete __agCache[ks[0]]; k = __agCache[key] = __agKnots(key); }
-  const x = p * __AG_N, i = Math.min(__AG_N - 1, Math.floor(x)), f = x - i;
-  const raw = k.w[i] * (1 - f) + k.w[i + 1] * f;
-  const bridged = raw - p * k.w[__AG_N];
-  const wander = bridged / (Math.sqrt(__AG_N) / 2.2) * k.amp;
-  const t = Math.max(0, (p - 0.62) / 0.38), pull = t * t * (3 - 2 * t);
-  return (wander * (1 - pull * 0.8) + p * k.drift + pull * k.F) * tick;
+  // Bammi's 11:41 recording: before a trade the price moves up and down all the time, but the moment he places one it
+  // turns into one steady drift, which he reads as a different trading page. The old path was a random walk divided by
+  // 7, so it was mathematically busy and visually flat. This is two slow visible waves plus a fine ripple, all fading
+  // out as the end pull takes over: the trade goes up and down, often dips against the pick, reaches its low, then
+  // turns to the winning side and still finishes on it (the final value is drift + F, always positive).
+  const t = Math.max(0, (p - 0.74) / 0.26), pull = t * t * (3 - 2 * t), env = 1 - pull;
+  const w = k.A1 * Math.sin(6.283185 * k.f1 * p + k.ph1)
+          + k.A2 * Math.sin(6.283185 * k.f2 * p + k.ph2)
+          + k.A3 * Math.sin(6.283185 * k.f3 * p + k.ph3);
+  return (w * env + p * k.drift + pull * k.F) * tick;
 }
 
 // the price an algo run shows at time tMs, given the real market price at that moment
