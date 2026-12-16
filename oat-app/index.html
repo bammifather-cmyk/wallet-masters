@@ -4216,7 +4216,9 @@ let bxZoomN = 21, bxOff = 0, bxTouch = null, bxFavs = [], bxDealTabSel = 'deals'
 let bxDemoBal = 10000, bxTraders = [], bxFeedSeen = {}, bxHit = [], bxColCursor = 0;
 try { bxFavs = JSON.parse(localStorage.getItem('oat_bx_favs') || '[]') || []; } catch(e){ bxFavs = []; }
 try { const ls = localStorage.getItem('oat_bx_sym'); if(ls && !/^(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|LTC|AVAX|DOT|LINK|TRX)$/.test(ls)) bxSym = ls; } catch(e){}
-try { const m = localStorage.getItem('oat_bx_mode'); if(m) bxMode = m; const z = parseInt(localStorage.getItem('oat_bx_zoom'), 10); if(z) bxZoomN = z;
+try { const m = localStorage.getItem('oat_bx_mode'); if(m) bxMode = m; /* the opening size is the standard one for EVERYONE, including a device that zoomed before: restoring a
+       saved zoom here is what stopped Bammi seeing the standard size on his own phone. Zoom still works normally
+       once inside, and is still saved, it just no longer decides the size on entry. */
   const t = localStorage.getItem('oat_bx_tf'); if(t) bxTf = t; bxAuto = localStorage.getItem('oat_bx_auto') === '1'; bxTimerOn = localStorage.getItem('oat_bx_timer') !== '0';
   const d = parseFloat(localStorage.getItem('oat_bx_demo')); if(d >= 0) bxDemoBal = d; if(localStorage.getItem('oat_bx_acct') === 'demo') bxAcctMode = 'demo'; } catch(e){}
 try { const ij = JSON.parse(localStorage.getItem('oat_bx_inds') || 'null'); if(ij) bxInds = Object.assign(bxInds, ij); } catch(e){}
