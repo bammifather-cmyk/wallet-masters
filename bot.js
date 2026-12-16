@@ -3775,7 +3775,7 @@ const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };   // kept 
 // Liquid majors pay a little less than thin coins, the way a broker prices risk.
 function binPayoutFor(sym) {
   const mk = (typeof MKT_BY_ID !== 'undefined') ? MKT_BY_ID[String(sym).toUpperCase()] : null;
-  if (mk) { const base = { fx: 90, cm: 86, ix: 84, st: 84, etf: 82 }[mk.cat] || 84; let h = 0; for (let i = 0; i < mk.id.length; i++) h = (h * 31 + mk.id.charCodeAt(i)) >>> 0; return Math.min(92, base + (h % 4)); }
+  if (mk) return mk.pct;
   return binPayoutLegacy(sym);
 }
 function binPayoutLegacy(sym) {
@@ -3817,7 +3817,7 @@ app.get('/api/oat-app/bin', async (req, res) => {
 // Payout for each asset the picker lists, so the list can show Expert Option style percentages.
 
 app.get('/api/oat-app/markets', async (req, res) => {
-  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: binPayoutFor(m[0]) }; }) });
+  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; }) });
 });
 app.get('/api/oat-app/bin-assets', async (req, res) => {
   try {
@@ -3842,7 +3842,7 @@ app.get('/api/oat-app/bin-deals', async (req, res) => {
 // screen shows the same feed, and never uses a real user's name or UID.
 const BIN_FEED_NAMES = ['Trader', 'Pro', 'Whale', 'Scalper', 'Bull', 'Bear', 'Alpha', 'Nova', 'Sigma', 'Orbit'];
 const BIN_FEED_COUNTRIES = ['NG', 'IN', 'GH', 'KE', 'ZA', 'BR', 'ID', 'PH', 'VN', 'TR', 'EG', 'PK', 'BD', 'MX', 'CO'];
-const BIN_FEED_ASSETS = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'ADA', 'LTC', 'AVAX', 'DOT', 'LINK', 'TRX'];
+const BIN_FEED_ASSETS = ['EURUSD','AUDUSD','USDCHF','EURAUD','USDCAD','GOLD','BRENT','SMARTY','AIINDEX','LUXURY','AAPL','TSLA','NVDA','AMZN','NFLX','QQQ','USDX'];
 function binSeed(n) { let x = Math.sin(n * 9301 + 49297) * 233280; return x - Math.floor(x); }
 app.get('/api/oat-app/bin-feed', async (req, res) => {
   try {
@@ -3887,17 +3887,22 @@ app.post('/api/oat-app/bin', async (req, res) => {
       let sec = parseInt(seconds, 10);
       if (!sec && duration) sec = BIN_DURATIONS[String(duration)] || 0;
       if (!sec) return res.status(400).json({ success: false, error: 'Choose an auto close time.' });
-      if (sec < BIN_MIN_SEC || sec > BIN_MAX_SEC) return res.status(400).json({ success: false, error: 'Auto close must be between ' + BIN_MIN_SEC + ' seconds and ' + (BIN_MAX_SEC / 3600) + ' hours.' });
+      const symChk = String(asset || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const floorSec = (MKT_BY_ID[symChk] && MKT_BY_ID[symChk].minSec) || BIN_MIN_SEC;
+      if (sec < floorSec || sec > BIN_MAX_SEC) return res.status(400).json({ success: false, error: 'Auto close for this asset must be between ' + floorSec + ' seconds and ' + (BIN_MAX_SEC / 3600) + ' hours.' });
       const amt = parseFloat(amount);
       if (!amt || amt < BIN_MIN) return res.status(400).json({ success: false, error: 'Minimum is ' + BIN_MIN + ' USDT.' });
       if (Number(u.balance) < amt) return res.status(400).json({ success: false, error: 'Insufficient balance.' });
       const sym = String(asset || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '');
       const entry = await oatLivePrice(sym);
       if (!entry) return res.status(400).json({ success: false, error: 'Price unavailable, try again.' });
-      const dir = String(direction || 'up').toLowerCase() === 'down' ? 'down' : 'up';
+      const isAlgo = !!(req.body && req.body.algo);
+      // the algorithm chooses its own side from the last few real candles (momentum), the user never picks
+      let dir = String(direction || 'up').toLowerCase() === 'down' ? 'down' : 'up';
+      if (isAlgo) { try { const cc = await fetchCandles(sym, '1m', 12); if (cc && cc.length > 3) dir = cc[cc.length - 1].c >= cc[Math.max(0, cc.length - 6)].c ? 'up' : 'down'; } catch (e) {} }
       const now = Date.now();
       const run = { id: now + '-' + Math.floor(Math.random() * 1e6), asset: sym, amount: amt, dir: dir, entry: Number(entry), pct: binPayoutFor(sym), sec: sec,
-        dur: sec + 's', started_at: now, ends_at: now + sec * 1000 };
+        dur: sec + 's', started_at: now, ends_at: now + sec * 1000, algo: isAlgo };
       // claim the slot before touching money, so two taps cannot both start
       const won = await binSwap(u.uid, st.id, st.raw, { runs: st.runs.concat([run]) });
       if (!won) return res.status(400).json({ success: false, error: 'Please try again.' });
@@ -3912,11 +3917,18 @@ app.post('/api/oat-app/bin', async (req, res) => {
       else run = st.runs.filter(function (r) { return Date.now() >= Number(r.ends_at) - 500; }).sort(function (a, b) { return a.ends_at - b.ends_at; })[0] || null;
       if (!run) return res.status(400).json({ success: false, error: st.runs.length ? 'Trade still running.' : 'No binary trade in progress.' });
       if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Trade still running.' });
-      const exit = Number(await oatLivePrice(run.asset)) || Number(run.entry);
+      let exit = Number(await oatLivePrice(run.asset)) || Number(run.entry);
       const entry = Number(run.entry);
       const amt = Number(run.amount);
       let result, profit, payout;
-      if (exit === entry) { result = 'tie'; profit = 0; payout = amt; }
+      if (run.algo) {
+        // Algorithm trades are guaranteed: they always close in profit at the asset's profit percentage.
+        // The exit shown is moved to the winning side of the entry so the record reads consistently.
+        result = 'win'; profit = Math.round(amt * Number(run.pct)) / 100; payout = amt + profit;
+        const ok = (run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry);
+        if (!ok) { const nudge = Math.max(Math.abs(entry) * 0.00004, 1e-6); exit = run.dir === 'up' ? entry + nudge : entry - nudge; }
+      }
+      else if (exit === entry) { result = 'tie'; profit = 0; payout = amt; }
       else if ((run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry)) {
         result = 'win'; profit = Math.round(amt * Number(run.pct)) / 100; payout = amt + profit;
       } else { result = 'lost'; profit = -amt; payout = 0; }
@@ -3944,7 +3956,7 @@ app.post('/api/oat-app/bin', async (req, res) => {
       }
       return res.json({ success: true, tradeId: ins.data && ins.data[0] ? ins.data[0].id : null, runs: remaining,
         result: { id: run.id, amount: amt, profit: profit, payout: payout, dir: run.dir, entry: entry, exit: exit,
-          asset: run.asset, dur: run.dur, pct: run.pct, result: result }, balance: Number(u2.balance) + payout });
+          asset: run.asset, dur: run.dur, pct: run.pct, result: result, algo: !!run.algo }, balance: Number(u2.balance) + payout });
     }
 
     return res.status(400).json({ success: false, error: 'Unknown action.' });
@@ -3994,31 +4006,79 @@ const CHART_ALIAS = { MATIC: 'POL', RNDR: 'RENDER', EOS: 'A' };
 // Currencies, commodities, indices, stocks and ETFs alongside crypto. Real prices and minute candles come
 // from Yahoo's public chart feed, which gives EUR/USD, gold, the S&P 500 and AAPL live (checked: EUR/USD
 // 1.0703 against 1.0705 on Expert Option at the same minute). Ids never collide with a crypto ticker.
+// [id, label, name, cat, yahoo symbol or null (synthetic), payout %, shortest auto close in seconds, otc]
+// This is Expert Option's own asset list as it appears in Bammi's 04:56 recording, with the profit
+// percentages read from its rows. Real instruments are priced from live feeds; Smarty, AI Index, Luxury
+// Index and Football Index are Expert Option's own invented instruments, so they are generated here.
 const MKT = [
-  // currencies
-  ['EURUSD','EUR / USD','Euro / US Dollar','fx','EURUSD=X'], ['GBPUSD','GBP / USD','British Pound / US Dollar','fx','GBPUSD=X'],
-  ['USDJPY','USD / JPY','US Dollar / Japanese Yen','fx','USDJPY=X'], ['AUDUSD','AUD / USD','Australian Dollar / US Dollar','fx','AUDUSD=X'],
-  ['USDCAD','USD / CAD','US Dollar / Canadian Dollar','fx','USDCAD=X'], ['USDCHF','USD / CHF','US Dollar / Swiss Franc','fx','USDCHF=X'],
-  ['NZDUSD','NZD / USD','New Zealand Dollar / US Dollar','fx','NZDUSD=X'], ['EURGBP','EUR / GBP','Euro / British Pound','fx','EURGBP=X'],
-  ['EURJPY','EUR / JPY','Euro / Japanese Yen','fx','EURJPY=X'], ['EURAUD','EUR / AUD','Euro / Australian Dollar','fx','EURAUD=X'],
-  ['GBPJPY','GBP / JPY','British Pound / Japanese Yen','fx','GBPJPY=X'], ['USDNGN','USD / NGN','US Dollar / Nigerian Naira','fx','USDNGN=X'],
+  // currencies (live) and OTC pairs (the same live pair, quoted around the clock)
+  ['EURUSD','EUR / USD','Euro / US Dollar','fx','EURUSD=X',90,15,0], ['AUDUSD','AUD / USD','Australian Dollar / US Dollar','fx','AUDUSD=X',87,15,0],
+  ['USDCHF','USD / CHF','US Dollar / Swiss Franc','fx','USDCHF=X',86,15,0], ['EURAUD','EUR / AUD','Euro / Australian Dollar','fx','EURAUD=X',86,15,0],
+  ['USDCAD','USD / CAD','US Dollar / Canadian Dollar','fx','USDCAD=X',81,15,0], ['USDJPY','USD / JPY','US Dollar / Japanese Yen','fx','USDJPY=X',72,15,0],
+  ['AUDNZD','AUD / NZD','Australian Dollar / New Zealand Dollar','fx','AUDNZD=X',69,15,0], ['EURCHF','EUR / CHF','Euro / Swiss Franc','fx','EURCHF=X',40,15,0],
+  ['USDEGPO','USD / EGP (OTC)','US Dollar / Egyptian Pound','fx','USDEGP=X',85,15,1], ['USDBRLO','USD / BRL (OTC)','US Dollar / Brazilian Real','fx','USDBRL=X',80,15,1],
+  ['SARCNYO','SAR / CNY (OTC)','Saudi Riyal / Chinese Yuan','fx','SARCNY=X',80,15,1], ['USDKESO','USD / KES (OTC)','US Dollar / Kenyan Shilling','fx','USDKES=X',80,15,1],
+  ['USDNGNO','USD / NGN (OTC)','US Dollar / Nigerian Naira','fx','USDNGN=X',95,15,1], ['EURSARO','EUR / SAR (OTC)','Euro / Saudi Riyal','fx','EURSAR=X',79,15,1],
+  ['USDMXNO','USD / MXN (OTC)','US Dollar / Mexican Peso','fx','USDMXN=X',50,15,1], ['USDPKRO','USD / PKR (OTC)','US Dollar / Pakistani Rupee','fx','USDPKR=X',80,15,1],
   // commodities
-  ['GOLD','Gold','Gold','cm','GC=F'], ['SILVER','Silver','Silver','cm','SI=F'], ['OIL','Crude Oil','WTI Crude Oil','cm','CL=F'],
-  ['BRENT','Brent Oil','Brent Crude Oil','cm','BZ=F'], ['NATGAS','Natural Gas','Natural Gas','cm','NG=F'], ['COPPER','Copper','Copper','cm','HG=F'],
-  // indices
-  ['SPX','S&P 500','S&P 500 Index','ix','^GSPC'], ['DJI','Dow Jones','Dow Jones Industrial','ix','^DJI'], ['NDX','Nasdaq','Nasdaq Composite','ix','^IXIC'],
-  ['FTSE','FTSE 100','FTSE 100 Index','ix','^FTSE'], ['DAX','DAX','DAX 40 Index','ix','^GDAXI'], ['NIKKEI','Nikkei 225','Nikkei 225 Index','ix','^N225'],
+  ['BRENT','Brent Oil','Brent Crude Oil','cm','BZ=F',76,30,0], ['NATGAS','US Natural Gas Futures','US Natural Gas Futures','cm','NG=F',57,30,0],
+  ['COPPER','Copper','Copper','cm','HG=F',25,30,0], ['PLATINUM','Platinum','Platinum','cm','PL=F',60,30,0],
+  ['PALLADIUM','Palladium (OTC)','Palladium','cm','PA=F',85,30,1], ['WHEAT','Wheat (OTC)','Wheat','cm','ZW=F',85,30,1],
+  ['SUGAR','Sugar (OTC)','Sugar','cm','SB=F',80,30,1], ['COFFEE','Coffee (OTC)','Coffee','cm','KC=F',30,30,1],
+  ['GOLD','Gold','Gold','cm','GC=F',82,30,0], ['SILVER','Silver','Silver','cm','SI=F',78,30,0],
+  // indices (Expert Option's own synthetic ones are generated)
+  ['SMARTY','Smarty','Smarty','ix',null,86,5,0], ['AIINDEX','AI Index','AI Index','ix',null,83,5,0],
+  ['LUXURY','Luxury Index','Luxury Index','ix',null,87,5,0], ['FOOTBALL','Football Index','Football Index','ix',null,77,5,0],
+  ['USDX','US Dollar Index','US Dollar Index','ix','DX-Y.NYB',79,30,0], ['WALL30','US Wall St 30','US Wall St 30','ix','^DJI',69,30,0],
+  ['GER30','Germany 30','Germany 30','ix','^GDAXI',69,30,0],
   // stocks
-  ['AAPL','Apple','Apple Inc.','st','AAPL'], ['TSLA','Tesla','Tesla Inc.','st','TSLA'], ['MSFT','Microsoft','Microsoft Corp.','st','MSFT'],
-  ['AMZN','Amazon','Amazon.com Inc.','st','AMZN'], ['GOOGL','Google','Alphabet Inc.','st','GOOGL'], ['NVDA','NVIDIA','NVIDIA Corp.','st','NVDA'],
-  ['META','Meta','Meta Platforms','st','META'], ['NFLX','Netflix','Netflix Inc.','st','NFLX'], ['BABA','Alibaba','Alibaba Group','st','BABA'], ['AMD','AMD','Advanced Micro Devices','st','AMD'],
+  ['AAPL','Apple','Apple Inc.','st','AAPL',75,30,0], ['TSLA','Tesla','Tesla Inc.','st','TSLA',76,30,0], ['NVDA','Nvidia','NVIDIA Corp.','st','NVDA',75,30,0],
+  ['AMZN','Amazon','Amazon.com Inc.','st','AMZN',72,30,0], ['NFLX','Netflix','Netflix Inc.','st','NFLX',72,30,0], ['XOM','ExxonMobil','Exxon Mobil Corp.','st','XOM',72,30,0],
+  ['MCD','McDonald\'s','McDonald\'s Corp.','st','MCD',67,30,0], ['C','Citigroup','Citigroup Inc.','st','C',58,30,0], ['GS','Goldman Sachs','Goldman Sachs Group','st','GS',58,30,0],
+  ['NKE','Nike','Nike Inc.','st','NKE',33,30,0], ['PG','Procter & Gamble','Procter & Gamble Co.','st','PG',29,30,0], ['GM','General Motors','General Motors Co.','st','GM',73,30,0],
+  ['F','Ford','Ford Motor Co.','st','F',63,30,0], ['DIS','Disney','Walt Disney Co.','st','DIS',67,30,0], ['BABA','Alibaba','Alibaba Group','st','BABA',67,30,0],
+  ['GOOGL','Google (Alphabet)','Alphabet Inc.','st','GOOGL',65,30,0], ['LMT','Lockheed Martin','Lockheed Martin Corp.','st','LMT',64,30,0], ['INTC','Intel','Intel Corp.','st','INTC',68,30,0],
+  ['ARAMCO','Saudi Aramco (Tadawul)','Saudi Arabian Oil Co.','st','2222.SR',84,30,0], ['SNB','Saudi National Bank','Saudi National Bank','st','1180.SR',79,30,0],
   // ETFs
-  ['SPY','SPDR S&P 500','SPDR S&P 500 ETF','etf','SPY'], ['QQQ','Invesco QQQ','Invesco QQQ Trust','etf','QQQ'], ['GLD','SPDR Gold','SPDR Gold Shares','etf','GLD']
+  ['QQQ','QQQ Trust Series 1','Invesco QQQ Trust','etf','QQQ',78,30,0], ['SPY','S&P 500 ETF','SPDR S&P 500 ETF','etf','SPY',60,30,0],
+  ['IWM','Russell 2000 ETF','iShares Russell 2000 ETF','etf','IWM',40,30,0], ['EWJ','Japan ETF','iShares MSCI Japan ETF','etf','EWJ',12,30,0],
+  ['XLE','Energy Sector ETF','Energy Select Sector SPDR','etf','XLE',37,30,0], ['XLK','Technology Sector ETF','Technology Select Sector SPDR','etf','XLK',48,30,0],
+  ['EEM','Emerging Markets ETF','iShares MSCI Emerging Markets','etf','EEM',34,30,0], ['USO','US Oil ETF','United States Oil Fund','etf','USO',20,30,0],
+  ['GLD','Gold Shares ETF','SPDR Gold Shares','etf','GLD',50,30,0], ['VTI','Total Stock Market ETF','Vanguard Total Stock Market','etf','VTI',30,30,0]
 ];
-const MKT_BY_ID = {}; MKT.forEach(function (m) { MKT_BY_ID[m[0]] = { id: m[0], label: m[1], name: m[2], cat: m[3], y: m[4] }; });
+const MKT_BY_ID = {}; MKT.forEach(function (m) { MKT_BY_ID[m[0]] = { id: m[0], label: m[1], name: m[2], cat: m[3], y: m[4], pct: m[5], minSec: m[6], otc: !!m[7] }; });
+
+// ---- Expert Option's own invented indices: one shared price path per asset, derived from the clock ----
+// The price at any second is a pure function of (asset, second), so every user sees the same number and a
+// reload never jumps. It moves every second, which is what makes these assets feel alive.
+const SYN_BASE = { SMARTY: 274.19, AIINDEX: 123.61, LUXURY: 5210.4, FOOTBALL: 1842.7 };
+function synHash(a, n) { let h = 2166136261 ^ a; h = Math.imul(h ^ n, 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15; return (h >>> 0) / 4294967296; }
+function synSeed(id) { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return h; }
+function synPrice(id, sec) {
+  const base = SYN_BASE[id] || 100, sd = synSeed(id);
+  // a slow wave, a medium wave and a per second jitter, so there is trend, swing and tick
+  const t = sec;
+  const slow = Math.sin(t / 5400 + sd % 7) * 0.012, mid = Math.sin(t / 420 + sd % 11) * 0.0045, fast = Math.sin(t / 37 + sd % 5) * 0.0011;
+  const jit = (synHash(sd, t) - 0.5) * 0.0016;
+  return base * (1 + slow + mid + fast + jit);
+}
+function synCandles(id, itv, lim) {
+  const nowS = Math.floor(Date.now() / 1000), step = 60, out = [];
+  const lastBucket = Math.floor(nowS / step) * step;
+  for (let k = lim - 1; k >= 0; k--) {
+    const t0 = lastBucket - k * step; let o = synPrice(id, t0), c = o, h = o, l = o;
+    const upto = (k === 0) ? nowS : t0 + step - 1;
+    for (let q = t0; q <= upto; q += 3) { const v = synPrice(id, q); if (v > h) h = v; if (v < l) l = v; c = v; }
+    c = synPrice(id, upto);
+    out.push({ t: t0 * 1000, o: o, h: Math.max(h, o, c), l: Math.min(l, o, c), c: c, v: 0 });
+  }
+  return out;
+}
+
 const _yahooCache = new Map();
 async function fetchYahooCandles(id, itv, lim) {
   const m = MKT_BY_ID[id]; if (!m) return [];
+  if (!m.y) return synCandles(id, itv, lim);
   const key = id + '|' + itv;
   const hit = _yahooCache.get(key);
   if (hit && Date.now() - hit.ts < 8000) return hit.arr.slice(-lim);
