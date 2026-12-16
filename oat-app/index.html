@@ -3937,7 +3937,7 @@ async function submitKyc(){
 // ── BINARY OPTIONS interface (2026-12-17, Bammi) ─────────────────────────────
 // Expert Option style. The user picks an expiry, a stake and UP or DOWN. The server fixes the entry
 // at the real market price and settles against the real price at expiry, so this side can lose.
-let binRun = null, binTimer = null, binDurSel = '1m', binBusy = false, binPayout = 85;
+let binRun = null, binTimer = null, binPriceTimer = null, binDurSel = '1m', binBusy = false, binPayout = 85;
 let binDurs = [{ key: '30s', sec: 30 }, { key: '1m', sec: 60 }, { key: '5m', sec: 300 }, { key: '15m', sec: 900 }];
 function tradeSide(){ try { return localStorage.getItem('oat_side') === 'binary' ? 'binary' : 'crypto'; } catch(e){ return 'crypto'; } }
 function setSide(sd){
@@ -3973,20 +3973,20 @@ async function binBoot(){
   if(!U) return;
   binPaintDurs(); binPaint();
   if(!ctCandles || !ctCandles.length){ ctLoad().then(binPaint).catch(function(){}); }
-  if(binTimer){ clearInterval(binTimer); binTimer = null; }
-  binTimer = setInterval(function(){
-    if($('page-binary') && !$('page-binary').classList.contains('hidden')){
-      ctLoad().then(binPaint).catch(function(){});
-      if(binRun) binTick();
-    }
-  }, 2000);
+  // price refresh only. The settlement ticker is owned by binBegin, so a screen change or a refresh
+  // can never cancel a live trade's countdown (that bug left an expired trade unsettled).
+  if(binPriceTimer){ clearInterval(binPriceTimer); binPriceTimer = null; }
+  binPriceTimer = setInterval(function(){
+    if($('page-binary') && !$('page-binary').classList.contains('hidden')) ctLoad().then(binPaint).catch(function(){});
+  }, 3000);
   try {
     const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid));
     const j = await r.json();
     if(j && j.success){
       if(j.durations && j.durations.length){ binDurs = j.durations; binPaintDurs(); }
       if(j.payoutPct) binPayout = Number(j.payoutPct);
-      if(j.run) binBegin(j.run); else if(!binRun) binShowPanel();
+      if(j.run){ binBegin(j.run); if(Date.now() >= Number(j.run.ends_at) - 500) binSettle(); }
+      else if(!binRun) binShowPanel();
       binPaint();
     }
   } catch(e){ binShowPanel(); }
@@ -3999,6 +3999,8 @@ function binBegin(run){
   const m = $('binActiveMeta');
   if(m) m.textContent = fmtInCur(run.amount) + ' · entry ' + Number(run.entry).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' · payout +' + Number(run.pct) + '%';
   binShow('binActive');
+  if(binTimer){ clearInterval(binTimer); binTimer = null; }
+  binTimer = setInterval(binTick, 500);
   binTick();
 }
 function binTick(){
@@ -4006,7 +4008,7 @@ function binTick(){
   const left = Math.max(0, Math.ceil((Number(binRun.ends_at) - Date.now()) / 1000));
   const c = $('binCount');
   if(c){ const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0'); c.textContent = mm + ':' + ss; }
-  if(left <= 0) binSettle();
+  if(left <= 0){ if(binTimer){ clearInterval(binTimer); binTimer = null; } binSettle(); }
 }
 async function binStart(dir){
   if(binBusy) return;
