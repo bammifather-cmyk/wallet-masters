@@ -410,6 +410,30 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .sky-est{font-size:11.5px;color:#8da0bd;margin:6px 0 0;min-height:15px}
   .sky-ico{vertical-align:-3px;margin-right:4px}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
+
+    /* binary side switch + binary panel (2026-12-17) */
+    .side-sw{display:flex;gap:6px;background:#0b1220;border:1px solid #1b2942;border-radius:12px;padding:4px;margin:10px 0 12px}
+    .side-b{flex:1;border:0;background:transparent;color:#7f8ea6;font-weight:800;font-size:12px;letter-spacing:.4px;padding:9px 0;border-radius:9px}
+    .side-b.act{background:linear-gradient(180deg,#1d2c47,#152238);color:#eaf1ff;box-shadow:0 1px 0 #2a3d5e inset}
+    .bin-lbl{color:#7f8ea6;font-size:11px;font-weight:800;letter-spacing:.6px;margin:14px 0 7px}
+    .bin-payout{color:#8fa3bd;font-size:12px;margin:8px 0 14px}
+    .bin-dirs{display:flex;gap:10px;margin-top:4px}
+    .bin-up,.bin-down{flex:1;border:0;border-radius:14px;padding:18px 0;font-weight:900;font-size:16px;letter-spacing:.5px;color:#04140c}
+    .bin-up{background:linear-gradient(180deg,#22c55e,#16a34a);box-shadow:0 6px 18px rgba(34,197,94,.25)}
+    .bin-down{background:linear-gradient(180deg,#ef4444,#dc2626);color:#2a0505;box-shadow:0 6px 18px rgba(239,68,68,.25)}
+    .bin-up:active,.bin-down:active{transform:translateY(1px)}
+    .bin-err{color:#ef4444;font-size:12px;font-weight:600;margin-top:10px;min-height:16px}
+    .bin-active{text-align:center;padding:26px 0 10px}
+    .bin-dir{font-weight:900;font-size:15px;letter-spacing:1px}
+    .bin-dir.up{color:#22c55e}.bin-dir.down{color:#ef4444}
+    .bin-count{font-size:44px;font-weight:900;color:#eaf1ff;font-variant-numeric:tabular-nums;margin:6px 0}
+    .bin-meta{color:#8fa3bd;font-size:12.5px;line-height:1.7}
+    .bin-result{text-align:center;padding:22px 0 10px}
+    .bin-res-t{font-weight:900;font-size:22px;letter-spacing:1px}
+    .bin-res-t.win{color:#22c55e}.bin-res-t.lost{color:#ef4444}.bin-res-t.tie{color:#f5c518}
+    .bin-res-g{font-size:30px;font-weight:900;margin:8px 0;color:#eaf1ff}
+    .bin-res-m{color:#8fa3bd;font-size:12.5px;line-height:1.7;margin-bottom:14px}
+    .bin-receipt{width:100%;margin-top:10px;border:1px solid #2a3d5e;background:transparent;color:#c7d6ea;border-radius:12px;padding:13px 0;font-weight:800;font-size:13px}
 </style>
 </head>
 <body>
@@ -606,7 +630,58 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
 
   <!-- CRYPTO TRADING (2026-12-14) — the classic screen above is untouched and one tap away -->
+  <div id="page-binary" class="screen hidden">
+    <div class="side-sw">
+      <button class="side-b" onclick="setSide('crypto')">CRYPTO</button>
+      <button class="side-b act" onclick="setSide('binary')">BINARY</button>
+    </div>
+    <div class="ct-top">
+      <div class="ct-pair">
+        <div class="ct-ic" id="binIc">&#8383;</div>
+        <div>
+          <div class="ct-sym" id="binSymLbl">BTC / USD</div>
+          <div class="ct-price" id="binPrice">--</div>
+        </div>
+      </div>
+      <div class="ct-right">
+        <div class="ct-chg" id="binChg">0.00%</div>
+        <div class="ct-live"><i></i>live</div>
+      </div>
+    </div>
+    <div id="binPanel">
+      <div class="bin-lbl">EXPIRY</div>
+      <div class="sky-durs" id="binDurs"></div>
+      <div class="ct-amtrow">
+        <div class="ct-amt">
+          <input id="binAmount" type="number" inputmode="decimal" placeholder="Investment amount">
+          <span>USDT</span>
+        </div>
+      </div>
+      <div class="bin-payout" id="binPayout">Win payout +85%</div>
+      <div class="bin-dirs">
+        <button class="bin-up" onclick="binStart('up')">UP</button>
+        <button class="bin-down" onclick="binStart('down')">DOWN</button>
+      </div>
+      <div class="bin-err" id="binErr"></div>
+    </div>
+    <div class="bin-active hidden" id="binActive">
+      <div class="bin-dir up" id="binActiveDir">UP</div>
+      <div class="bin-count" id="binCount">00:00</div>
+      <div class="bin-meta" id="binActiveMeta"></div>
+    </div>
+    <div class="bin-result hidden" id="binResult">
+      <div class="bin-res-t" id="binResT">WIN</div>
+      <div class="bin-res-g" id="binResG">+0.00 USDT</div>
+      <div class="bin-res-m" id="binResM"></div>
+      <button class="sky-go" onclick="binAgain()">TRADE AGAIN</button>
+      <button class="bin-receipt" onclick="binReceipt()">VIEW RECEIPT</button>
+    </div>
+  </div>
   <div id="page-trade-crypto" class="screen hidden">
+    <div class="side-sw">
+      <button class="side-b" onclick="setSide('crypto')">CRYPTO</button>
+      <button class="side-b" onclick="setSide('binary')">BINARY</button>
+    </div>
     <div class="ct-top">
       <div class="ct-pair">
         <div class="ct-ic" id="ctIc">&#8383;</div>
@@ -2356,7 +2431,7 @@ async function ctTrade(side){
 }
 
 function go(p){
-  if(p === 'trade' && tradeUiMode() === 'crypto' && !window.__ctForceClassic) p = 'trade-crypto';
+  if(p === 'trade' && tradeUiMode() === 'crypto' && !window.__ctForceClassic) p = (tradeSide() === 'binary') ? 'binary' : 'trade-crypto';
   document.querySelectorAll('#app .screen').forEach(s=>s.classList.add('hidden'));
   $('page-'+p).classList.remove('hidden');
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('act', t.dataset.p===p));
@@ -2366,6 +2441,7 @@ function go(p){
   if(ctTimer){clearInterval(ctTimer); ctTimer=null;}
   if(p==='trade') paintTrade();
   if(p==='trade-crypto') ctBoot();
+  if(p==='binary') binBoot();
   if(p==='support') loadThread();
   if(p==='traders') loadTraders('week');
   if(p==='deposit') paintDep();
@@ -3159,169 +3235,119 @@ function loadImg(src){
   return new Promise((res)=>{ const img=new Image(); img.onload=()=>res(img); img.onerror=()=>res(null); img.src=src; });
 }
 async function renderTradeReceipt(t){
+  // Two receipt styles (Bammi, 2026-12-17): the crypto side mirrors a real exchange Order Details
+  // record, the binary side mirrors a binary option receipt. Both keep the OAT wordmark and the
+  // save/share behaviour, and both state what the trade ACTUALLY did.
+  const isBin = String(t.kind || '') === 'binary';
   const logoUrl = await loadOatLogoDataUrl();
   const logoImg = logoUrl ? await loadImg(logoUrl) : null;
-  const W=900, M=56;
-  const rates = tradeRates(t);
-  const pts = sparkPoints(t, 56);
-  const amt = Number(t.amount), payout = Number(t.payout_amount), profit = payout-amt;
-  const dpr = 2; const cc = document.createElement('canvas'); cc.width=W*dpr; cc.height=1500*dpr; const g = cc.getContext('2d'); g.scale(dpr,dpr);
-  // background
-  const bg = g.createLinearGradient(0,0,W,1500); bg.addColorStop(0,'#0d1629'); bg.addColorStop(1,'#080d1a');
-  g.fillStyle = bg; g.fillRect(0,0,W,1500);
-  const glow = g.createRadialGradient(W*0.5,120,40,W*0.5,120,700);
-  glow.addColorStop(0,'rgba(245,158,11,.14)'); glow.addColorStop(1,'rgba(245,158,11,0)');
-  g.fillStyle = glow; g.fillRect(0,0,W,1500);
-  // frame
-  g.strokeStyle = 'rgba(245,158,11,.38)'; g.lineWidth = 2.5;
-  rr(g, 18, 18, W-36, 1500-36, 34); g.stroke();
-  // header logo (real OAT Trades logo image, fallback to drawn chart mark)
-  g.save();
-  if(logoImg){
-    rr(g, M, 78, 66, 66, 14); g.save(); g.clip(); g.drawImage(logoImg, M, 78, 66, 66); g.restore();
-    g.strokeStyle = 'rgba(245,158,35,.45)'; g.lineWidth = 2; g.stroke();
+  const W = 900, M = 56;
+  const amt = Number(t.amount) || 0;
+  const payout = Number(t.payout_amount) || 0;
+  const profit = payout - amt;
+  const entry = Number(t.entry_price) || 0;
+  const exit = Number(t.exit_price) || 0;
+  const pct = Number(t.payout_pct) || 0;
+  const idStr = 'OAT-TRD-' + String(t.id).padStart(6, '0');
+  const when = new Date(Number(t.claimed_at || t.ends_at || t.started_at || Date.now())).toLocaleString();
+  const money = function(v){ return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  const price = function(v){ return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Number(v) < 1 ? 6 : 2 }); };
+
+  let rows, title, sub, statusText, statusColor, accent;
+  if(isBin){
+    const res = String(t.result || 'tie');
+    accent = res === 'win' ? '#22c55e' : (res === 'lost' ? '#ef4444' : '#f5c518');
+    statusText = res === 'win' ? 'WON' : (res === 'lost' ? 'LOST' : 'DRAW');
+    title = 'OAT Trades'; sub = 'BINARY OPTION RECEIPT';
+    rows = [
+      ['Ticket ID', idStr],
+      ['Asset', String(t.asset || '') + '/USDT'],
+      ['Direction', String(t.direction || t.side || '').toUpperCase() === 'DOWN' ? 'DOWN' : 'UP'],
+      ['Expiry', (Number(t.expiry_sec) || 0) >= 60 ? Math.round((Number(t.expiry_sec) || 0) / 60) + ' minutes' : (Number(t.expiry_sec) || 0) + ' seconds'],
+      ['Stake', money(amt) + ' USDT'],
+      ['Entry price', entry ? price(entry) : 'n/a'],
+      ['Exit price', exit ? price(exit) : 'n/a'],
+      ['Payout rate', '+' + pct + '%'],
+      ['Result', statusText],
+      ['Payout', money(payout) + ' USDT'],
+      ['Profit', (profit >= 0 ? '+' : '-') + money(Math.abs(profit)) + ' USDT'],
+      ['Settled', when]
+    ];
   } else {
-    rr(g, M, 78, 66, 66, 14); g.fillStyle = '#101a30'; g.fill(); g.strokeStyle = 'rgba(245,158,35,.55)'; g.lineWidth = 2; g.stroke();
-    g.beginPath(); g.moveTo(M+14, 118); g.lineTo(M+29, 98); g.lineTo(M+39, 107); g.lineTo(M+52, 88);
-    g.strokeStyle = '#f5a623'; g.lineWidth = 5; g.lineCap='round'; g.lineJoin='round'; g.stroke();
-    g.beginPath(); g.moveTo(M+46, 86); g.lineTo(M+53, 86); g.lineTo(M+53, 93); g.strokeStyle='#f5a623'; g.lineWidth=4; g.stroke();
+    const side = String(t.side || 'buy').toUpperCase();
+    accent = profit >= 0 ? '#22c55e' : '#ef4444';
+    statusText = 'FILLED';
+    title = 'OAT Trades'; sub = 'ORDER DETAILS';
+    const qty = entry > 0 ? amt / entry : 0;
+    rows = [
+      ['Order ID', idStr],
+      ['Pair', String(t.asset || '') + '/USDT'],
+      ['Side', side],
+      ['Order type', String(t.kind || 'classic') === 'crypto' ? 'Algorithm' : 'Market'],
+      ['Filled quantity', qty ? qty.toFixed(6) + ' ' + String(t.asset || '') : 'n/a'],
+      ['Average fill price', entry ? price(entry) : 'n/a'],
+      ['Settlement price', exit ? price(exit) : 'n/a'],
+      ['Fee', money(Number(t.fee) || 0) + ' USDT'],
+      ['Status', statusText],
+      ['Invested', money(amt) + ' USDT'],
+      ['Payout', money(payout) + ' USDT'],
+      ['Profit', (profit >= 0 ? '+' : '-') + money(Math.abs(profit)) + ' USDT'],
+      ['Time', when]
+    ];
   }
-  g.restore();
-  // wordmark
-  const wg = g.createLinearGradient(M+84, 0, M+84+330, 0); wg.addColorStop(0,'#fbbf24'); wg.addColorStop(1,'#f59e0b');
-  g.fillStyle = wg; g.font = '800 46px -apple-system, Roboto, "Segoe UI", sans-serif'; g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillText('OAT Trades', M+84, 116);
-  g.fillStyle = '#7a90b0'; g.font = '600 23px -apple-system, Roboto, sans-serif'; g.letterSpacing = '4px';
-  g.fillText('TRADE RECEIPT', M+86, 148); g.letterSpacing = '0px';
-  // completed pill (right)
-  g.save();
-  const pw = 216, ph = 54, px = W-M-pw, py = 84;
-  rr(g, px, py, pw, ph, 27); g.fillStyle = 'rgba(34,197,94,.16)'; g.fill(); g.strokeStyle = 'rgba(34,197,94,.55)'; g.lineWidth = 2; g.stroke();
-  g.fillStyle = '#22c55e'; g.font = '800 24px -apple-system, Roboto, sans-serif'; g.textAlign='center'; g.textBaseline='middle';
-  g.beginPath(); g.arc(px+40, py+ph/2, 9, 0, 6.29); g.fill();
-  g.strokeStyle = '#0b1224'; g.lineWidth = 3; g.beginPath(); g.moveTo(px+35, py+ph/2); g.lineTo(px+39, py+ph/2+4); g.lineTo(px+46, py+ph/2-4); g.stroke();
-  g.fillText('COMPLETED', px+pw/2+22, py+ph/2+1);
-  g.restore();
-  // asset block
-  const meta = ALL_TRADE_ASSETS.find(a=>a.t===t.asset) || {t:t.asset, name:t.asset, color:'#f59e0b'};
-  g.textAlign='left'; g.textBaseline='alphabetic';
-  g.fillStyle = '#f0f4ff'; g.font = '800 52px -apple-system, Roboto, sans-serif';
-  g.fillText(t.asset + '/' + userCur(), M, 238);
-  g.fillStyle = '#7a90b0'; g.font = '500 26px -apple-system, Roboto, sans-serif';
-  const durMs = Number(t.ends_at)-Number(t.started_at);
-  const durLabel = durMs <= 90000 ? '1 minute' : (durMs <= 330000 ? '5 minutes' : '24 hours');
-  g.fillText(meta.name + ' · Optimization Trade · ' + durLabel, M, 276);
-  // chart — colored by the actual signal that closed this trade (buy=green/up, sell=red/down)
-  const isBuy = rates.dir !== 'sell';
-  const trendCol = isBuy ? '#22c55e' : '#ef4444';
-  const chX=M, chY=336, chW=W-2*M, chH=250;
-  const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), span=(hi-lo)||1;
-  const px_ = i => chX + chW*i/(pts.length-1);
-  const py_ = v => chY + chH - 12 - (v-lo)/span*(chH-24);
-  // grid
-  g.strokeStyle='rgba(122,144,176,.14)'; g.lineWidth=1;
-  for(let i=1;i<4;i++){ g.beginPath(); g.moveTo(chX, chY+chH*i/4); g.lineTo(chX+chW, chY+chH*i/4); g.stroke(); }
-  // signal chip (BUY SIGNAL / SELL SIGNAL) above the chart, matching live trading view
-  g.save();
-  const sw = isBuy ? 168 : 174, sh = 40, sx = chX, sy = chY - 56;
-  rr(g, sx, sy, sw, sh, 21); g.fillStyle = isBuy ? 'rgba(34,197,94,.16)' : 'rgba(239,68,68,.16)'; g.fill();
-  g.strokeStyle = isBuy ? 'rgba(34,197,94,.55)' : 'rgba(239,68,68,.55)'; g.lineWidth = 2; g.stroke();
-  g.fillStyle = trendCol; g.font = '800 19px -apple-system, Roboto, sans-serif'; g.textAlign='center'; g.textBaseline='middle';
-  g.fillText(isBuy ? 'BUY SIGNAL' : 'SELL SIGNAL', sx+sw/2, sy+sh/2+1);
-  g.restore(); g.textAlign='left'; g.textBaseline='alphabetic';
-  // area fill
-  g.beginPath(); g.moveTo(px_(0), py_(pts[0]));
-  for(let i=1;i<pts.length;i++) g.lineTo(px_(i), py_(pts[i]));
-  g.lineTo(px_(pts.length-1), chY+chH); g.lineTo(px_(0), chY+chH); g.closePath();
-  const ag = g.createLinearGradient(0, chY, 0, chY+chH); ag.addColorStop(0, isBuy?'rgba(34,197,94,.30)':'rgba(239,68,68,.30)'); ag.addColorStop(1, isBuy?'rgba(34,197,94,0)':'rgba(239,68,68,0)');
-  g.fillStyle = ag; g.fill();
-  // line
-  g.beginPath(); g.moveTo(px_(0), py_(pts[0]));
-  for(let i=1;i<pts.length;i++) g.lineTo(px_(i), py_(pts[i]));
-  g.strokeStyle = trendCol; g.lineWidth = 5; g.lineJoin='round'; g.lineCap='round'; g.stroke();
-  // open marker
-  g.beginPath(); g.arc(px_(0), py_(pts[0]), 9, 0, 6.29); g.fillStyle='#0b1224'; g.fill(); g.strokeStyle='#f0f4ff'; g.lineWidth=3.5; g.stroke();
-  // close marker + arrow (points up for buy, down for sell)
-  const ex = px_(pts.length-1), ey = py_(pts[pts.length-1]);
-  g.beginPath(); g.arc(ex-4, ey, 9, 0, 6.29); g.fillStyle=trendCol; g.fill(); g.strokeStyle='#fff'; g.lineWidth=3; g.stroke();
-  g.fillStyle=trendCol;
-  g.beginPath();
-  if(isBuy){ g.moveTo(ex+6, ey-16); g.lineTo(ex+22, ey-26); g.lineTo(ex+22, ey-14); }
-  else { g.moveTo(ex+6, ey+16); g.lineTo(ex+22, ey+26); g.lineTo(ex+22, ey+14); }
-  g.closePath(); g.fill();
-  // open rate / close rate chips under chart
-  g.font='600 22px -apple-system, Roboto, sans-serif';
-  g.fillStyle='#7a90b0'; g.fillText('OPEN', chX, chY+chH+44);
-  g.fillStyle='#f0f4ff'; g.font='700 26px -apple-system, Roboto, sans-serif'; g.fillText(fmtRate(rates.open), chX, chY+chH+76);
-  g.textAlign='right';
-  g.fillStyle='#7a90b0'; g.font='600 22px -apple-system, Roboto, sans-serif'; g.fillText('CLOSE', chX+chW, chY+chH+44);
-  g.fillStyle=trendCol; g.font='700 26px -apple-system, Roboto, sans-serif'; g.fillText(fmtRate(rates.close), chX+chW, chY+chH+76);
-  g.textAlign='left';
-  // details rows
-  const rows = [
-    ['Trade ID', tradeIdStr(t.id)],
-    ['Amount', fmtInCur(amt)],
-    ['Open time', fmtRcptTime(t.started_at)],
-    ['Close time', fmtRcptTime(t.claimed_at)],
-    ['Duration', durLabel],
-    ['Profitability', '+'+fmt(profit/amt*100)+'%']
-  ];
-  let ry = chY + chH + 130;
-  const rowH = 66;
-  for(const [k,v] of rows){
-    g.fillStyle='#7a90b0'; g.font='600 24px -apple-system, Roboto, sans-serif'; g.fillText(k.toUpperCase(), M, ry);
-    g.textAlign='right'; g.fillStyle = k==='Profitability' ? '#22c55e' : '#f0f4ff';
-    g.font = '700 26px -apple-system, Roboto, sans-serif'; g.fillText(String(v), W-M, ry);
-    g.textAlign='left';
-    g.strokeStyle='rgba(122,144,176,.14)'; g.lineWidth=1;
-    g.beginPath(); g.moveTo(M, ry+24); g.lineTo(W-M, ry+24); g.stroke();
-    ry += rowH;
-  }
-  // payout block
-  ry += 26;
-  g.textAlign='center';
-  g.fillStyle='#7a90b0'; g.font='600 24px -apple-system, Roboto, sans-serif'; g.letterSpacing='3px';
-  g.fillText('PAYOUT CREDITED', W/2, ry); g.letterSpacing='0px';
-  ry += 64;
-  g.fillStyle = '#ffffff'; g.font='800 60px -apple-system, Roboto, sans-serif';
-  g.fillText(fmtInCur(payout), W/2, ry);
-  ry += 48;
-  g.fillStyle='#22c55e'; g.font='700 28px -apple-system, Roboto, sans-serif';
-  g.fillText('+ '+fmtInCur(profit)+' profit (+'+fmt(profit/amt*100,0)+'%)', W/2, ry);
-  // footer
-  g.strokeStyle='rgba(245,158,35,.30)'; g.lineWidth=1.5;
-  g.beginPath(); g.moveTo(M, 1500-96); g.lineTo(W-M, 1500-96); g.stroke();
-  g.fillStyle='#7a90b0'; g.font='500 22px -apple-system, Roboto, sans-serif';
-  g.fillText('OAT Trades · All rights reserved ©2026', W/2, 1500-56);
-  g.textAlign='left';
+
+  const H = 300 + rows.length * 62 + 120;
+  const dpr = 2;
+  const cc = document.createElement('canvas'); cc.width = W * dpr; cc.height = H * dpr;
+  const g = cc.getContext('2d'); g.scale(dpr, dpr);
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0d1629'); bg.addColorStop(1, '#080d1a');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const glow = g.createRadialGradient(W * 0.5, 110, 40, W * 0.5, 110, 640);
+  glow.addColorStop(0, 'rgba(245,158,11,.13)'); glow.addColorStop(1, 'rgba(245,158,11,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(245,158,11,.34)'; g.lineWidth = 2.5;
+  rr(g, 18, 18, W - 36, H - 36, 34); g.stroke();
+
+  // logo
+  if(logoImg){ rr(g, M, 70, 62, 62, 14); g.save(); g.clip(); g.drawImage(logoImg, M, 70, 62, 62); g.restore();
+    g.strokeStyle = 'rgba(245,158,35,.45)'; g.lineWidth = 2; g.stroke(); }
+  else { rr(g, M, 70, 62, 62, 14); g.fillStyle = '#101a30'; g.fill(); g.strokeStyle = 'rgba(245,158,35,.55)'; g.lineWidth = 2; g.stroke();
+    g.beginPath(); g.moveTo(M + 13, 108); g.lineTo(M + 27, 90); g.lineTo(M + 36, 98); g.lineTo(M + 49, 80);
+    g.strokeStyle = '#f5a623'; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); }
+
+  const wg = g.createLinearGradient(M + 80, 0, M + 380, 0); wg.addColorStop(0, '#fbbf24'); wg.addColorStop(1, '#f59e0b');
+  g.fillStyle = wg; g.font = '800 42px -apple-system, Roboto, "Segoe UI", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillText(title, M + 80, 108);
+  g.fillStyle = '#7a90b0'; g.font = '700 21px -apple-system, Roboto, sans-serif';
+  g.fillText(sub, M + 82, 138);
+
+  // status pill
+  const pw = 190, ph = 50, px = W - M - pw, py = 76;
+  rr(g, px, py, pw, ph, 25); g.fillStyle = accent + '22'; g.fill(); g.strokeStyle = accent + '99'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = accent; g.font = '800 21px -apple-system, Roboto, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(statusText, px + pw / 2, py + ph / 2 + 1);
+
+  // rows
+  let y = 200;
+  g.textBaseline = 'alphabetic';
+  rows.forEach(function(r){
+    const isProfit = r[0] === 'Profit', isResult = r[0] === 'Result';
+    g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(M, y + 46); g.lineTo(W - M, y + 46); g.stroke();
+    g.textAlign = 'left'; g.fillStyle = '#8ba0bd'; g.font = '600 22px -apple-system, Roboto, sans-serif';
+    g.fillText(r[0], M, y + 28);
+    g.textAlign = 'right';
+    if(isProfit) g.fillStyle = accent;
+    else if(isResult) g.fillStyle = accent;
+    else g.fillStyle = '#eaf1ff';
+    g.font = (isProfit || isResult ? '800 ' : '700 ') + '23px -apple-system, Roboto, sans-serif';
+    g.fillText(r[1], W - M, y + 28);
+    y += 62;
+  });
+
+  g.textAlign = 'center'; g.fillStyle = '#5d7291'; g.font = '600 18px -apple-system, Roboto, sans-serif';
+  g.fillText('OAT Trades · keep this record for your history', W / 2, y + 46);
   return cc.toDataURL('image/png');
-}
-function rr(g, X, Y, Wd, H, R){
-  g.beginPath();
-  g.moveTo(X+R, Y); g.arcTo(X+Wd, Y, X+Wd, Y+H, R); g.arcTo(X+Wd, Y+H, X, Y+H, R);
-  g.arcTo(X, Y+H, X, Y, R); g.arcTo(X, Y, X+Wd, Y, R); g.closePath();
-}
-function fmtRcptTime(ts){
-  const d = new Date(Number(ts));
-  return d.toLocaleDateString('en-US',{month:'short', day:'numeric', year:'numeric'}) + ', ' +
-         d.toLocaleTimeString('en-US',{hour:'numeric', minute:'2-digit'});
-}
-// Bammi, 2026-11-23: only the 24 hour trade is 2x. Quick trades return +20% (1 min) or +50% (5 min).
-function tradePayoutLabel(t){
-  // The label must state what the trade ACTUALLY paid. It used to guess from the duration, so an
-  // algorithm trade of 1 minute paying 5 percent was labelled 'Payout (+20%)' on a branded receipt,
-  // which misstates money. The real percentage comes from the trade's own figures.
-  const amt = Number(t.amount) || 0, pay = Number(t.payout_amount) || 0;
-  if(amt > 0 && pay > 0){
-    const pct = (pay / amt - 1) * 100;
-    if(Math.abs(pct - 100) < 0.05) return 'Payout (2x)';
-    const shown = Math.abs(pct - Math.round(pct)) < 0.05 ? String(Math.round(pct)) : pct.toFixed(1);
-    return 'Payout (+' + shown + '%)';
-  }
-  const ms = Number(t.ends_at) - Number(t.started_at);
-  if(ms <= 90000) return 'Payout (+20%)';
-  if(ms <= 330000) return 'Payout (+50%)';
-  return 'Payout (2x)';
 }
 async function showTradeReceipt(i){
   const t = STATE.trades[i];
@@ -3895,6 +3921,123 @@ async function submitKyc(){
   }
   $('authScreen').classList.remove('hidden');
 })();
+
+// ── BINARY OPTIONS interface (2026-12-17, Bammi) ─────────────────────────────
+// Expert Option style. The user picks an expiry, a stake and UP or DOWN. The server fixes the entry
+// at the real market price and settles against the real price at expiry, so this side can lose.
+let binRun = null, binTimer = null, binDurSel = '1m', binBusy = false, binPayout = 85;
+let binDurs = [{ key: '30s', sec: 30 }, { key: '1m', sec: 60 }, { key: '5m', sec: 300 }, { key: '15m', sec: 900 }];
+function tradeSide(){ try { return localStorage.getItem('oat_side') === 'binary' ? 'binary' : 'crypto'; } catch(e){ return 'crypto'; } }
+function setSide(sd){
+  try { localStorage.setItem('oat_side', sd === 'binary' ? 'binary' : 'crypto'); } catch(e){}
+  if(binTimer){ clearInterval(binTimer); binTimer = null; }
+  go('trade');
+}
+function binErr(m){ const e = $('binErr'); if(e) e.textContent = m || ''; }
+function binPaintDurs(){
+  const box = $('binDurs'); if(!box) return;
+  box.innerHTML = binDurs.map(function(d){
+    return '<button type="button" class="sky-dur' + (d.key === binDurSel ? ' act' : '') + '" onclick="binPickDur(\'' + d.key + '\')">' + d.key + '</button>';
+  }).join('');
+}
+function binPickDur(k){ binDurSel = k; binPaintDurs(); }
+function binPaint(){
+  const pEl = $('binPrice'), cEl = $('binChg'), sEl = $('binSymLbl'), iEl = $('binIc'), pay = $('binPayout');
+  if(!ctCandles || !ctCandles.length){ if(pEl) pEl.textContent = '$--'; return; }
+  const live = ctCandles[ctCandles.length - 1];
+  const prev = ctCandles[Math.max(0, ctCandles.length - 2)];
+  const chg = ((live.c - prev.c) / prev.c) * 100;
+  if(sEl) sEl.textContent = ctSym + ' / USD';
+  if(iEl) iEl.textContent = ctSym.slice(0, 1);
+  if(pEl) pEl.textContent = '$' + Number(live.c).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: live.c < 1 ? 6 : 2 });
+  if(cEl){ cEl.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%'; cEl.classList.toggle('up', chg >= 0); }
+  if(pay) pay.textContent = 'Win payout +' + Number(binPayout) + '%';
+}
+function binShow(which){
+  ['binPanel', 'binActive', 'binResult'].forEach(function(id){ const e = $(id); if(e) e.classList.toggle('hidden', id !== which); });
+}
+function binShowPanel(){ binRun = null; if(binTimer){ clearInterval(binTimer); binTimer = null; } binShow('binPanel'); binPaint(); }
+async function binBoot(){
+  if(!U) return;
+  binPaintDurs(); binPaint();
+  if(!ctCandles || !ctCandles.length){ ctLoad().then(binPaint).catch(function(){}); }
+  if(binTimer){ clearInterval(binTimer); binTimer = null; }
+  binTimer = setInterval(function(){
+    if($('page-binary') && !$('page-binary').classList.contains('hidden')){
+      ctLoad().then(binPaint).catch(function(){});
+      if(binRun) binTick();
+    }
+  }, 2000);
+  try {
+    const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid));
+    const j = await r.json();
+    if(j && j.success){
+      if(j.durations && j.durations.length){ binDurs = j.durations; binPaintDurs(); }
+      if(j.payoutPct) binPayout = Number(j.payoutPct);
+      if(j.run) binBegin(j.run); else if(!binRun) binShowPanel();
+      binPaint();
+    }
+  } catch(e){ binShowPanel(); }
+}
+function binBegin(run){
+  binRun = run;
+  const a = $('binAmount'); if(a) a.value = '';
+  const d = $('binActiveDir');
+  if(d){ d.textContent = run.dir === 'down' ? 'DOWN' : 'UP'; d.className = 'bin-dir ' + (run.dir === 'down' ? 'down' : 'up'); }
+  const m = $('binActiveMeta');
+  if(m) m.textContent = fmtInCur(run.amount) + ' · entry ' + Number(run.entry).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' · payout +' + Number(run.pct) + '%';
+  binShow('binActive');
+  binTick();
+}
+function binTick(){
+  if(!binRun) return;
+  const left = Math.max(0, Math.ceil((Number(binRun.ends_at) - Date.now()) / 1000));
+  const c = $('binCount');
+  if(c){ const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0'); c.textContent = mm + ':' + ss; }
+  if(left <= 0) binSettle();
+}
+async function binStart(dir){
+  if(binBusy) return;
+  binErr('');
+  const v = parseFloat(($('binAmount').value || '').replace(/,/g, ''));
+  if(!v) return binErr('Enter an amount.');
+  if(v < 100) return binErr('Minimum is 100 USDT.');
+  binBusy = true;
+  const dd = binDurs.filter(function(x){ return x.key === binDurSel; })[0] || { sec: 60 };
+  const now = Date.now();
+  binBegin({ asset: ctSym, amount: v, dir: dir, entry: (ctCandles.length ? ctCandles[ctCandles.length - 1].c : 0),
+    pct: binPayout, sec: dd.sec, dur: binDurSel, started_at: now, ends_at: now + dd.sec * 1000 });
+  let r;
+  try { r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: ctSym, amount: v, duration: binDurSel, direction: dir }); }
+  catch(e){ r = { success: false, error: 'Could not start.' }; }
+  binBusy = false;
+  if(!r || !r.success){ binShowPanel(); return binErr((r && r.error) || 'Could not start.'); }
+  if(r.run) binBegin(r.run);
+  refreshState().catch(function(){});
+}
+async function binSettle(){
+  if(binBusy || !binRun) return;
+  binBusy = true;
+  let r;
+  try { r = await post('/api/oat-app/bin', { uid: U.uid, action: 'settle' }); }
+  catch(e){ r = { success: false }; }
+  binBusy = false;
+  if(!r || !r.success){ setTimeout(function(){ if(binRun) binSettle(); }, 900); return; }
+  const res = r.result || {};
+  binRun = null;
+  if(binTimer){ clearInterval(binTimer); binTimer = null; }
+  const t = $('binResT'), g = $('binResG'), m = $('binResM');
+  const out = res.result || 'tie';
+  if(t){ t.textContent = out === 'win' ? 'YOU WON' : (out === 'lost' ? 'YOU LOST' : 'DRAW, REFUNDED'); t.className = 'bin-res-t ' + out; }
+  if(g) g.textContent = (res.profit >= 0 ? '+' : '') + fmtInCur(Math.abs(res.profit) * (res.profit < 0 ? -1 : 1));
+  if(m) m.textContent = (res.dir === 'down' ? 'DOWN' : 'UP') + ' · entry ' + Number(res.entry).toLocaleString('en-US', { maximumFractionDigits: 2 }) +
+    ' → exit ' + Number(res.exit).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' · ' + fmtInCur(res.amount) + ' stake';
+  binShow('binResult');
+  refreshState().catch(function(){});
+}
+function binAgain(){ binShowPanel(); }
+function binReceipt(){ go('trade'); try { showTradeReceipt(0); } catch(e){} }
+
 setInterval(function(){ if(U) refreshState(); }, 60000);
 // Bammi, 2026-11-22 (recording): the bank SMS kept arriving before the "Withdrawal approved" card
 // because the app only looked every 60 seconds, then waited another 5 to 8 seconds. While a
