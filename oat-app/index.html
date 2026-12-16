@@ -1801,18 +1801,38 @@ async function ctBoot(){
   if(!U) return;
   ctPaintPairs();
   ctRenderActive();
-  try { const ar = await fetch('/api/oat-app/algo?uid=' + encodeURIComponent(U.uid)); const aj = await ar.json(); if(aj && aj.algo) STATE.algo = aj.algo; } catch(e) {}
-  ctAlgoRender();
-  skyLoad();
+  // Bammi, 2026-12-17: everything must be on screen the moment Trade opens. So paint the chips and
+  // the cached chart first, then let the network fill in the rest behind him.
+  skyPaintDurs();
+  skyEquiv();
+  const _cached = ctCacheRead();
+  if(_cached && !ctCandles.length){ ctCandles = _cached; }
   ctPaintBars();
+  ctDraw();
   ctBindZoom();
   ctEquiv();
+  // these two no longer block the first paint
+  fetch('/api/oat-app/algo?uid=' + encodeURIComponent(U.uid))
+    .then(function(r){ return r.json(); })
+    .then(function(aj){ if(aj && aj.algo){ STATE.algo = aj.algo; ctAlgoRender(); } })
+    .catch(function(){});
+  skyLoad();
   await ctLoad();
   if(ctTimer) clearInterval(ctTimer);
   ctTimer = setInterval(function(){
     if($('page-trade-crypto') && !$('page-trade-crypto').classList.contains('hidden')) ctLoad();
   }, 6000);
 }
+function ctCacheKey(){ return 'oat_ct_' + ctSym + '_' + ctItv; }
+function ctCacheRead(){
+  try {
+    const raw = localStorage.getItem(ctCacheKey()); if(!raw) return null;
+    const o = JSON.parse(raw); if(!o || !o.c || !o.c.length) return null;
+    if(Date.now() - (o.t || 0) > 6 * 3600 * 1000) return null;
+    return o.c;
+  } catch(e){ return null; }
+}
+function ctCacheWrite(c){ try { localStorage.setItem(ctCacheKey(), JSON.stringify({ t: Date.now(), c: c })); } catch(e){} }
 async function ctLoad(){
   try {
     const r = await fetch('/api/oat-app/chart?symbol=' + ctSym + '&interval=' + ctItv + '&limit=90');
@@ -1820,12 +1840,29 @@ async function ctLoad(){
     if(j && j.success && j.candles && j.candles.length){
       if(ctCandles.length) ctPrevClose = ctCandles[ctCandles.length - 1].c;
       ctCandles = j.candles;
+      ctCacheWrite(j.candles);
       ctDraw();
     }
   } catch(e){ /* keep the last chart on screen rather than blanking it */ }
 }
+function ctDrawSkeleton(){
+  const cv = $('ctChart'); if(!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth || 700, H = 330;
+  if(cv.width !== Math.floor(W * dpr)){ cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr); }
+  cv.style.height = H + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(127,142,166,0.18)'; ctx.lineWidth = 1;
+  for(let i = 1; i <= 4; i++){ const y = (H / 5) * i; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W - 66, y); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(127,142,166,0.75)';
+  ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('Loading chart', (W - 66) / 2, H / 2);
+}
 function ctDraw(){
-  const cv = $('ctChart'); if(!cv || !ctCandles.length) return;
+  const cv = $('ctChart'); if(!cv) return;
+  if(!ctCandles.length){ ctDrawSkeleton(); return; }
   const dpr = window.devicePixelRatio || 1;
   const W = cv.clientWidth || 700, H = 330;
   if(cv.width !== Math.floor(W * dpr)){ cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr); }
@@ -2013,7 +2050,18 @@ function skyEquiv(){
 }
 // Trade duration picker. The server owns the table (GET /api/oat-app/sky returns it); the client
 // only chooses a key, so it can neither invent a duration nor a payout.
-let skyDurList = [], skyDurSel = '1m';
+// Painted from this local copy on the first frame (Bammi, 2026-12-17: the screen looked blank while
+// the server answered). skyLoad replaces it with the server's own table as soon as it arrives.
+const ALGO_DUR_LOCAL = [
+  { key: '1m',  sec: 60,    pct: 5,  label: '1 minute'   },
+  { key: '5m',  sec: 300,   pct: 8,  label: '5 minutes'  },
+  { key: '15m', sec: 900,   pct: 12, label: '15 minutes' },
+  { key: '1h',  sec: 3600,  pct: 20, label: '1 hour'     },
+  { key: '4h',  sec: 14400, pct: 35, label: '4 hours'    },
+  { key: '12h', sec: 43200, pct: 55, label: '12 hours'   },
+  { key: '24h', sec: 86400, pct: 70, label: '24 hours'   }
+];
+let skyDurList = ALGO_DUR_LOCAL.slice(), skyDurSel = '1m';
 function skyDurLabelShort(d){
   if(d.sec < 3600) return Math.round(d.sec / 60) + 'm';
   return Math.round(d.sec / 3600) + 'h';
@@ -2208,8 +2256,9 @@ async function skyStart(){
   if(!r.success) return skyErr(r.error || 'Could not start.');
   window.SRV_OFFSET = (r.now || Date.now()) - Date.now();
   $('skyAmount').value = '';
-  await refreshState();
+  // start the run immediately; the balance refresh happens behind it so the tap never feels stuck
   skyBeginRun(r.run);
+  refreshState().catch(function(){});
 }
 async function skyClaim(){
   if(skyBusy) return; skyBusy = true;
