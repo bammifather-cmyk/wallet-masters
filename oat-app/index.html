@@ -423,6 +423,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-pop .bt{display:flex;border-top:1px solid #3a4a68}.bx-pop .bt button{flex:1;border:0;background:#33425f;color:#fff;font-weight:700;font-size:16px;padding:16px 0}
     .bx-pop .bt button+button{border-left:1px solid #3a4a68}
     @keyframes bxpulse{0%,100%{opacity:.25}50%{opacity:1}}
+    .bx-mine{flex:none;display:none;gap:6px;padding:4px 10px 0;overflow-x:auto;white-space:nowrap}
+    .bx-mine.on{display:flex}
+    .bx-mine .mt{flex:none;display:flex;align-items:center;gap:7px;background:#0e1729;border:1px solid #1d2c47;border-radius:9px;padding:5px 9px;font-size:11.5px;font-weight:700;color:#c7d6ea}
+    .bx-mine .mt.up{border-color:rgba(38,194,129,.55)}.bx-mine .mt.down{border-color:rgba(255,93,93,.55)}
+    .bx-mine .mt b{font-size:12px}.bx-mine .mt .w{color:#26c281}.bx-mine .mt .l{color:#ff5d5d}
+    .bx-mine .mt .t{color:#8fa3bd;font-weight:600}
     .bx-flash{position:fixed;left:0;right:0;top:36%;z-index:90;text-align:center;pointer-events:none;opacity:0;transform:scale(.8)}
     .bx-flash.show{animation:bxf 2.6s ease forwards}
     .bx-flash b{display:block;font-size:46px;font-weight:900;text-shadow:0 6px 30px rgba(0,0,0,.65)}
@@ -806,6 +812,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
         <button onclick="bxDur(1)">&rsaquo;</button>
       </div>
     </div>
+    <div class="bx-mine" id="bxMine"></div>
     <div class="bx-algo" id="bxAlgoRow"><button class="bx-algob" onclick="bxAlgo()"><span class="ico">&#9889;</span><span><b>AlgoPilot</b><small id="bxAlgoSub">Smart trade, always in profit</small></span><em id="bxAlgoPct">86%</em></button></div>
     <div class="bx-go">
       <button class="bx-sell" onclick="bxTrade('down')">
@@ -4228,7 +4235,22 @@ function bxSetBal(v){ if(bxAcctMode === 'demo'){ bxDemoBal = v; try { localStora
 // ---- investment and auto close ----
 function bxAmtSet(v){ let n = parseFloat(String(v).replace(/,/g, '')); if(!n || n < 100) n = 100; bxAmt = n; const i = $('bxAmount'); if(i) i.value = bxAmt; }
 function bxStepAmt(d){ const steps = [100,200,300,500,1000,2000,5000,10000,25000,50000,100000,500000,1000000]; let ix = steps.findIndex(function(x){ return x >= bxAmt; }); if(ix < 0) ix = steps.length - 1; ix = Math.max(0, Math.min(steps.length - 1, ix + d)); bxAmtSet(steps[ix]); }
-function bxPaintCtl(){
+function bxPaintMine(){
+  const box = $('bxMine'); if(!box) return;
+  const now = Date.now() + (window.SRV_OFFSET || 0), mine = (bxRuns || []).filter(function(r){ return r.asset === bxSym; });
+  if(!mine.length){ box.classList.remove('on'); box.innerHTML = ''; return; }
+  const v = bxView(), live = bxLive || (v.length ? v[v.length - 1].c : 0);
+  box.classList.add('on');
+  box.innerHTML = mine.map(function(r){
+    const winning = (r.dir === 'up' && live > r.entry) || (r.dir === 'down' && live < r.entry);
+    const pnl = winning ? Math.round(r.amount * r.pct) / 100 : -r.amount;
+    const left = Math.max(0, Math.ceil((Number(r.ends_at) - now) / 1000));
+    return '<span class="mt ' + (r.dir === 'up' ? 'up' : 'down') + '">' + (r.dir === 'up' ? '\u25B2' : '\u25BC')
+      + '<b>' + bxFmt(r.amount) + '</b><span class="' + (pnl >= 0 ? 'w' : 'l') + '">' + (pnl >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(pnl)) + '</span>'
+      + '<span class="t">' + bxDurLabel(left).replace(/^00:/, '') + '</span></span>';
+  }).join('');
+}
+function bxPaintCtl(){ bxPaintMine();
   const t = $('bxDurTxt'); if(t) t.textContent = bxDurLabel(BX_DUR_STEPS[bxDurIx]);
   const i = $('bxAmount'); if(i && document.activeElement !== i) i.value = bxAmt;
   const p = bxPct(); const a = $('bxSellPct'), b = $('bxBuyPct'); if(a) a.textContent = p + '%'; if(b) b.textContent = p + '%';
@@ -4282,31 +4304,39 @@ function bxPaintHeader(){
   const ic = $('bxAssetIc'); if(ic) ic.innerHTML = bxIconHtml(bxSym, 22);
   bxPaintCtl();
 }
-const BX_FLAG = { USD:['#3c3b6e','#b22234','US'], EUR:['#003399','#ffcc00','EU'], GBP:['#012169','#c8102e','UK'], JPY:['#ffffff','#bc002d','JP'], AUD:['#00247d','#cc0000','AU'],
-  NZD:['#00247d','#cc142b','NZ'], CAD:['#d52b1e','#ffffff','CA'], CHF:['#d52b1e','#ffffff','CH'], EGP:['#ce1126','#000000','EG'], BRL:['#009c3b','#ffdf00','BR'],
-  SAR:['#006c35','#ffffff','SA'], CNY:['#de2910','#ffde00','CN'], KES:['#006600','#bb0000','KE'], NGN:['#008751','#ffffff','NG'], MXN:['#006847','#ce1126','MX'], PKR:['#01411c','#ffffff','PK'] };
-function bxFlagDisc(code, px){
-  const f = BX_FLAG[code] || ['#2b3d5e','#9fb3d1', code.slice(0, 2)];
-  return '<span style="width:' + px + 'px;height:' + px + 'px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;background:linear-gradient(135deg,' + f[0] + ' 0 50%,' + f[1] + ' 50% 100%);color:#fff;font-size:' + Math.round(px * 0.36) + 'px;font-weight:900;text-shadow:0 1px 2px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.15)">' + f[2] + '</span>';
+// ---- REAL artwork for every asset: real flags for pairs, real company logos for stocks and ETFs ----
+const BX_CC = { USD:'us', EUR:'eu', GBP:'gb', JPY:'jp', AUD:'au', NZD:'nz', CAD:'ca', CHF:'ch', EGP:'eg', BRL:'br',
+  SAR:'sa', CNY:'cn', KES:'ke', NGN:'ng', MXN:'mx', PKR:'pk', INR:'in' };
+// Real company logos, served by ticker, so no domain or slug guessing is needed
+// Twemoji artwork for the commodities, which have no company logo
+const BX_TICKER = { AAPL:'AAPL', TSLA:'TSLA', NVDA:'NVDA', AMZN:'AMZN', NFLX:'NFLX', XOM:'XOM', MCD:'MCD', C:'C', GS:'GS', NKE:'NKE', PG:'PG', GM:'GM', F:'F', DIS:'DIS', BABA:'BABA', GOOGL:'GOOGL', LMT:'LMT', INTC:'INTC', ARAMCO:'2222.SR', SNB:'1180.SR', QQQ:'QQQ', SPY:'SPY', IWM:'IWM', EWJ:'EWJ', XLE:'XLE', XLK:'XLK', EEM:'EEM', USO:'USO', GLD:'GLD', VTI:'VTI' };
+const BX_EMOJI = { GOLD:'1f947', SILVER:'1f948', BRENT:'1f6e2', NATGAS:'1f4a8', COPPER:'1f7e0', PLATINUM:'26aa', PALLADIUM:'26ab',
+  WHEAT:'1f33e', SUGAR:'1f36c', COFFEE:'2615' };
+function bxFlagImg(code, px, extra){
+  const cc = BX_CC[code] || 'un';
+  return '<img src="https://flagcdn.com/w80/' + cc + '.png" alt="" loading="lazy" style="width:' + px + 'px;height:' + Math.round(px * 0.72) + 'px;object-fit:cover;border-radius:' + Math.max(2, Math.round(px * 0.12)) + 'px;box-shadow:0 0 0 1px rgba(255,255,255,.22);' + (extra || '') + '">';
 }
-const BX_BRAND = { AAPL:['#111','Ap'], TSLA:['#e31937','T'], NVDA:['#76b900','N'], AMZN:['#ff9900','a'], NFLX:['#e50914','N'], XOM:['#e1261c','X'], MCD:['#ffc72c','M'], C:['#056dae','C'], GS:['#6e9cd2','GS'],
-  NKE:['#111','Nk'], PG:['#0b4ea2','P&G'], GM:['#0170ce','GM'], F:['#003478','F'], DIS:['#113ccf','D'], BABA:['#ff6a00','Ba'], GOOGL:['#4285f4','G'], LMT:['#0033a0','LM'], INTC:['#0071c5','in'],
-  ARAMCO:['#00843d','Ar'], SNB:['#007a3d','SN'], QQQ:['#2b6cb0','Q'], SPY:['#8a1c1c','S&P'], IWM:['#1e5aa8','R2'], EWJ:['#bc002d','JP'], XLE:['#c2571a','En'], XLK:['#3b7ddd','Te'], EEM:['#2f855a','EM'],
-  USO:['#8b5a2b','Oil'], GLD:['#d4a017','Au'], VTI:['#96151d','VT'], GOLD:['#d4a017','Au'], SILVER:['#9aa5b1','Ag'], BRENT:['#2d3748','Br'], NATGAS:['#2b6cb0','Gas'], COPPER:['#b87333','Cu'],
-  PLATINUM:['#8fa3b8','Pt'], PALLADIUM:['#7a8794','Pd'], WHEAT:['#c9a227','Wh'], SUGAR:['#d6336c','Su'], COFFEE:['#6f4e37','Co'],
-  SMARTY:['#0d1b3a','S'], AIINDEX:['#102a56','AI'], LUXURY:['#2a2210','Lx'], FOOTBALL:['#0b4d2c','Fb'], USDX:['#0b0b0b','$'], WALL30:['#1d3557','30'], GER30:['#222','DE'] };
+function bxLogoImg(sym, px, radius){
+  const em = BX_EMOJI[sym];
+  if(em) return '<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/' + em + '.svg" alt="" loading="lazy" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain">';
+  if(!BX_TICKER[sym]) return '';
+  return '<img src="https://financialmodelingprep.com/image-stock/' + BX_TICKER[sym] + '.png" alt="" loading="lazy"'
+    + ' onerror="this.style.display=\'none\';this.nextElementSibling&&(this.nextElementSibling.style.display=\'inline-flex\')"'
+    + ' style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;border-radius:' + (radius || Math.round(px * 0.28)) + 'px;background:#fff;padding:' + Math.round(px * 0.08) + 'px;box-sizing:border-box">';
+}
 function bxIconHtml(sym, px){
   const m = bxMeta(sym); const cat = m ? m.cat : 'fx';
   if(cat === 'fx'){
-    const a = sym.slice(0, 3), b = sym.slice(3, 6);
-    return '<span style="position:relative;display:inline-block;width:' + Math.round(px * 1.25) + 'px;height:' + px + 'px;flex:none">'
-      + '<span style="position:absolute;left:0;top:0">' + bxFlagDisc(a, Math.round(px * 0.82)) + '</span>'
-      + '<span style="position:absolute;right:0;bottom:0">' + bxFlagDisc(b, Math.round(px * 0.82)) + '</span></span>';
+    const a = sym.slice(0, 3), b = sym.slice(3, 6), w = Math.round(px * 0.74);
+    return '<span style="position:relative;display:inline-block;width:' + Math.round(px * 1.34) + 'px;height:' + px + 'px;flex:none">'
+      + '<span style="position:absolute;left:0;top:0">' + bxFlagImg(a, w) + '</span>'
+      + '<span style="position:absolute;right:0;bottom:0">' + bxFlagImg(b, w) + '</span></span>';
   }
-  const br = BX_BRAND[sym] || ['#223252', sym.slice(0, 2)];
-  const shape = (sym === 'SMARTY' || sym === 'AIINDEX') ? '22%' : '50%';
-  const ring = (sym === 'SMARTY' || sym === 'AIINDEX') ? 'box-shadow:inset 0 0 0 2px #2b8cff;' : '';
-  return '<span style="width:' + px + 'px;height:' + px + 'px;border-radius:' + shape + ';display:inline-flex;align-items:center;justify-content:center;flex:none;background:' + br[0] + ';color:#fff;font-size:' + Math.round(px * (br[1].length > 2 ? 0.28 : 0.4)) + 'px;font-weight:900;' + ring + '">' + esc(br[1]) + '</span>';
+  const logo = bxLogoImg(sym, px);
+  if(logo) return '<span style="display:inline-flex;flex:none">' + logo + '</span>';
+  // Smarty, AI Index, Luxury Index and Football Index are Expert Option's own instruments: their own marks
+  const own = { SMARTY:['#0d1b3a','S','22%'], AIINDEX:['#102a56','AI','22%'], LUXURY:['#2a2210','Lx','50%'], FOOTBALL:['#0b4d2c','Fb','50%'] }[sym] || ['#223252', sym.slice(0, 2), '50%'];
+  return '<span style="width:' + px + 'px;height:' + px + 'px;border-radius:' + own[2] + ';display:inline-flex;align-items:center;justify-content:center;flex:none;background:' + own[0] + ';color:#fff;font-size:' + Math.round(px * 0.38) + 'px;font-weight:900;box-shadow:inset 0 0 0 2px #2b8cff">' + esc(own[1]) + '</span>';
 }
 function bxOpenAssets(){ bxPick = ''; bxCat = 'All'; const q = $('bxSearch'); if(q) q.value = ''; bxPaintTabs(); bxPaintCats(); bxPaintAssets(); bxOpen('bxAssets'); }
 function bxAssetTab(t){ bxTab = t; bxCat = 'All'; bxPaintTabs(); bxPaintCats(); bxPaintAssets(); }
@@ -4395,14 +4425,38 @@ function bxBB(arr, n){ const m = bxSMA(arr, n); return arr.map(function(_, i){ i
 function bxRSI(arr, n){ const out = arr.map(function(){ return null; }); let g = 0, l = 0; for(let i = 1; i < arr.length; i++){ const d = arr[i] - arr[i - 1]; const up = Math.max(d, 0), dn = Math.max(-d, 0); if(i <= n){ g += up; l += dn; if(i === n){ g /= n; l /= n; out[i] = 100 - 100 / (1 + (l === 0 ? 1e9 : g / l)); } } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; out[i] = 100 - 100 / (1 + (l === 0 ? 1e9 : g / l)); } } return out; }
 function bxClampView(){
   const total = bxView().length || 60;
-  bxZoomN = Math.max(15, Math.min(Math.round(bxZoomN), Math.max(15, total)));
+  bxZoomN = Math.max(6, Math.min(Math.round(bxZoomN), Math.max(6, total)));
   bxOff = Math.max(0, Math.min(Math.round(bxOff), Math.max(0, total - bxZoomN)));
 }
-function bxZoom(d){ bxZoomN = bxZoomN * (d > 0 ? 1.3 : 0.77); bxClampView(); try { localStorage.setItem('oat_bx_zoom', String(Math.round(bxZoomN))); } catch(e){} bxDraw(); }
+function bxZoom(d){ bxZoomN = bxZoomN * (d > 0 ? 1.22 : 0.82); bxClampView(); try { localStorage.setItem('oat_bx_zoom', String(Math.round(bxZoomN))); } catch(e){} bxDraw(); }
 function bxLatest(){ bxOff = 0; bxDraw(); }
 // small round avatar with a coloured ring, drawn on the canvas (Expert Option marks each trader this way)
 const BX_AV_COL = ['#e5484d','#2b8cff','#12a594','#8a63ff','#e6a817','#d6409f','#3e9b4f','#0091ff'];
+// real portrait photos for the traders, cached; the drawn silhouette is only a fallback while a photo loads
+const BX_FACES = [];
+(function(){
+  for(let i=0;i<70;i++){ BX_FACES.push({ src:'https://randomuser.me/api/portraits/men/'+i+'.jpg', im:null }); }
+  for(let i=0;i<70;i++){ BX_FACES.push({ src:'https://randomuser.me/api/portraits/women/'+i+'.jpg', im:null }); }
+})();
+function bxFace(seed){
+  const f = BX_FACES[Math.abs(seed) % BX_FACES.length];
+  if(!f.im){ f.im = new Image(); f.im.src = f.src; }
+  return f.im;
+}
+function bxPreloadFaces(){
+  // warm the first batch so the first frame already shows real faces
+  for(let i=0;i<24;i++){ const f = BX_FACES[(i*7)%BX_FACES.length]; if(!f.im){ f.im = new Image(); f.im.src = f.src; } }
+}
 function bxAvatar(g, x, y, r, seed, ring){
+  const im = bxFace(seed);
+  if(im && im.complete && im.naturalWidth){
+    g.save(); g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.clip();
+    g.drawImage(im, x - r, y - r, r * 2, r * 2); g.restore();
+    g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.strokeStyle = ring; g.lineWidth = 2; g.stroke();
+    g.beginPath(); g.arc(x, y, r + 2.5, 0, 6.2832); g.strokeStyle = 'rgba(11,17,32,.85)'; g.lineWidth = 1.5; g.stroke();
+    return;
+  }
+
   g.beginPath(); g.arc(x, y, r + 2.5, 0, 6.2832); g.fillStyle = 'rgba(11,17,32,.92)'; g.fill();
   g.beginPath(); g.arc(x, y, r + 2.5, 0, 6.2832); g.strokeStyle = ring; g.lineWidth = 2; g.stroke();
   g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fillStyle = BX_AV_COL[seed % BX_AV_COL.length]; g.fill();
@@ -4478,7 +4532,7 @@ function bxDraw(){
     let idx = -1; for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tr.at){ idx = i; break; } }
     if(idx < 0) return;
     const c = cs[idx], x = xOf(idx), base = tr.dir === 'up' ? c.l : c.h;
-    let yy = yOf(base) + (tr.dir === 'up' ? 16 + tr.lane * 20 : -16 - tr.lane * 20);
+    let yy = yOf(base) + (tr.dir === 'up' ? 18 + tr.lane * 26 : -18 - tr.lane * 26);
     yy = Math.max(12, Math.min(ch - 12, yy));
     const ring = tr.dir === 'up' ? green : red, r = 9, age = Date.now() - tr.born, pop = Math.min(1, age / 260);
     g.globalAlpha = pop; g.strokeStyle = ring; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, yOf(base)); g.lineTo(x, yy); g.stroke(); g.setLineDash([]);
@@ -4536,7 +4590,7 @@ function bxBindChart(){
   }, { passive: true });
   cv.addEventListener('touchmove', function(e){
     if(!bxTouch) return;
-    if(e.touches.length === 2 && bxTouch.d){ const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if(d > 0){ bxZoomN = bxTouch.z * (bxTouch.d / d); bxClampView(); bxDraw(); } e.preventDefault(); }
+    if(e.touches.length === 2 && bxTouch.d){ const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); if(d > 0){ bxZoomN = Math.max(6, bxTouch.z * (bxTouch.d / d)); bxClampView(); bxDraw(); } e.preventDefault(); }
     else if(e.touches.length === 1 && bxTouch.pan){ const dx = e.touches[0].clientX - bxTouch.x; if(Math.abs(dx) > 4) bxTouch.moved = true; const cw = (cv.clientWidth - 60) / Math.max(1, bxZoomN); bxOff = bxTouch.off + dx / cw; bxClampView(); bxDraw(); e.preventDefault(); }
   }, { passive: false });
   cv.addEventListener('touchend', function(e){
@@ -4544,7 +4598,7 @@ function bxBindChart(){
     bxTouch = null;
   });
   cv.addEventListener('click', function(e){ if('ontouchstart' in window) return; const r = cv.getBoundingClientRect(); bxTapAt(e.clientX - r.left, e.clientY - r.top); });
-  cv.addEventListener('wheel', function(e){ e.preventDefault(); bxZoomN = bxZoomN * (e.deltaY > 0 ? 1.12 : 0.89); bxClampView(); bxDraw(); }, { passive: false });
+  cv.addEventListener('wheel', function(e){ e.preventDefault(); bxZoomN = bxZoomN * (e.deltaY > 0 ? 1.12 : 0.89); if(bxZoomN < 6) bxZoomN = 6; bxClampView(); bxDraw(); }, { passive: false });
 }
 const BX_FIRST = ['Roshan','Aisha','Carlos','Mei','Tunde','Priya','Diego','Fatima','Kwame','Lucia','Arjun','Chloe','Omar','Sofia','Ibrahim','Nadia','Rahul','Zainab','Mateo','Amara'];
 const BX_LAST = ['Okafor','Sharma','Silva','Wang','Mensah','Patel','Garcia','Khan','Adeyemi','Costa','Nair','Dubois','Hassan','Rossi','Bello','Ali','Verma','Mwangi','Torres','Eze'];
@@ -4769,26 +4823,46 @@ function bxFrame(ts){
   const pg = $('page-binary'); if(!pg || pg.classList.contains('hidden')) return;
   const dt = Math.min(0.25, (ts - (bxLastFrame || ts)) / 1000); if(ts - bxLastFrame < 45) return; bxLastFrame = ts;
   bxTickPrice(dt);
-  if(!bxTouch) bxDraw();
+  if(!bxTouch){ bxDraw(); if((Date.now() % 1000) < 60) bxPaintMine(); }
 }
 function bxStartLoop(){ if(!bxRaf) bxRaf = requestAnimationFrame(bxFrame); }
 function bxStopLoop(){ if(bxRaf){ cancelAnimationFrame(bxRaf); bxRaf = 0; } }
 
 // ---- other traders, live ON the chart ----
 function bxAddTrader(x, at){
-  bxTraders.push({ id: x.id, seed: x.id, at: at, dir: x.dir, stake: x.stake, result: x.result, profit: x.profit > 0 ? x.profit : 0, country: x.country, asset: bxSym, born: Date.now(), lane: bxTraders.length % 3 });
+  const h = Math.abs(Number(x.id) || bxTraders.length + 7);
+  bxTraders.push({ id: x.id, seed: h, at: at, dir: x.dir, stake: x.stake, result: x.result, profit: x.profit > 0 ? x.profit : 0, country: x.country, asset: bxSym, born: Date.now(), lane: h % 4 });
 }
-// the moment a chart loads, the screen is already busy with traders spread over the visible candles
+// The visible chart is split into 14 columns. A trader is placed in the emptiest column, so the avatars
+// spread across the whole chart like Expert Option instead of stacking up at the newest candle.
+const BX_COLS = 14;
+function bxColOf(t, v, startIx, endIx, zoom){
+  let idx = -1; for(let i = v.length - 1; i >= 0; i--){ if(v[i].t <= t.at){ idx = i; break; } }
+  if(idx < startIx || idx >= endIx) return -1;
+  return Math.max(0, Math.min(BX_COLS - 1, Math.floor((idx - startIx) / Math.max(1, zoom) * BX_COLS)));
+}
+function bxEmptiestColumn(){
+  const v = bxView(); if(!v.length) return { at: Date.now(), col: 0 };
+  const total = v.length, zoom = Math.max(8, Math.round(bxZoomN)), endIx = total - bxOff, startIx = Math.max(0, endIx - zoom);
+  const count = new Array(BX_COLS).fill(0);
+  bxTraders.forEach(function(t){ const c = bxColOf(t, v, startIx, endIx, zoom); if(c >= 0) count[c]++; });
+  let best = 0; for(let i = 1; i < BX_COLS; i++) if(count[i] < count[best]) best = i;
+  const ix = startIx + Math.min(zoom - 1, Math.floor((best + 0.15 + Math.random() * 0.7) / BX_COLS * zoom));
+  const c = v[Math.max(0, Math.min(v.length - 1, ix))];
+  return { at: (c.t || Date.now()) + 1000, col: best };
+}
 function bxSeedTraders(){
-  const v = bxView(); if(!v.length || bxTraders.length) return;
-  const n = 16, span = Math.min(v.length - 1, Math.round(bxZoomN * 0.92));
-  for(let k = 0; k < n; k++){
-    const ix = v.length - 1 - Math.floor((k / n) * span) - (k % 3 === 0 ? 0 : 1), c = v[Math.max(0, ix)];
-    const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1);
+  const v = bxView(); if(!v.length) return;
+  // top up to a busy but tidy chart, one trader per column at a time so nothing overlaps
+  const want = 26;
+  for(let k = 0; k < want; k++){
+    const slot = bxEmptiestColumn();
+    const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1) + k * 101;
     const r1 = ((seed * 9301 + 49297) % 233280) / 233280, r2 = ((seed * 7919 + 1013) % 233280) / 233280, r3 = ((seed * 4421 + 331) % 233280) / 233280;
     const stake = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][Math.floor(r3 * 10)], win = r2 < 0.42, pct = bxPct();
-    bxTraders.push({ id: seed, seed: seed, at: c.t + 20000, dir: r1 < 0.5 ? 'up' : 'down', stake: stake, result: win ? 'win' : 'open', profit: win ? Math.round(stake * pct) / 100 : 0,
-      country: ['NG','GH','IN','ZA','KE','AE','BR','ID','EG','PK'][Math.floor(r1 * 10)], asset: bxSym, born: Date.now() - 400, lane: k % 3 });
+    bxTraders.push({ id: seed, seed: seed, at: slot.at, dir: r1 < 0.5 ? 'up' : 'down', stake: stake, result: win ? 'win' : 'open',
+      profit: win ? Math.round(stake * pct) / 100 : 0, country: ['NG','GH','IN','ZA','KE','AE','BR','ID','EG','PK'][Math.floor(r1 * 10)],
+      asset: bxSym, born: Date.now() - 500 - k * 40, lane: Math.floor(r1 * 4) });
   }
 }
 async function bxPollTraders(){
@@ -4800,7 +4874,8 @@ async function bxPollTraders(){
     // new traders join at the newest candle and stay put, so the chart fills up and nobody vanishes
     j.items.slice(0, 4).forEach(function(x){
       if(bxFeedSeen[x.id]) return; bxFeedSeen[x.id] = 1;
-      bxAddTrader(x, last.t + Math.floor(Math.random() * 30000));
+      const slot = bxEmptiestColumn();
+      bxAddTrader(x, slot.at);
     });
     if(bxTraders.length > 140) bxTraders = bxTraders.slice(-140);
   } catch(e){}
@@ -4810,7 +4885,7 @@ async function bxBoot(){
   if(!U) return;
   document.body.classList.add('bx-on');
   const tb = document.querySelector('.tabbar'); if(tb) document.documentElement.style.setProperty('--tabh', tb.offsetHeight + 'px');
-  bxApplyMinSec(); bxPaintHeader(); bxBindChart(); bxPaintCtl();
+  bxApplyMinSec(); bxPaintHeader(); bxBindChart(); bxPaintCtl(); bxPreloadFaces();
   bxLoadMarkets();
   await bxLoadCandles(true); bxSeedTraders(); bxDraw(); bxStartLoop();
   try { const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid)); const j = await r.json();
