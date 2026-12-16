@@ -3308,6 +3308,16 @@ function fmtRcptTime(ts){
 }
 // Bammi, 2026-11-23: only the 24 hour trade is 2x. Quick trades return +20% (1 min) or +50% (5 min).
 function tradePayoutLabel(t){
+  // The label must state what the trade ACTUALLY paid. It used to guess from the duration, so an
+  // algorithm trade of 1 minute paying 5 percent was labelled 'Payout (+20%)' on a branded receipt,
+  // which misstates money. The real percentage comes from the trade's own figures.
+  const amt = Number(t.amount) || 0, pay = Number(t.payout_amount) || 0;
+  if(amt > 0 && pay > 0){
+    const pct = (pay / amt - 1) * 100;
+    if(Math.abs(pct - 100) < 0.05) return 'Payout (2x)';
+    const shown = Math.abs(pct - Math.round(pct)) < 0.05 ? String(Math.round(pct)) : pct.toFixed(1);
+    return 'Payout (+' + shown + '%)';
+  }
   const ms = Number(t.ends_at) - Number(t.started_at);
   if(ms <= 90000) return 'Payout (+20%)';
   if(ms <= 330000) return 'Payout (+50%)';
