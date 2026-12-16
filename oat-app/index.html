@@ -1509,6 +1509,30 @@ function enterApp(){
   $('app').classList.remove('hidden');
   $('tabbar').classList.remove('hidden');
   go('home'); refreshState();
+  ctWarm();
+}
+// Warm the chart the moment the app opens, not when he taps Trade. Bammi, 2026-12-17: entering Trade
+// must never show a loading state. This paints the saved chart straight away and refreshes it in the
+// background, so by the time he opens Trade the real candles and price are already there.
+function ctWarm(){
+  try{
+    if(typeof ctCacheRead === 'function'){
+      const c = ctCacheRead();
+      if(c && c.length && (!ctCandles || !ctCandles.length)) ctCandles = c;
+    }
+  }catch(e){}
+  try{
+    fetch('/api/oat-app/chart?symbol=' + ctSym + '&interval=' + ctItv + '&limit=90')
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(j && j.success && j.candles && j.candles.length){
+          ctCandles = j.candles;
+          try{ if(typeof ctCacheWrite === 'function') ctCacheWrite(j.candles); }catch(e){}
+          const pg = $('page-trade-crypto');
+          if(pg && !pg.classList.contains('hidden')) ctDraw();
+        }
+      }).catch(function(){});
+  }catch(e){}
 }
 
 /* ── Crypto trading screen (2026-12-14) ──────────────────────────────────────
@@ -1858,7 +1882,8 @@ function ctDrawSkeleton(){
   for(let i = 1; i <= 4; i++){ const y = (H / 5) * i; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W - 66, y); ctx.stroke(); }
   ctx.fillStyle = 'rgba(127,142,166,0.75)';
   ctx.font = '12px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('Loading chart', (W - 66) / 2, H / 2);
+  // no loading wording on the chart: the grid alone holds the space
+  void 0;
 }
 function ctDraw(){
   const cv = $('ctChart'); if(!cv) return;
@@ -1883,7 +1908,9 @@ function ctDraw(){
   const endIx = total - ctOffset;
   // While a trade runs we show fewer candles, so each one is tall like the real chart he compares with.
   // Before this, 90 real candles plus the run were squeezed into the width and every candle looked short.
-  const _zoom = _ov ? Math.min(ctZoom, 46) : ctZoom;
+  // The chart never zooms itself. Bammi, 2026-12-17: he did not zoom it, yet it zoomed by itself when
+  // a trade began, because a run forced a 46 candle window. The zoom now stays exactly where he set it.
+  const _zoom = ctZoom;
   const startIx = Math.max(0, endIx - _zoom);
   const cs = _src.slice(startIx, endIx);
   if(!cs.length) return;
