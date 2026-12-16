@@ -5161,13 +5161,31 @@ function bxShowCard(){
 
 // ---- trade sounds, in the style of Pocket Option: a soft click when a deal opens, a bright rising chime on a win,
 // a low two note tone on a loss. Uses the same Web Audio context as the other chimes, so no file is needed. ----
+// ---- POCKET OPTION'S OWN WIN SOUND. Bammi: "Their own sounds is exactly what I need", and the real one rings
+// ONCE, not twice. This is a single strike cut out of a real Pocket Option winning session (its background was
+// digital silence, the chime 423x above it, nothing else within 7 seconds), trimmed to its own ring, faded and
+// levelled to -3 dBFS, then encoded to a 2.2 KB mp3 and inlined here so there is no request to make and no asset
+// to host. If the clip cannot play for any reason the synth below still rings ONCE.
+var BX_WIN_SRC = 'data:audio/mpeg;base64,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';
+var bxWinAudio = null;
+function bxWinReady(){
+  if(bxWinAudio) return bxWinAudio;
+  try{ bxWinAudio = new Audio(BX_WIN_SRC); bxWinAudio.preload = 'auto'; bxWinAudio.volume = 1; }catch(e){ bxWinAudio = null; }
+  return bxWinAudio;
+}
+function bxWinPlay(){
+  const a = bxWinReady(); if(!a) return false;
+  try{ a.currentTime = 0; const pr = a.play(); if(pr && pr.catch) pr.catch(function(){}); return true; }catch(e){ return false; }
+}
+try{ bxWinReady(); }catch(e){}
+
 function bxSound(kind){
   try{
     let ctx = window._wdAudio;
     if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC(); window._wdAudio = ctx; }
     if(ctx.state === 'suspended') ctx.resume().catch(function(){});
     const t0 = ctx.currentTime + 0.01;
-    if(kind === 'win'){ bxWinSound(ctx, t0); return; }
+    if(kind === 'win'){ if(bxWinPlay()) return; bxWinSound(ctx, t0); return; }   // their own clip first, synth only as a fallback
     const notes = kind === 'open' ? [[880, 0, 'sine', 0.22, 0.16], [1175, 0.07, 'sine', 0.18, 0.2]]
       : kind === 'win' ? [[659, 0, 'triangle', 0.3, 0.45], [880, 0.1, 'triangle', 0.3, 0.45], [1175, 0.2, 'triangle', 0.32, 0.6], [1568, 0.32, 'sine', 0.2, 0.7]]
       : kind === 'lose' ? [[392, 0, 'sawtooth', 0.12, 0.4], [294, 0.16, 'sawtooth', 0.12, 0.55]]
@@ -5213,8 +5231,7 @@ function bxWinSound(ctx, t0){
       });
     });
   };
-  strike(0.00, 0.42, 0.50);        // the first hit
-  strike(0.50, 0.55, 0.62);        // the second hit, a little louder, carries the tail
+  strike(0.00, 0.60, 0.62);        // ONE strike: the real Pocket Option chime rings once, so the fallback must too
 }
 // ---- the live engine: the price keeps moving between fetches, the screen redraws every frame ----
 // AlgoPilot guided path: the very same function the server settles on (algoGuide in bot.js), so the line the user
