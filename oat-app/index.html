@@ -5074,7 +5074,14 @@ function bxDrawDealPath(g, W, H, P, dir, amount, opts){
   g.strokeStyle = '#2b9bff'; g.lineWidth = opts.lw || 2.4; g.lineJoin = 'round'; g.beginPath(); P.pts.forEach(function(p, i){ const px = xx(p.t), py = y(p.v); if(i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke();
   // entry line in the deal colour, the stake badge at the entry, and the orange close line
   const col = dir === 'up' ? '#26c281' : '#ff5d5d', ye = y(P.ent), xs = xx(P.t0), xe = xx(P.t1);
-  if(opts.clean){ return; }
+  if(opts.clean){
+    // Share card: his reference shows exactly two thin rules and no marker or badge.
+    // The entry rule runs in the deal colour (green for BUY, red for SELL) from the entry to the close;
+    // the close is a thin vertical line in the orange-yellow his own app draws.
+    g.strokeStyle = col; g.lineWidth = opts.rule || 1.6; g.beginPath(); g.moveTo(0, ye); g.lineTo(xe, ye); g.stroke();
+    g.strokeStyle = 'rgba(255,184,64,.95)'; g.lineWidth = opts.rule || 1.6; g.beginPath(); g.moveTo(xe, 0); g.lineTo(xe, ph); g.stroke();
+    return { ye: ye, xs: xs, xe: xe };
+  }
   g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xs, ye); g.lineTo(pw, ye); g.stroke();
   g.strokeStyle = 'rgba(255,170,40,.95)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(xe, 0); g.lineTo(xe, ph); g.stroke();
   const br = opts.br || 10; g.beginPath(); g.arc(xs, ye, br, 0, 6.2832); g.fillStyle = col; g.fill();
@@ -5205,28 +5212,48 @@ async function bxDealReceipt(tradeId){
     g.beginPath(); g.moveTo(chX + chW, chY); g.lineTo(chX + chW, chY + chH); g.stroke();
     const cv2 = document.createElement('canvas'); cv2.width = chW; cv2.height = chH;
     const g2 = cv2.getContext('2d');
-    bxDrawDealPath(g2, chW, chH, P, x.direction, Number(x.amount), { fs: 18, fs2: 18, lw: 3.4, br: 0, axis: 0, footer: 0, clean: true });
+    const geo = bxDrawDealPath(g2, chW, chH, P, x.direction, Number(x.amount), { fs: 18, fs2: 18, lw: 3.4, br: 0, axis: 0, footer: 0, clean: true, rule: 1.8 });
     g.drawImage(cv2, chX, chY);
     // the single green stake box, at the entry point
     const bt = '$' + bxFmt(Number(x.amount));
     g.font = 'bold 16px sans-serif'; const bw = g.measureText(bt).width + 14;
-    g.fillStyle = '#18ba7e'; g.beginPath(); g.roundRect(chX + Math.round(chW * 0.095), chY + Math.round(chH * 0.81), bw, 30, 4); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(bt, chX + Math.round(chW * 0.095) + 7, chY + Math.round(chH * 0.81) + 21);
+    const bxL = chX + Math.max(6, Math.round(geo.xs) - 6), bxT = chY + Math.round(geo.ye) - 15;
+    g.fillStyle = (x.direction === 'up') ? '#18ba7e' : '#e5484d';
+    g.beginPath(); g.roundRect(bxL, bxT, bw, 30, 4); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(bt, bxL + 7, bxT + 21);
     // three columns, three label/value pairs
-    const cw3 = Math.round((W - 68) / 3), colX = [34, 34 + cw3, 34 + cw3 * 2];
+    // three columns as in his card: columns 1 and 2 left-aligned, column 3 right-aligned
+    const colX = [129, 397, 772];
+    const dealCol = up ? '#18ba7e' : '#e5484d';
     const pairs = [
-      [['Date', dstr], ['Deal', up ? 'BUY \u25B2' : 'SELL \u25BC'], ['Profit', (profit >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(profit))]],
+      [['Date', dstr], ['Deal', (up ? 'BUY' : 'SELL')], ['Profit', (profit >= 0 ? '' : '-') + '$' + bxFmt(Math.abs(profit))]],
       [['Open time', hms(t0)], ['Open rate', bxPrice(Number(x.entry_price))], ['Amount', '$' + bxFmt(Number(x.amount))]],
       [['Close time', hms(t1)], ['Close rate', bxPrice(Number(x.exit_price))], ['Profit, %', (x.payout_pct || bxPay[x.asset] || 0) + '%']]
     ];
-    let py = 566;
-    pairs.forEach(function(row){
+    let py = 556;
+    pairs.forEach(function(row, ri){
       row.forEach(function(cell, i){
-        g.textAlign = 'left';
-        g.fillStyle = '#8fa3bd'; g.font = '23px sans-serif'; g.fillText(cell[0], colX[i], py);
-        g.fillStyle = '#fff'; g.font = 'bold 29px sans-serif'; g.fillText(cell[1], colX[i], py + 34);
+        g.textAlign = (i === 2) ? 'right' : 'left';
+        // grey label above
+        g.fillStyle = '#7c8ba6'; g.font = '22px sans-serif'; g.fillText(cell[0], colX[i], py);
+        // value below: regular weight like his card, BUY/SELL in the deal colour, Profit big and blue
+        if(ri === 0 && i === 1){
+          g.fillStyle = dealCol; g.font = '28px sans-serif'; g.fillText(cell[1], colX[i], py + 40);
+          const bwid = g.measureText(cell[1]).width; g.textAlign = 'left';
+          // the small caret after BUY / SELL, same colour
+          g.strokeStyle = dealCol; g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+          const cx = colX[i] + bwid + 9, cy = py + 30;
+          if(up){ g.moveTo(cx - 6, cy + 3); g.lineTo(cx, cy - 3); g.lineTo(cx + 6, cy + 3); } else { g.moveTo(cx - 6, cy - 3); g.lineTo(cx, cy + 3); g.lineTo(cx + 6, cy - 3); }
+          g.stroke();
+        } else if(ri === 0 && i === 2){
+          g.fillStyle = '#3fa4f6'; g.font = 'bold 44px sans-serif'; g.fillText(cell[1], colX[i], py + 44);
+        } else {
+          g.fillStyle = '#e6edff'; g.font = '28px sans-serif'; g.fillText(cell[1], colX[i], py + 40);
+        }
       });
-      py += 76;
+      // thin divider after the first row, as in his card
+      if(ri === 0){ g.strokeStyle = 'rgba(120,145,185,.45)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(70, py + 66); g.lineTo(830, py + 66); g.stroke(); }
+      py += 92;
     });
     // footer band: OUR mark and OUR name on the left, the referral promo-code on the right
     g.fillStyle = '#1e2537'; g.fillRect(0, 796, W, 140);
