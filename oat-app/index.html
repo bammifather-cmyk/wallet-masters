@@ -4462,6 +4462,15 @@ function bxMyFace(){
   return _bxMe;
 }
 function bxSelSecs(){ try { return Number(BX_DUR_STEPS[bxDurIx]) || 30; } catch(e){ return 30; } }
+// THE STANDARD VIEW IS A FIXED AMOUNT OF HISTORY, not a fixed candle count. visiblePast = pick * 3.444 / (50/zoom),
+// so the same zoom showed 7s at a 5s auto close but 43s at 30s. Bammi's screenshot is 43 seconds, so derive the
+// opening zoom from whatever auto close is set and he gets that same size every time.
+function bxStandardZoom(){
+  try{
+    const pick = Math.max(5000, bxSelSecs() * 1000);
+    return Math.max(6, Math.min(240, Math.round(2150000 / (3.444 * pick) * 1)));
+  }catch(e){ return 21; }
+}
 function bxTfMin(){ return ({ '1m':1, '5m':5, '15m':15, '30m':30, '1h':60 })[bxTf] || 1; }
 function bxView(){
   const n = bxTfMin(); let out;
@@ -5466,7 +5475,8 @@ async function bxBoot(){
   const tb = document.querySelector('.tabbar'); if(tb) document.documentElement.style.setProperty('--tabh', tb.offsetHeight + 'px');
   bxApplyMinSec(); bxPaintHeader(); bxBindChart(); bxPaintCtl(); bxPreloadFaces();
   bxLoadMarkets();
-  await bxLoadCandles(true); bxSeedTraders(); bxDraw(); bxStartLoop();
+  await bxLoadCandles(true); bxSeedTraders(); try{ bxZoomN = bxStandardZoom(); bxOff = 0; }catch(e){} bxDraw();
+  bxStartLoop();
   try { const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid)); const j = await r.json();
     if(j && j.success){ window.SRV_OFFSET = (j.now || Date.now()) - Date.now(); bxRuns = (j.runs || []).concat(bxRuns.filter(function(x){ return x.demo; })); } } catch(e){}
   if(bxTimer) clearInterval(bxTimer); bxTimer = setInterval(bxTick, 500);
