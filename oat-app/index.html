@@ -413,11 +413,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-pop .mini{position:relative;height:150px;margin:10px 0 4px;background:linear-gradient(#27344f,#22304b)}
     .bx-pop .mini canvas{width:100%;height:100%;display:block}
     .bx-pop .mini .wm{position:absolute;left:50%;top:14px;transform:translateX(-50%);color:rgba(190,205,230,.45);font-weight:800;font-size:15px;letter-spacing:.2px;pointer-events:none}
-    .bx-pop .top{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 14px;border-bottom:1px solid #3a4a68}
-    .bx-pop .pill{background:#2b8cff;color:#fff;font-weight:800;font-size:19px;border-radius:7px;padding:7px 12px}
+    .bx-pop .top{display:flex;align-items:center;justify-content:space-between;padding:2px 14px 9px;border-bottom:1px solid #3a4a68}
+    .bx-pop .pill{background:#2b8cff;color:#fff;font-weight:800;font-size:16px;border-radius:6px;padding:4px 9px;line-height:1.25}
     .bx-pop .pill.l{background:#ff5d5d}.bx-pop .pill.t{background:#c9a227}
-    .bx-pop .tid{text-align:center;color:#c7d6ea;font-size:14px;font-weight:600}.bx-pop .tid small{display:block;color:#8fa3bd;font-size:13px;margin-top:3px}
-    .bx-pop .pf{text-align:right;color:#c7d6ea;font-size:15px;font-weight:700}.bx-pop .pf small{display:block;color:#8fa3bd;font-size:13px;margin-top:3px;font-weight:600}
+    .bx-pop .tid{text-align:center;color:#c7d6ea;font-size:13px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s}
+    .bx-pop .tid small{display:block;color:#8fa3bd;font-size:11.5px;margin-top:1px;font-weight:600;transition:color .15s}
+    .bx-pop .tid.cp{color:#2fd07a}.bx-pop .tid.cp small{color:#2fd07a}
+    .bx-pop .pf{text-align:right;color:#c7d6ea;font-size:13px;font-weight:700}.bx-pop .pf small{display:block;color:#8fa3bd;font-size:11.5px;margin-top:1px;font-weight:600}
     .bx-pop .g{display:grid;grid-template-columns:1fr 1fr 1fr;padding:14px 20px 12px;row-gap:16px}
     .bx-pop .g div{color:#fff;font-size:15px;font-weight:700}.bx-pop .g small{display:block;color:#8fa3bd;font-size:13px;margin-top:3px;font-weight:600}
     .bx-pop .g .m{text-align:center}.bx-pop .g .r{text-align:right}
@@ -5084,6 +5086,23 @@ function bxDrawDealPath(g, W, H, P, dir, amount, opts){
   [P.t0, P.t1].forEach(function(t){ const d = new Date(t); g.fillText(d.toLocaleTimeString('en-GB'), Math.max(0, Math.min(pw - 44, xx(t) - 22)), H - 3); });
 }
 // deal detail: the Expert Option style record of one deal, with the branded receipt one tap away
+function bxCopyTidFallback(t){
+  try{ const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+    document.body.appendChild(ta); ta.focus(); ta.select(); document.execCommand('copy'); ta.remove(); }catch(e){}
+}
+// Expert Option: tapping the Trade ID copies it, the number turns green and it reads Copied for a moment.
+function bxCopyTid(t){
+  const box = document.getElementById('bxTidBox'); if(!box) return;
+  const sm = box.querySelector('small');
+  const done = function(){
+    box.classList.add('cp'); if(sm) sm.textContent = 'Copied';
+    clearTimeout(box.__t); box.__t = setTimeout(function(){ box.classList.remove('cp'); if(sm) sm.textContent = 'Trade ID'; }, 1400);
+  };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(done, function(){ bxCopyTidFallback(t); done(); }); }
+    else { bxCopyTidFallback(t); done(); }
+  }catch(e){ bxCopyTidFallback(t); done(); }
+}
 function bxDealOpen(i){
   const x = bxDealsCache[i]; if(!x) return;
   const profit = Number(x.payout_amount) - Number(x.amount), win = x.result === 'win', tie = x.result === 'tie';
@@ -5095,7 +5114,7 @@ function bxDealOpen(i){
   $('bxDealDetail').innerHTML = '<div class="t">' + esc(bxLabel(x.asset)) + '<button class="x" onclick="bxClose(\'bxDeal\')">&times;</button></div>'
     + '<div class="mini"><canvas id="bxDealCv" width="640" height="300"></canvas><div class="wm">OAT Trades</div></div>'
     + '<div class="top"><div class="pill' + (win ? '' : (tie ? ' t' : ' l')) + '">' + (win || tie ? '$' + bxFmt(Number(x.payout_amount)) : '-$' + bxFmt(Number(x.amount))) + '</div>'
-    + '<div class="tid">' + tid + '<small>Trade ID</small></div>'
+    + '<div class="tid" id="bxTidBox" onclick="bxCopyTid(\'' + tid + '\')">' + tid + '<small>Trade ID</small></div>'
     + '<div class="pf">' + (x.payout_pct || bxPay[x.asset] || 0) + '%<small>Profitability</small></div></div>'
     + '<div class="g">'
     + '<div>$' + bxFmt(Number(x.amount)) + '<small>Amount</small></div>'
@@ -5147,7 +5166,13 @@ async function bxDealReceipt(tradeId){
       const col = i % 3, row = Math.floor(i / 3), px = cx + 50 + col * ((cw - 100) / 3), py = cy + 975 + row * 150;
       g.textAlign = 'left'; g.fillStyle = cl[2]; g.font = 'bold 40px sans-serif'; g.fillText(cl[0], px, py); g.fillStyle = '#9db2d4'; g.font = '30px sans-serif'; g.fillText(cl[1], px, py + 46);
     });
-    g.textAlign = 'center'; g.fillStyle = '#6f86a8'; g.font = '26px sans-serif'; g.fillText('Trade smarter with OAT Trades', W / 2, H - 80);
+    const refUid = (function(){ try { return localStorage.getItem('oat_uid') || ''; } catch(e){ return ''; } })();
+    if(refUid){
+      g.textAlign = 'center'; g.fillStyle = '#9db2d4'; g.font = 'bold 27px sans-serif';
+      g.fillText('Referral code', W / 2, H - 128);
+      g.fillStyle = '#e8f0ff'; g.font = 'bold 38px sans-serif'; g.fillText(refUid, W / 2, H - 92);
+    }
+    g.textAlign = 'center'; g.fillStyle = '#6f86a8'; g.font = '26px sans-serif'; g.fillText('Trade smarter with OAT Trades', W / 2, H - 42);
     const blob = await new Promise(function(r){ c.toBlob(r, 'image/png'); });
     const file = new File([blob], 'oat-deal-' + x.id + '.png', { type: 'image/png' });
     window.__bxCard = { blob: blob, file: file, id: x.id, url: URL.createObjectURL(blob) };
