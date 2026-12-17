@@ -5064,14 +5064,17 @@ function bxDrawDealPath(g, W, H, P, dir, amount, opts){
   const y = function(v){ return ph - ((v - lo) / (hi - lo)) * ph; }, xx = function(t){ return ((t - P.from) / (P.to - P.from)) * pw; };
   g.clearRect(0, 0, W, H);
   g.font = (opts.fs || 10) + 'px sans-serif'; g.textAlign = 'left';
+  if(!opts.clean){
   for(let i = 0; i <= 5; i++){ const v = lo + (hi - lo) * i / 5, yy = y(v); g.strokeStyle = 'rgba(160,185,225,.10)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy); g.lineTo(pw, yy); g.stroke();
     g.fillStyle = '#8196b6'; g.fillText(bxPrice(v), pw + 4, yy + 3); }
+  }
   // area under the line
   const grad = g.createLinearGradient(0, 0, 0, ph); grad.addColorStop(0, 'rgba(43,140,255,.38)'); grad.addColorStop(1, 'rgba(43,140,255,0)');
   g.beginPath(); g.moveTo(xx(P.pts[0].t), ph); P.pts.forEach(function(p){ g.lineTo(xx(p.t), y(p.v)); }); g.lineTo(xx(P.pts[P.pts.length - 1].t), ph); g.closePath(); g.fillStyle = grad; g.fill();
   g.strokeStyle = '#2b9bff'; g.lineWidth = opts.lw || 2.4; g.lineJoin = 'round'; g.beginPath(); P.pts.forEach(function(p, i){ const px = xx(p.t), py = y(p.v); if(i) g.lineTo(px, py); else g.moveTo(px, py); }); g.stroke();
   // entry line in the deal colour, the stake badge at the entry, and the orange close line
   const col = dir === 'up' ? '#26c281' : '#ff5d5d', ye = y(P.ent), xs = xx(P.t0), xe = xx(P.t1);
+  if(opts.clean){ return; }
   g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(xs, ye); g.lineTo(pw, ye); g.stroke();
   g.strokeStyle = 'rgba(255,170,40,.95)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(xe, 0); g.lineTo(xe, ph); g.stroke();
   const br = opts.br || 10; g.beginPath(); g.arc(xs, ye, br, 0, 6.2832); g.fillStyle = col; g.fill();
@@ -5193,17 +5196,22 @@ async function bxDealReceipt(tradeId){
     const tw = g.measureText(nm).width, r = 24, ax = W - 34 - tw - r * 2 - 12;
     bxCardIcon(g, x.asset, ax + r, 60, r);
     g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(nm, ax + r * 2 + 12, 74);
-    // chart
-    const chX = 34, chY = 110, chW = W - 68, chH = 380;
+    // chart: the plot box, the shaded area and the line, and one green stake box at the entry.
+    // No price axis, no orange close line and no entry rule: his card has none of those.
+    const chX = 58, chY = 166, chW = 781, chH = 301;
+    g.strokeStyle = 'rgba(120,145,185,.35)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(chX, chY); g.lineTo(chX + chW, chY); g.stroke();
+    g.beginPath(); g.moveTo(chX, chY); g.lineTo(chX, chY + chH); g.stroke();
+    g.beginPath(); g.moveTo(chX + chW, chY); g.lineTo(chX + chW, chY + chH); g.stroke();
     const cv2 = document.createElement('canvas'); cv2.width = chW; cv2.height = chH;
-    const g2 = cv2.getContext('2d'); g2.fillStyle = '#2a344d'; g2.fillRect(0, 0, chW, chH);
-    bxDrawDealPath(g2, chW, chH, P, x.direction, Number(x.amount), { fs: 20, fs2: 20, lw: 4, br: 0, axis: 0, footer: 0 });
+    const g2 = cv2.getContext('2d');
+    bxDrawDealPath(g2, chW, chH, P, x.direction, Number(x.amount), { fs: 18, fs2: 18, lw: 3.4, br: 0, axis: 0, footer: 0, clean: true });
     g.drawImage(cv2, chX, chY);
-    // the green amount box on the line
+    // the single green stake box, at the entry point
     const bt = '$' + bxFmt(Number(x.amount));
-    g.font = 'bold 27px sans-serif'; const bw = g.measureText(bt).width + 28;
-    g.fillStyle = '#18ba7e'; g.beginPath(); g.roundRect(chX + 34, chY + 292, bw, 48, 6); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(bt, chX + 48, chY + 325);
+    g.font = 'bold 16px sans-serif'; const bw = g.measureText(bt).width + 14;
+    g.fillStyle = '#18ba7e'; g.beginPath(); g.roundRect(chX + Math.round(chW * 0.095), chY + Math.round(chH * 0.81), bw, 30, 4); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(bt, chX + Math.round(chW * 0.095) + 7, chY + Math.round(chH * 0.81) + 21);
     // three columns, three label/value pairs
     const cw3 = Math.round((W - 68) / 3), colX = [34, 34 + cw3, 34 + cw3 * 2];
     const pairs = [
