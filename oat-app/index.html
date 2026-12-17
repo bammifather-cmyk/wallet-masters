@@ -414,12 +414,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-pop .mini canvas{width:100%;height:100%;display:block}
     .bx-pop .mini .wm{position:absolute;left:50%;top:14px;transform:translateX(-50%);color:rgba(190,205,230,.45);font-weight:800;font-size:15px;letter-spacing:.2px;pointer-events:none}
     .bx-pop .top{display:flex;align-items:center;justify-content:space-between;padding:2px 14px 9px;border-bottom:1px solid #3a4a68}
-    .bx-pop .pill{background:#2b8cff;color:#fff;font-weight:800;font-size:16px;border-radius:6px;padding:4px 9px;line-height:1.25}
+    .bx-pop .pill{background:#2b8cff;color:#fff;font-weight:800;font-size:13.5px;border-radius:5px;padding:3px 7px;line-height:1.22}
     .bx-pop .pill.l{background:#ff5d5d}.bx-pop .pill.t{background:#c9a227}
-    .bx-pop .tid{text-align:center;color:#c7d6ea;font-size:13px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s}
-    .bx-pop .tid small{display:block;color:#8fa3bd;font-size:11.5px;margin-top:1px;font-weight:600;transition:color .15s}
+    .bx-pop .tid{text-align:center;color:#c7d6ea;font-size:11.5px;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:color .15s}
+    .bx-pop .tid small{display:block;color:#8fa3bd;font-size:10px;margin-top:0;font-weight:600;transition:color .15s}
     .bx-pop .tid.cp{color:#2fd07a}.bx-pop .tid.cp small{color:#2fd07a}
-    .bx-pop .pf{text-align:right;color:#c7d6ea;font-size:13px;font-weight:700}.bx-pop .pf small{display:block;color:#8fa3bd;font-size:11.5px;margin-top:1px;font-weight:600}
+    .bx-pop .pf{text-align:right;color:#c7d6ea;font-size:11.5px;font-weight:700}.bx-pop .pf small{display:block;color:#8fa3bd;font-size:10px;margin-top:0;font-weight:600}
     .bx-pop .g{display:grid;grid-template-columns:1fr 1fr 1fr;padding:14px 20px 12px;row-gap:16px}
     .bx-pop .g div{color:#fff;font-size:15px;font-weight:700}.bx-pop .g small{display:block;color:#8fa3bd;font-size:13px;margin-top:3px;font-weight:600}
     .bx-pop .g .m{text-align:center}.bx-pop .g .r{text-align:right}
@@ -4346,7 +4346,7 @@ function bxIconHtml(sym, px){
   const logo = bxLogoImg(sym, px);
   if(logo) return '<span style="display:inline-flex;flex:none">' + logo + '</span>';
   // Smarty, AI Index, Luxury Index and Football Index are Expert Option's own instruments: their own marks
-  const own = { SMARTY:['#0d1b3a','S','22%'], AIINDEX:['#102a56','AI','22%'], LUXURY:['#2a2210','Lx','50%'], FOOTBALL:['#0b4d2c','Fb','50%'] }[sym] || ['#223252', sym.slice(0, 2), '50%'];
+  const own = { SMARTY:['#18ba7e','S','28%'], AIINDEX:['#3b6fd4','AI','28%'], LUXURY:['#c9a227','L','28%'], FOOTBALL:['#0b4d2c','F','28%'] }[sym] || ['#223252', sym.slice(0, 2), '50%'];
   return '<span style="width:' + px + 'px;height:' + px + 'px;border-radius:' + own[2] + ';display:inline-flex;align-items:center;justify-content:center;flex:none;background:' + own[0] + ';color:#fff;font-size:' + Math.round(px * 0.38) + 'px;font-weight:900;box-shadow:inset 0 0 0 2px #2b8cff">' + esc(own[1]) + '</span>';
 }
 function bxOpenAssets(){ bxPick = ''; bxCat = 'All'; const q = $('bxSearch'); if(q) q.value = ''; bxPaintTabs(); bxPaintCats(); bxPaintAssets(); bxOpen('bxAssets'); }
@@ -5087,20 +5087,34 @@ function bxDrawDealPath(g, W, H, P, dir, amount, opts){
 }
 // deal detail: the Expert Option style record of one deal, with the branded receipt one tap away
 function bxCopyTidFallback(t){
-  try{ const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.left = '-9999px';
-    document.body.appendChild(ta); ta.focus(); ta.select(); document.execCommand('copy'); ta.remove(); }catch(e){}
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly',''); 
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;padding:0;border:0;';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
+    document.execCommand('copy');
+    ta.remove();
+  }catch(e){}
 }
-// Expert Option: tapping the Trade ID copies it, the number turns green and it reads Copied for a moment.
+// Expert Option: tapping the Trade ID copies it, the number turns green and reads Copied.
+// Styling is applied inline as well as by class, so it works even if the popup is re-rendered.
 function bxCopyTid(t){
   const box = document.getElementById('bxTidBox'); if(!box) return;
   const sm = box.querySelector('small');
   const done = function(){
-    box.classList.add('cp'); if(sm) sm.textContent = 'Copied';
-    clearTimeout(box.__t); box.__t = setTimeout(function(){ box.classList.remove('cp'); if(sm) sm.textContent = 'Trade ID'; }, 1400);
+    box.style.color = '#2fd07a'; if(sm){ sm.textContent = 'Copied'; sm.style.color = '#2fd07a'; }
+    try{ box.classList.add('cp'); }catch(e){}
+    clearTimeout(box.__t);
+    box.__t = setTimeout(function(){
+      box.style.color = ''; if(sm){ sm.textContent = 'Trade ID'; sm.style.color = ''; }
+      try{ box.classList.remove('cp'); }catch(e){}
+    }, 1400);
   };
   try{
-    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(done, function(){ bxCopyTidFallback(t); done(); }); }
-    else { bxCopyTidFallback(t); done(); }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t).then(done, function(){ bxCopyTidFallback(t); done(); });
+    } else { bxCopyTidFallback(t); done(); }
   }catch(e){ bxCopyTidFallback(t); done(); }
 }
 function bxDealOpen(i){
@@ -5114,7 +5128,7 @@ function bxDealOpen(i){
   $('bxDealDetail').innerHTML = '<div class="t">' + esc(bxLabel(x.asset)) + '<button class="x" onclick="bxClose(\'bxDeal\')">&times;</button></div>'
     + '<div class="mini"><canvas id="bxDealCv" width="640" height="300"></canvas><div class="wm">OAT Trades</div></div>'
     + '<div class="top"><div class="pill' + (win ? '' : (tie ? ' t' : ' l')) + '">' + (win || tie ? '$' + bxFmt(Number(x.payout_amount)) : '-$' + bxFmt(Number(x.amount))) + '</div>'
-    + '<div class="tid" id="bxTidBox" onclick="bxCopyTid(\'' + tid + '\')">' + tid + '<small>Trade ID</small></div>'
+    + '<div class="tid" id="bxTidBox" role="button" onclick="event.stopPropagation();bxCopyTid(\'' + tid + '\')">' + tid + '<small>Trade ID</small></div>'
     + '<div class="pf">' + (x.payout_pct || bxPay[x.asset] || 0) + '%<small>Profitability</small></div></div>'
     + '<div class="g">'
     + '<div>$' + bxFmt(Number(x.amount)) + '<small>Amount</small></div>'
@@ -5127,52 +5141,86 @@ function bxDealOpen(i){
   bxOpen('bxDeal');
   bxDealPath(x).then(function(P){ const cv = $('bxDealCv'); if(!cv) return; bxDrawDealPath(cv.getContext('2d'), cv.width, cv.height, P, x.direction, Number(x.amount), { fs: 17, fs2: 18, lw: 4, br: 16, axis: 92, footer: 30 }); });
 }
+function bxCardTile(g, sym, x, y, size){
+  const map = { SMARTY:['#18ba7e','S'], AIINDEX:['#3b6fd4','AI'], LUXURY:['#c9a227','L'], FOOTBALL:['#0b4d2c','F'], GOLD:['#c9a227','Au'], SILVER:['#9aa7b8','Ag'] };
+  const m = map[sym] || ['#223252', String(sym || '').slice(0, 2).toUpperCase()];
+  g.fillStyle = m[0]; g.beginPath(); g.roundRect(x, y, size, size, size * 0.28); g.fill();
+  g.fillStyle = '#fff'; g.font = 'bold ' + Math.round(size * 0.52) + 'px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(m[1], x + size / 2, y + size / 2 + 1);
+  g.textBaseline = 'alphabetic';
+}
+// The deal receipt, laid out like Expert Option's Share screen: Trade result and the asset mark,
+// the chart with the green amount box, then Date / Deal / Profit, Open time / Open rate / Amount,
+// Close time / Close rate / Profit %, and the brand with the referral promo-code.
 async function bxDealReceipt(tradeId){
   const x = (bxDealsCache || []).find(function(d){ return Number(d.id) === Number(tradeId); }); if(!x) return;
   try {
     const P = await bxDealPath(x);
     const W = 900, H = 1380, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-    const profit = Number(x.payout_amount) - Number(x.amount), win = x.result === 'win', tie = x.result === 'tie';
-    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#16213a'); bg.addColorStop(1, '#0b1220'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    // card
-    const cx = 50, cy = 60, cw = W - 100;
-    g.fillStyle = '#2a3957'; g.beginPath(); g.roundRect(cx, cy, cw, H - 120, 36); g.fill();
-    // brand
-    g.fillStyle = '#e8f0ff'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.fillText('OAT Trades', W / 2, cy + 90);
-    // asset
-    g.font = 'bold 54px sans-serif'; g.fillStyle = '#fff'; g.fillText(bxLabel(x.asset), W / 2, cy + 175);
-    g.font = '30px sans-serif'; g.fillStyle = '#9db2d4'; g.fillText(win ? 'Deal won' : tie ? 'Deal returned' : 'Deal closed', W / 2, cy + 222);
+    const profit = Number(x.payout_amount) - Number(x.amount);
+    const t0 = new Date(Number(x.started_at)), t1 = new Date(Number(x.ends_at) || Number(x.started_at));
+    const hms = function(d){ return d.toLocaleTimeString('en-GB'); };
+    const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const dstr = t0.getDate() + ' ' + MON[t0.getMonth()] + ', ' + t0.getFullYear();
+    const up = x.direction === 'up';
+    // page
+    g.fillStyle = '#05060a'; g.fillRect(0, 0, W, H);
+    // header: back, Share, close
+    g.strokeStyle = '#e8f0ff'; g.lineWidth = 4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(58, 44); g.lineTo(42, 58); g.lineTo(58, 72); g.stroke();
+    g.beginPath(); g.moveTo(W - 58, 44); g.lineTo(W - 42, 72); g.moveTo(W - 42, 44); g.lineTo(W - 58, 72); g.stroke();
+    g.fillStyle = '#fff'; g.font = 'bold 32px sans-serif'; g.textAlign = 'center'; g.fillText('Share', W / 2, 70);
+    // card panel
+    const cx = 40, cy = 100, cw = W - 80;
+    g.fillStyle = '#2a344d'; g.beginPath(); g.roundRect(cx, cy, cw, H - 160, 26); g.fill();
+    // Trade result, then the asset with its own mark
+    g.textAlign = 'center'; g.fillStyle = '#9db2d4'; g.font = '23px sans-serif'; g.fillText('Trade result', W / 2, cy + 52);
+    const nm = bxLabel(x.asset), tile = 44;
+    g.font = 'bold 38px sans-serif'; const tw = g.measureText(nm).width;
+    const startX = (W - (tile + 14 + tw)) / 2;
+    bxCardTile(g, x.asset, startX, cy + 76, tile);
+    g.textAlign = 'left'; g.fillStyle = '#fff'; g.fillText(nm, startX + tile + 14, cy + 76 + tile * 0.78);
     // chart
-    const cv2 = document.createElement('canvas'); cv2.width = cw - 60; cv2.height = 470;
-    const g2 = cv2.getContext('2d'); g2.fillStyle = '#22304b'; g2.fillRect(0, 0, cv2.width, cv2.height);
-    bxDrawDealPath(g2, cv2.width, cv2.height, P, x.direction, Number(x.amount), { fs: 22, fs2: 26, lw: 5, br: 22, axis: 130, footer: 40 });
-    g.drawImage(cv2, cx + 30, cy + 260);
-    // profit pill
-    const pillTxt = win || tie ? '$' + bxFmt(Number(x.payout_amount)) : '-$' + bxFmt(Number(x.amount));
-    g.font = 'bold 52px sans-serif'; const pw = g.measureText(pillTxt).width + 70;
-    g.fillStyle = win ? '#2b8cff' : (tie ? '#c9a227' : '#e2554f'); g.beginPath(); g.roundRect(cx + 50, cy + 780, pw, 96, 16); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(pillTxt, cx + 85, cy + 848);
-    const tid = '#' + String(7100000000 + Number(x.id) * 7919 + (Number(x.started_at) % 9973));
-    g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = '34px sans-serif'; g.fillText(tid, cx + cw - 280, cy + 815); g.fillStyle = '#9db2d4'; g.font = '28px sans-serif'; g.fillText('Trade ID', cx + cw - 280, cy + 858);
-    g.fillStyle = '#fff'; g.font = '34px sans-serif'; g.fillText((x.payout_pct || bxPay[x.asset] || 0) + '%', cx + cw - 60, cy + 815); g.fillStyle = '#9db2d4'; g.font = '28px sans-serif'; g.fillText('Profitability', cx + cw - 60, cy + 858);
-    g.strokeStyle = 'rgba(160,185,225,.2)'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + 50, cy + 905); g.lineTo(cx + cw - 50, cy + 905); g.stroke();
-    // grid of values
-    const t0 = new Date(Number(x.started_at)), t1 = new Date(Number(x.ends_at) || Number(x.started_at)), hms = function(d){ return d.toLocaleTimeString('en-GB'); };
-    const cells = [
-      ['$' + bxFmt(Number(x.amount)), 'Amount', '#fff'], [hms(t0), 'Open time', '#fff'], [(x.direction === 'up' ? '\u25B2 ' : '\u25BC ') + bxPrice(Number(x.entry_price)), 'Open rate', '#fff'],
-      [(profit >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(profit)), 'Profit', profit >= 0 ? '#2b9bff' : '#ff6b64'], [hms(t1), 'Close time', '#fff'], [(x.direction === 'up' ? '\u25B2 ' : '\u25BC ') + bxPrice(Number(x.exit_price)), 'Close rate', '#fff']
+    const chX = cx + 24, chY = cy + 150, chW = cw - 48, chH = 360;
+    g.save(); g.beginPath(); g.roundRect(chX, chY, chW, chH, 18); g.clip();
+    g.fillStyle = '#22304b'; g.fillRect(chX, chY, chW, chH);
+    const cv2 = document.createElement('canvas'); cv2.width = chW; cv2.height = chH;
+    const g2 = cv2.getContext('2d'); g2.fillStyle = '#22304b'; g2.fillRect(0, 0, chW, chH);
+    bxDrawDealPath(g2, chW, chH, P, x.direction, Number(x.amount), { fs: 20, fs2: 22, lw: 4, br: 0, axis: 110, footer: 34 });
+    g.drawImage(cv2, chX, chY);
+    // the green amount box inside the chart, as Expert Option draws it
+    const boxTxt = '$' + bxFmt(Number(x.amount));
+    g.font = 'bold 30px sans-serif'; const bw = g.measureText(boxTxt).width + 34;
+    g.fillStyle = '#18ba7e'; g.beginPath(); g.roundRect(chX + 26, chY + 34, bw, 50, 7); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(boxTxt, chX + 43, chY + 68);
+    g.restore();
+    // the three rows of the reference
+    const rows = [
+      ['Date', dstr, '#fff'],
+      ['Deal', (up ? 'BUY \u25B2' : 'SELL \u25BC'), up ? '#1fb872' : '#ff5d5d'],
+      ['Profit', (profit >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(profit)), profit >= 0 ? '#1fb872' : '#ff5d5d'],
+      ['Open time', hms(t0), '#fff'],
+      ['Open rate', bxPrice(Number(x.entry_price)), '#fff'],
+      ['Amount', '$' + bxFmt(Number(x.amount)), '#fff'],
+      ['Close time', hms(t1), '#fff'],
+      ['Close rate', bxPrice(Number(x.exit_price)), '#fff'],
+      ['Profit, %', (x.payout_pct || bxPay[x.asset] || 0) + '%', '#fff']
     ];
-    cells.forEach(function(cl, i){
-      const col = i % 3, row = Math.floor(i / 3), px = cx + 50 + col * ((cw - 100) / 3), py = cy + 975 + row * 150;
-      g.textAlign = 'left'; g.fillStyle = cl[2]; g.font = 'bold 40px sans-serif'; g.fillText(cl[0], px, py); g.fillStyle = '#9db2d4'; g.font = '30px sans-serif'; g.fillText(cl[1], px, py + 46);
+    let ry = cy + 540;
+    rows.forEach(function(r){
+      g.textAlign = 'left'; g.fillStyle = '#9db2d4'; g.font = '25px sans-serif'; g.fillText(r[0], cx + 40, ry);
+      g.textAlign = 'right'; g.fillStyle = r[2]; g.font = 'bold 25px sans-serif'; g.fillText(r[1], cx + cw - 40, ry);
+      ry += 54;
     });
+    // footer: our brand, then the referral promo-code carrying the user's own UID
     const refUid = (function(){ try { return localStorage.getItem('oat_uid') || ''; } catch(e){ return ''; } })();
-    if(refUid){
-      g.textAlign = 'center'; g.fillStyle = '#9db2d4'; g.font = 'bold 27px sans-serif';
-      g.fillText('Referral code', W / 2, H - 128);
-      g.fillStyle = '#e8f0ff'; g.font = 'bold 38px sans-serif'; g.fillText(refUid, W / 2, H - 92);
-    }
-    g.textAlign = 'center'; g.fillStyle = '#6f86a8'; g.font = '26px sans-serif'; g.fillText('Trade smarter with OAT Trades', W / 2, H - 42);
+    g.textAlign = 'left'; g.fillStyle = '#e8f0ff'; g.font = 'bold 27px sans-serif'; g.fillText('OAT Trades', cx + 40, H - 200);
+    g.textAlign = 'right'; g.fillStyle = '#9db2d4'; g.font = '21px sans-serif';
+    g.fillText('Referral promo-code: ' + refUid, cx + cw - 40, H - 200);
+    // Continue, the blue button of the reference
+    g.fillStyle = '#35a7ff'; g.beginPath(); g.roundRect(cx + 24, H - 172, cw - 48, 62, 12); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 28px sans-serif'; g.textAlign = 'center'; g.fillText('Continue', W / 2, H - 132);
     const blob = await new Promise(function(r){ c.toBlob(r, 'image/png'); });
     const file = new File([blob], 'oat-deal-' + x.id + '.png', { type: 'image/png' });
     window.__bxCard = { blob: blob, file: file, id: x.id, url: URL.createObjectURL(blob) };
