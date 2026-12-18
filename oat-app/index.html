@@ -587,7 +587,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
 /* ── HOME (Bammi 2026-12-18, screenshot 4): name + ID + badge, naira card with real sparkline,
    three quick markets, Recent Activity. Every number is computed from the trader's own records. ── */
-.hm-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px 2px}
 .hm-me{display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer}
 .hm-me .avatar{width:42px;height:42px;font-size:15px}
 .hm-me-tx{min-width:0}
@@ -680,6 +679,121 @@ body.ui-classic #hmClassic{display:block}
 .ui-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ui-switch-pill{font-size:11px;font-weight:800;letter-spacing:.4px;padding:4px 10px;border-radius:20px;background:rgba(37,99,235,.16);color:#60a5fa;border:1px solid rgba(37,99,235,.35);white-space:nowrap}
 body.ui-classic .ui-switch-pill{background:rgba(148,163,184,.14);color:#94a3b8;border-color:rgba(148,163,184,.3)}
+
+/* ── REFERENCE GEOMETRY (Bammi 2026-12-18 22:37: "it looks so bad compared to what I showed you").
+   Measured off his screenshot (576x1024) and rebuilt at his screen's proportions: the identity lives in
+   the one topbar every screen shares, the card is compact with the real curve on its right, the gain sits
+   on the USDT row, the markets are one-line pills, and each trade row carries the asset's own logo. ── */
+.topbar{padding:12px 16px;gap:11px}
+.topbar .avatar{width:50px;height:50px;font-size:17px}
+.tb-me{min-width:0;flex:1}
+.tb-name-row{display:flex;align-items:center;gap:6px;min-width:0}
+.topbar .tb-name{font-size:15.5px;font-weight:800;letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:158px;line-height:1.15}
+.tb-ver{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:#2563eb;color:#fff;font-size:9px;font-weight:800;flex:none}
+.tb-sub{display:flex;align-items:center;gap:7px;margin-top:4px;min-width:0}
+.tb-badge-name{display:none}
+.tb-badge-sub{display:inline-flex}
+.tb-badge-sub .bdg,.tb-badge-name .bdg{font-size:8.5px;font-weight:800;letter-spacing:.7px;padding:2px 7px;border-radius:20px;white-space:nowrap}
+.topbar .tb-uid{font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-icons{display:flex;align-items:center;gap:7px;margin-left:auto;flex:none}
+.tb-ico{width:36px;height:36px;border-radius:11px;background:var(--card2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer;flex:none;padding:0}
+.topbar .theme-toggle{width:36px;height:36px;border-radius:11px;margin-left:0}
+/* the card: same shape as the reference, no full-width graph */
+.hm-card{margin:12px 18px 14px;padding:13px 15px 14px;border-radius:18px}
+.hm-card-top{margin-bottom:0}
+.hm-body{display:flex;align-items:center;gap:10px;margin-top:7px}
+.hm-left{flex:1;min-width:0}
+.hm-ngn{font-size:28px;letter-spacing:-.7px;line-height:1.12;margin-top:0;gap:5px}
+.hm-ngn-cur{font-size:10px;letter-spacing:.5px}
+.hm-sub{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
+.hm-usd{font-size:11.5px;font-weight:700;color:var(--muted);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-gain{font-size:11.5px;font-weight:800;margin:0;white-space:nowrap}
+.hm-spark{width:112px;height:58px;margin:0;flex:none}
+.hm-spark svg{width:112px;height:58px}
+/* the three markets: one line each, curve on the right */
+.hm-quick{gap:7px;margin:0 18px 15px}
+.hm-qt{display:flex;align-items:center;gap:6px;padding:9px 9px;border-radius:11px}
+.hm-qt-tx{flex:1;min-width:0;display:flex;align-items:baseline;gap:4px;overflow:hidden}
+.hm-qt-n{font-size:10.5px;font-weight:800;letter-spacing:.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline}
+.hm-qt-p{font-size:10.5px;font-weight:800;color:var(--green);margin:0;white-space:nowrap;flex:none}
+.hm-qt svg{width:34px;height:16px;margin:0;flex:none}
+/* activity rows: logo, asset · payout, amount and time, result on the right */
+.hm-sec-head{margin:0 18px 8px}
+.hm-act{margin:0 18px 14px;padding:2px 14px}
+.hm-row{padding:13px 0;gap:9px}
+.hm-ico-asset{width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.hm-row-l{flex:1;min-width:0}
+.hm-row-n{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-row-b{display:flex;align-items:baseline;gap:8px;margin-top:4px;min-width:0}
+.hm-row-a{font-size:12.5px;font-weight:800;white-space:nowrap}
+.hm-row-t{font-size:10.5px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-row-r{text-align:right;flex:none}
+/* classic keeps its own topbar exactly as it was */
+body.ui-classic .topbar{padding:14px 16px}
+body.ui-classic .topbar .avatar{width:46px;height:46px;font-size:17px}
+body.ui-classic .topbar .tb-name{font-size:15px;font-weight:700;letter-spacing:0;max-width:none}
+body.ui-classic .tb-ver{display:none!important}
+body.ui-classic .tb-badge-name{display:inline-flex}
+body.ui-classic .tb-badge-sub{display:none}
+body.ui-classic .tb-icons .tb-ico{display:none}
+body.ui-classic .topbar .theme-toggle{width:40px;height:40px;border-radius:12px}
+body.ui-classic .tb-sub{margin-top:2px}
+
+.topbar .name-badge.bdg{display:inline-flex;align-items:center;gap:3px;font-size:8.5px;font-weight:800;letter-spacing:.7px;padding:2px 7px;border-radius:20px;line-height:1.5}
+.topbar .name-badge.bdg.vip{background:rgba(245,158,11,.16);color:var(--gold2);border:1px solid rgba(245,158,11,.4)}
+.topbar .name-badge.bdg.rank{background:rgba(34,197,94,.16);color:var(--green);border:1px solid rgba(34,197,94,.4)}
+body.ui-classic .topbar .name-badge.bdg{font-size:10px;padding:2px 8px;margin-left:2px;vertical-align:middle}
+
+/* ── THE REFERENCE PALETTE (Bammi 2026-12-18 22:44: "yours looks so different because the color and design
+   doesn't match"). Sampled straight off his screenshot: a bluer ground, a mint-teal accent for money and
+   status, slate action buttons, a vivid blue primary, and a card that runs from #1a2240 at the top left to
+   #0d1a2c. Scoped to body.ui-new, so the classic interface keeps its own colours untouched. ── */
+body.ui-new{
+  --bg:#0b1423;--hdr:#111d31;--card:#152136;--card2:#101c2e;--border:#1e2d47;
+  --text:#f5f8ff;--muted:#9fb0c9;
+  --blue:#1f67f6;--blue2:#1a56d8;
+  --green:#5eead4;--red:#f87171;
+  --shadow:0 10px 34px rgba(0,0,0,.45);
+  background:linear-gradient(180deg,#121f32 0%,#0f1b2c 38%,#0b1524 70%,#0a1322 100%);
+  background-attachment:fixed;
+}
+body.ui-new .topbar{background:#111d31;border-bottom:1px solid #1e2d47}
+body.ui-new .hm-card{background:linear-gradient(145deg,#232e45 0%,#17253e 30%,#101c31 64%,#0e1c30 100%);border:1px solid rgba(120,160,220,.10);position:relative;overflow:hidden}
+body.ui-new .hm-card::after{content:'';position:absolute;right:-40px;bottom:-60px;width:220px;height:180px;border-radius:50%;
+  background:radial-gradient(circle,rgba(45,212,191,.16),rgba(45,212,191,0) 70%);pointer-events:none}
+body.ui-new .hm-lbl{color:#9daeca}
+body.ui-new .hm-real{color:#5eead4;background:rgba(45,212,191,.10);border:1px solid rgba(45,212,191,.30)}
+body.ui-new .hm-usd{color:#a9b8cd}
+body.ui-new .hm-gain.up{color:#5eead4}
+body.ui-new .hm-gain.down{color:#f87171}
+body.ui-new .hm-gain.flat{color:#a9b8cd}
+body.ui-new .eye-btn{color:rgba(190,208,232,.55)}
+body.ui-new .act-btn{background:#2c3749;border:1px solid #3b4b64;color:#eef4ff}
+body.ui-new .act-btn.act-primary{background:#1f67f6;border-color:#1f67f6;color:#fff;box-shadow:0 6px 18px rgba(31,103,246,.35)}
+body.ui-new .hm-qt{background:#131f32;border:1px solid #1e2d47}
+body.ui-new .hm-qt-p{color:#5eead4}
+body.ui-new .hm-sec-head h2{color:#ffffff}
+body.ui-new .hm-seeall{color:#a9b8cd}
+body.ui-new .card{background:linear-gradient(145deg,#1c2740 0%,#152238 40%,#111d31 72%,#0f1b2d 100%);border:1px solid rgba(120,160,220,.09)}
+body.ui-new .hm-pill.won{background:rgba(45,212,191,.12);border:1px solid rgba(45,212,191,.32);color:#5eead4}
+body.ui-new .hm-pill.lost{background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.32);color:#f87171}
+body.ui-new .hm-pill.tie{background:#16233a;border:1px solid #24344e;color:#a9b8cd}
+body.ui-new .hm-row-n{color:#ffffff}
+body.ui-new .hm-row-a.up{color:#5eead4}
+body.ui-new .hm-row-a.down{color:#f87171}
+body.ui-new .hm-row-t{color:#a2adbf}
+body.ui-new .hm-row{border-bottom:1px solid rgba(35,51,79,.75)}
+body.ui-new .badge.approved,body.ui-new .badge.completed{background:rgba(45,212,191,.14);color:#5eead4}
+body.ui-new .badge.pending,body.ui-new .badge.under_review{background:rgba(251,191,36,.14);color:#fbbf24}
+body.ui-new .badge.rejected{background:rgba(248,113,113,.14);color:#f87171}
+body.ui-new .badge.active,body.ui-new .badge.processing{background:rgba(31,103,246,.18);color:#8ab4ff}
+body.ui-new .scr-head .st{color:#ffffff}
+body.ui-new .scr-head .ss{color:#9fb0c9}
+body.ui-new h2{color:#ffffff}
+body.ui-new .row{border-bottom-color:rgba(35,51,79,.75)}
+body.ui-new .row .k{color:#eef4ff}
+body.ui-new .row .v{color:#ffffff}
+body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.34)}
 </style>
 </head>
 <body>
@@ -733,41 +847,36 @@ body.ui-classic .ui-switch-pill{background:rgba(148,163,184,.14);color:#94a3b8;b
 <div id="app" class="hidden">
   <div class="topbar">
     <span class="avatar-wrap" id="tbAvatarWrap"><span class="vip-ring-bg"></span><div class="avatar" id="tbAvatar" onclick="go('profile')">?</div><span class="vip-tag" id="tbVipTag"></span></span>
-    <div>
-      <div class="tb-name" id="tbName"></div>
-      <div class="tb-uid uidtap" id="tbUid" onclick="copyText(this.textContent)"></div>
+    <div class="tb-me">
+      <div class="tb-name-row"><span class="tb-name" id="tbName"></span><span class="tb-ver hidden" id="tbVer" title="Verified">&#10003;</span><span class="tb-badge-name" id="tbBadgeName"></span></div>
+      <div class="tb-sub"><span class="tb-badge-sub" id="tbBadge"></span><span class="tb-uid uidtap" id="tbUid" onclick="copyText(this.textContent)"></span></div>
     </div>
-    <div class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Switch light/dark mode">
-      <svg id="themeIcon" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+    <div class="tb-icons">
+      <button class="tb-ico" onclick="go('support')" aria-label="Messages"><svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg></button>
+      <div class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Switch light/dark mode">
+        <svg id="themeIcon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+      </div>
     </div>
   </div>
 
   <!-- HOME -->
   <div id="page-home" class="screen">
     <div id="hmNew">
-    <div class="hm-head">
-      <div class="hm-me" onclick="go('profile')">
-        <span class="avatar-wrap" id="hmAvatarWrap"><span class="vip-ring-bg"></span><div class="avatar" id="hmAvatar">?</div><span class="vip-tag" id="hmVipTag"></span></span>
-        <div class="hm-me-tx">
-          <div class="hm-name-row"><span id="hmName">Trader</span><span id="hmVerified" class="hm-ver hidden" title="Verified">&#10003;</span><span id="hmBadge"></span></div>
-          <div class="hm-uid">ID: <span id="hmUid">&mdash;</span></div>
-        </div>
-      </div>
-      <div class="hm-icons">
-        <button class="hm-ico" onclick="go('support')" aria-label="Messages"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg></button>
-        <button class="hm-ico" onclick="toggleTheme()" aria-label="Theme"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg></button>
-      </div>
-    </div>
-
     <div class="hm-card">
       <div class="hm-card-top">
         <span class="hm-lbl">Total Balance <button class="eye-btn" onclick="toggleBal()"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
         <span class="hm-real">REAL ACCOUNT</span>
       </div>
-      <div class="hm-ngn"><span id="hmNgn">&#8358;0.00</span><span class="hm-ngn-cur">NGN</span></div>
-      <div class="hm-usd" id="hmUsd">&#8776; $0.00 USDT</div>
-      <div class="hm-spark"><svg id="hmSpark" viewBox="0 0 300 54" preserveAspectRatio="none"></svg></div>
-      <div class="hm-gain flat" id="hmGain">&#8358;0.00 (0.00%)</div>
+      <div class="hm-body">
+        <div class="hm-left">
+          <div class="hm-ngn"><span id="hmNgn">&#8358;0.00</span><span class="hm-ngn-cur">NGN</span></div>
+          <div class="hm-sub">
+            <span class="hm-usd" id="hmUsd">&#8776; $0.00 USDT</span>
+            <span class="hm-gain flat" id="hmGain">&#8358;0.00 (0.00%)</span>
+          </div>
+        </div>
+        <div class="hm-spark"><svg id="hmSpark" viewBox="0 0 120 64" preserveAspectRatio="none"></svg></div>
+      </div>
     </div>
     <div class="action-row">
       <button class="act-btn" onclick="go('deposit')"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M12 4v16m-8-8l8 8 8-8"/></svg><span>Deposit</span></button>
@@ -2845,7 +2954,7 @@ function go(p){
 function badgeHtml(b){
   if(!b) return '';
   const cls = b.tier==='rank' ? 'rank' : 'vip';
-  return ' <span class="name-badge '+cls+'">'+b.emoji+' '+esc(b.label)+'</span>';
+  return '<span class="name-badge bdg '+cls+'">'+b.emoji+' '+esc(b.label)+'</span>';
 }
 function renderAvatar(el, pic, name){
   if(pic){ el.innerHTML = '<img src="'+pic+'">'; }
@@ -2974,7 +3083,7 @@ function hmWhen(ts){
 // cumulative line of the day's real profit, drawn edge to edge in the card
 function hmPaintSpark(trades){
   const svg = $('hmSpark'); if(!svg) return;
-  const W = 300, H = 54, PAD = 4;
+  const W = 120, H = 58, PAD = 5;
   let vals = [0];
   let run = 0;
   trades.forEach(t => { run += hmNet(t); vals.push(run); });
@@ -3011,12 +3120,17 @@ async function hmQuickMarkets(){
     if(!HM_MKTS.length){ box.innerHTML = ''; return; }
     box.innerHTML = HM_MKTS.map(m =>
       '<div class="hm-qt" onclick="hmOpenMarket(\''+esc(m.id)+'\')">'
-      + '<div class="hm-qt-n">'+esc(String(m.label||m.id).replace(/ \/ /g,'/'))+'</div>'
-      + '<div class="hm-qt-p">'+Number(m.payout)+'%</div>'
-      + '<svg id="hmq_'+esc(m.id)+'" viewBox="0 0 100 17" preserveAspectRatio="none"></svg>'
+      + '<div class="hm-qt-tx"><span class="hm-qt-n">'+esc(hmShortName(m))+'</span>'
+      + '<span class="hm-qt-p">'+Number(m.payout)+'%</span></div>'
+      + '<svg id="hmq_'+esc(m.id)+'" viewBox="0 0 34 16" preserveAspectRatio="none"></svg>'
       + '</div>').join('');
     HM_MKTS.forEach(m => hmMiniLine(m.id));
   }catch(e){ box.innerHTML = ''; }
+}
+function hmShortName(m){
+  const id = String(m.id || ''), lab = String(m.label || id);
+  if(/USDT$/.test(id) && id.length > 5) return id.slice(0, -4) + '/USDT';
+  return lab.replace(/ \/ /g, '/').replace(/\s+/g, ' ').trim();
 }
 async function hmMiniLine(sym){
   const el = $('hmq_'+sym); if(!el) return;
@@ -3027,7 +3141,7 @@ async function hmMiniLine(sym){
     const vals = c.slice(-24).map(x => Number(x.c));
     const mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), span = (mx-mn)||1;
     const col = vals[vals.length-1] >= vals[0] ? 'var(--green)' : 'var(--red)';
-    const d = vals.map((v,i) => (i?'L':'M') + (i*(100/(vals.length-1))).toFixed(1) + ' ' + (15 - ((v-mn)/span)*13).toFixed(1)).join(' ');
+    const d = vals.map((v,i) => (i?'L':'M') + (i*(34/(vals.length-1))).toFixed(1) + ' ' + (14 - ((v-mn)/span)*12).toFixed(1)).join(' ');
     el.innerHTML = '<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
   }catch(e){}
 }
@@ -3069,14 +3183,7 @@ function hmToggleAll(){ HM_SHOW_ALL = !HM_SHOW_ALL; renderHomeTrades(); const b=
 function paintHome(){
   applyUi();
   if(!U || !$('page-home')) return;
-  // who is trading
-  const av = $('hmAvatar'); if(av) renderAvatar(av, U.profilePicture, U.name);
-  setVipRing($('hmAvatarWrap'), $('hmVipTag'), U.badge);
-  if($('hmName')) $('hmName').textContent = U.name || 'Trader';
-  if($('hmUid')) $('hmUid').textContent = U.uid || '—';
-  const ver = $('hmVerified'); if(ver) ver.classList.toggle('hidden', (U.kycStatus||'none') !== 'approved');
-  if($('hmBadge')) $('hmBadge').innerHTML = U.badge ? badgeHtml(U.badge) : '';
-  // the money
+  // the money (the name, badge and ID live in the one topbar every screen shares)
   if($('hmNgn')) $('hmNgn').textContent = balHidden ? '••••••' : hmMoney(hmNgnOf(U.balance));
   if($('hmUsd')) $('hmUsd').textContent = balHidden ? '' : '≈ ' + hmUsdTxt(U.balance) + ' USDT';
   const today = hmTodayTrades();
@@ -3135,7 +3242,10 @@ async function refreshState(){
   applyLimits();
   checkApprovedPopups(d.withdrawals);
   checkWdNotes(d.withdrawals);
-  $('tbName').innerHTML = esc(U.name) + badgeHtml(U.badge);
+  $('tbName').textContent = U.name || 'Trader';
+  const _bn = $('tbBadgeName'), _bs = $('tbBadge'); const _bh = U.badge ? badgeHtml(U.badge) : '';
+  if(_bn) _bn.innerHTML = _bh; if(_bs) _bs.innerHTML = _bh;
+  const _ver = $('tbVer'); if(_ver) _ver.classList.toggle('hidden', (U.kycStatus || 'none') !== 'approved');
   $('tbUid').textContent = U.uid;
   renderAvatar($('tbAvatar'), U.profilePicture, U.name);
   setVipRing($('tbAvatarWrap'), $('tbVipTag'), U.badge);
@@ -3157,11 +3267,14 @@ function renderHomeTrades(){
     const pill = t.result === 'win' ? 'won' : (t.result === 'lost' ? 'lost' : 'tie');
     const pillTxt = t.result === 'win' ? 'WON' : (t.result === 'lost' ? 'LOST' : 'TIE');
     const sg = net > 0 ? '+' : (net < 0 ? '-' : '');
+    let icon = '';
+    try{ icon = bxIconHtml(String(t.asset||'').replace(/\//g,''), 22) || ''; }catch(e){ icon = ''; }
     return '<div class="hm-row">'
-      + '<div class="hm-row-l"><div class="hm-row-n">'+esc(String(t.asset||'').replace(/ \/ /g,'/'))+(pct?' · '+pct+'%':'')+'</div>'
-      + '<div class="hm-row-t">'+hmWhen(t.started_at)+'</div></div>'
-      + '<span class="hm-pill '+pill+'">'+pillTxt+'</span>'
-      + '<div class="hm-row-r"><div class="hm-row-a '+(net>0?'up':(net<0?'down':''))+'">'+sg+hmMoney(hmNgnOf(Math.abs(net)))+'</div></div>'
+      + '<span class="hm-ico-asset">'+icon+'</span>'
+      + '<div class="hm-row-l"><div class="hm-row-n">'+esc(String(t.asset||'').replace(/ \/ /g,'/'))+(pct?' · '+pct+'% payout':'')+'</div>'
+      + '<div class="hm-row-b"><span class="hm-row-a '+(net>0?'up':(net<0?'down':''))+'">'+sg+hmMoney(hmNgnOf(Math.abs(net)))+'</span>'
+      + '<span class="hm-row-t">'+hmWhen(t.started_at)+'</span></div></div>'
+      + '<div class="hm-row-r"><span class="hm-pill '+pill+'">'+pillTxt+'</span></div>'
       + '</div>';
   }).join('');
 }
