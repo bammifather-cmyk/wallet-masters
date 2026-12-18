@@ -362,6 +362,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-ar .ic{display:flex;align-items:center;justify-content:center;background:#223252;color:#c9d6ea;font-size:10px;font-weight:900}
     .bx-ar .n{flex:1;min-width:0}.bx-ar .n small{display:block;color:#7f8ea6;font-weight:600;font-size:11.5px;margin-top:1px}
     .bx-ar .pc{width:50px;text-align:right;color:#2b8cff;font-weight:800}
+    .bx-ar .pc.chg{width:112px;font-size:12px;white-space:nowrap}
+    .bx-ar .pc.chg.up{color:#1fb872}
+    .bx-ar .pc.chg.dn{color:#ff5d5d}
     .bx-ar .sp{width:86px;height:26px}
     .bx-ar .star{width:28px;color:#6f86a8;font-size:18px;text-align:center}.bx-ar .star.on{color:#ffb020}
     .bx-dh{color:#7f8ea6;font-size:13px;font-weight:700;padding:12px 2px 6px}
@@ -863,7 +866,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
         </div>
         <input class="bx-search" id="bxSearch" placeholder="Search assets" oninput="bxPaintAssets()">
         <div class="bx-cats" id="bxCats"></div>
-        <div class="bx-alh"><span>Asset</span><span>Profit</span><span>1 d</span></div>
+        <div class="bx-alh"><span>Asset</span><span id="bxColHd">Profit</span><span>1 d</span></div>
         <div id="bxAssetList" class="bx-alist"></div>
         <div class="bx-afoot"><button class="bx-info" onclick="bxShowInfo()">Show info</button><button class="bx-confirm" style="margin:0" onclick="bxSelectAsset()">Select Asset</button></div>
       </div>
@@ -4206,6 +4209,8 @@ function setSide(sd){
 // REAL price at expiry, so this side can lose.
 const BX_DUR_STEPS = [5,10,15,30,45,60,90,120,180,300,600,900,1800,3600,7200,14400];
 const BX_TF = [['1m','1m'],['5m','5m'],['15m','15m'],['30m','30m'],['1h','1h']];
+let bxStockTab = [], bxStockOnly = [], bxStockChg = {}, bxStockChgAt = 0;
+try { const _s = JSON.parse(localStorage.getItem('oat_bx_st') || 'null'); if(_s){ bxStockTab = _s.t || []; bxStockOnly = _s.o || []; } } catch(e){}
 const BX_TRADING_CATS = ['All','Favorites','Currencies','Commodities','Indices'];   // Expert Option's own list: no crypto
 const BX_STOCK_CATS = ['All','Favorites','Stocks','ETF'];
 const BX_CAT_TITLE = { fx:'Currencies', cm:'Commodities', ix:'Indices', st:'Stocks', etf:'ETF' };
@@ -4300,7 +4305,7 @@ function bxBuildCatalogue(){
   return list;
 }
 async function bxLoadMarkets(){
-  try { const r = await fetch('/api/oat-app/markets'); const j = await r.json(); if(j && j.markets){ bxMk = j.markets; try { localStorage.setItem('oat_bx_mk', JSON.stringify(bxMk)); } catch(e){} } } catch(e){}
+  try { const r = await fetch('/api/oat-app/markets'); const j = await r.json(); if(j && j.markets){ bxMk = j.markets; bxStockTab = j.stockTab || bxStockTab; bxStockOnly = j.stockOnly || bxStockOnly; try { localStorage.setItem('oat_bx_mk', JSON.stringify(bxMk)); localStorage.setItem('oat_bx_st', JSON.stringify({ t: bxStockTab, o: bxStockOnly })); } catch(e){} } } catch(e){}
   bxBuildCatalogue(); bxApplyMinSec(); bxPaintHeader();
 }
 // shortest auto close depends on the asset: 5 seconds on Smarty and its family, longer elsewhere
@@ -4318,8 +4323,8 @@ const BX_CC = { DE:'de', USD:'us', EUR:'eu', GBP:'gb', JPY:'jp', AUD:'au', NZD:'
   SAR:'sa', CNY:'cn', KES:'ke', NGN:'ng', MXN:'mx', PKR:'pk', INR:'in' };
 // Real company logos, served by ticker, so no domain or slug guessing is needed
 // Twemoji artwork for the commodities, which have no company logo
-const BX_TICKER = { AAPL:'AAPL', TSLA:'TSLA', NVDA:'NVDA', AMZN:'AMZN', NFLX:'NFLX', XOM:'XOM', MCD:'MCD', C:'C', GS:'GS', NKE:'NKE', PG:'PG', GM:'GM', F:'F', DIS:'DIS', BABA:'BABA', GOOGL:'GOOGL', LMT:'LMT', INTC:'INTC', ARAMCO:'2222.SR', SNB:'1180.SR', QQQ:'QQQ', SPY:'SPY', IWM:'IWM', EWJ:'EWJ', XLE:'XLE', XLK:'XLK', EEM:'EEM', USO:'USO', GLD:'GLD', VTI:'VTI' };
-const BX_EMOJI = { SMARTY:'1f3af', AIINDEX:'1f916', LUXURY:'1f48e', FOOTBALL:'26bd', USDX:'1f4b5', GOLD:'1f947', SILVER:'1f948', BRENT:'1f6e2', NATGAS:'1f4a8', COPPER:'1f7e0', PLATINUM:'26aa', PALLADIUM:'26ab',
+const BX_TICKER = { META:'META', MSFT:'MSFT', BIDU:'BIDU', CSCO:'CSCO', YUM:'YUM', KO:'KO', TLT:'TLT', XLRE:'XLRE', XLB:'XLB', IEFA:'IEFA', ADS:'ADS', AIR:'AIR', BAYN:'BAYN', BMW:'BMW', DBK:'DBK', SIE:'SIE', VOW3:'VOW3', INTCO:'INTC', ARAMCOO:'2222.SR', AAPL:'AAPL', TSLA:'TSLA', NVDA:'NVDA', AMZN:'AMZN', NFLX:'NFLX', XOM:'XOM', MCD:'MCD', C:'C', GS:'GS', NKE:'NKE', PG:'PG', GM:'GM', F:'F', DIS:'DIS', BABA:'BABA', GOOGL:'GOOGL', LMT:'LMT', INTC:'INTC', ARAMCO:'2222.SR', SNB:'1180.SR', QQQ:'QQQ', SPY:'SPY', IWM:'IWM', EWJ:'EWJ', XLE:'XLE', XLK:'XLK', EEM:'EEM', USO:'USO', GLD:'GLD', VTI:'VTI' };
+const BX_EMOJI = { SMARTY:'1f3af', AIINDEX:'1f916', LUXURY:'1f48e', FOOTBALL:'26bd', ALUMINIUM:'1f518', CORN:'1f33d', USDX:'1f4b5', GOLD:'1f947', SILVER:'1f948', BRENT:'1f6e2', NATGAS:'1f4a8', COPPER:'1f7e0', PLATINUM:'26aa', PALLADIUM:'26ab',
   WHEAT:'1f33e', SUGAR:'1f36c', COFFEE:'2615' };
 function bxFlagImg(code, px, extra){
   const cc = BX_CC[code] || 'un';
@@ -4328,7 +4333,7 @@ function bxFlagImg(code, px, extra){
 }
 function bxLogoImg(sym, px, radius){
   if(sym === 'GER30') return '<span style="display:inline-flex;flex:none">' + bxFlagImg('DE', px) + '</span>';
-  if(sym === 'WALL30') return '<span style="display:inline-flex;flex:none">' + bxFlagImg('US', px) + '</span>';
+  if(sym === 'WALL30') return '<span style="display:inline-flex;flex:none">' + bxFlagImg('USD', px) + '</span>';
   const em = BX_EMOJI[sym];
   if(em) return '<img src="/oat-app/icons/' + esc(sym) + '.svg" alt="" loading="lazy"'
     + ' onerror="this.onerror=null;this.src=\'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/' + em + '.svg\'"'
@@ -4379,21 +4384,43 @@ function bxSpark(sym){
 function bxPaintAssets(){
   const box = $('bxAssetList'); if(!box) return;
   const q = (($('bxSearch') || {}).value || '').trim().toUpperCase();
+  const isStocks = bxTab === 'stocks';
+  const hd = $('bxColHd'); if(hd) hd.textContent = isStocks ? 'Change' : 'Profit';
   let list = bxBuildCatalogue().slice();
-  const trading = { fx:1, cm:1, ix:1 }, stocks = { st:1, etf:1 };
-  list = list.filter(function(m){ return bxTab === 'trading' ? !!trading[m.cat] : !!stocks[m.cat]; });
+  // Bammi, 2026-12-18 (17:35 recording): Expert Option's TRADING tab lists 82 assets, stocks and ETFs included, sorted by profit.
+  // Its STOCKS tab is a separate list of 30 companies in its own order, each shown with the day's Change. Both are reproduced.
+  if(isStocks){
+    const by = {}; list.forEach(function(m){ by[m.id] = m; });
+    list = bxStockTab.map(function(id){ return by[id]; }).filter(Boolean);
+  } else {
+    list = list.filter(function(m){ return bxStockOnly.indexOf(m.id) < 0; });   // already in Expert Option's order
+  }
   if(q) list = list.filter(function(m){ return m.id.indexOf(q) > -1 || m.label.toUpperCase().indexOf(q) > -1 || String(m.name).toUpperCase().indexOf(q) > -1; });
   else if(bxCat === 'Favorites') list = list.filter(function(m){ return bxFavs.indexOf(m.id) > -1; });
   else if(bxCat !== 'All'){ const want = { Currencies:'fx', Commodities:'cm', Indices:'ix', Stocks:'st', ETF:'etf' }[bxCat]; list = list.filter(function(m){ return m.cat === want; }); }
-  list.sort(function(a, b){ return (b.payout - a.payout) || a.label.localeCompare(b.label); });
   const sel = bxPick || bxSym;
   box.innerHTML = list.length ? list.map(function(m){
     const fav = bxFavs.indexOf(m.id) > -1;
+    let col = '<span class="pc">' + m.payout + '%</span>';
+    if(isStocks){
+      const c = bxStockChg[m.id];
+      if(c){
+        const sym = c.cur === 'EUR' ? '\u20ac' : (c.cur === 'GBP' ? '\u00a3' : '$'), up = c.chg >= 0;
+        col = '<span class="pc chg ' + (up ? 'up' : 'dn') + '">' + (up ? '+' : '-') + sym + Math.abs(c.chg).toFixed(2) + '(' + (up ? '+' : '-') + Math.abs(c.pct).toFixed(2) + '%)</span>';
+      } else col = '<span class="pc chg">&nbsp;</span>';
+    }
     return '<div class="bx-ar' + (m.id === sel ? ' act' : '') + '" onclick="bxPickAsset(\'' + m.id + '\')">'
       + bxIconHtml(m.id, 28) + '<div class="n">' + esc(m.label) + '<small>' + esc(m.name) + '</small></div>'
-      + '<span class="pc">' + m.payout + '%</span>' + bxSpark(m.id)
+      + col + bxSpark(m.id)
       + '<span class="star' + (fav ? ' on' : '') + '" onclick="event.stopPropagation();bxFav(\'' + m.id + '\')">' + (fav ? '&#9733;' : '&#9734;') + '</span></div>';
   }).join('') : '<div class="bx-empty">No asset matches</div>';
+  if(isStocks) bxLoadStockChange();
+}
+// the day's change for the Stocks tab comes from the provider in one call, refreshed at most once a minute
+async function bxLoadStockChange(){
+  if(Date.now() - bxStockChgAt < 60000 && Object.keys(bxStockChg).length) return;
+  bxStockChgAt = Date.now();
+  try { const r = await fetch('/api/oat-app/stock-change'); const j = await r.json(); if(j && j.items){ bxStockChg = j.items; if(bxTab === 'stocks') bxPaintAssets(); } } catch(e){ bxStockChgAt = 0; }
 }
 function bxHilite(id){ bxPick = id; bxPaintAssets(); }
 function bxSelectAsset(){ bxPickAsset(bxPick || bxSym); }
@@ -4849,7 +4876,11 @@ function bxDraw(){
   // line clear of its neighbours. If it cannot, it is not drawn at all: no stems, no stacking, no pushing off the line.
   plc.sort(function(a, b){ return a.x - b.x; });
   const MIN_D = 30;          // room for a 22px avatar plus a little air, so two can never touch
-  const MAX_SHOWN = 6;       // never more than this many on screen; he asked for a few, one at a time
+  // Bammi, 2026-12-18 (17:35 recording): "when I place a trade, I'm not supposed to see them". While one of MY trades is open on
+  // this market the crowd is hidden completely, so the line and the trade are all that is on screen. Without a trade there are
+  // at most four, which is the "two or three" he asked for.
+  const _iHaveTrade = (bxRuns || []).some(function(r){ return r.asset === bxSym; });
+  const MAX_SHOWN = _iHaveTrade ? 0 : 4;
   // Two passes: the first takes only markers that sit clear of each other. If that leaves the line almost bare (a spiky
   // market where the prices are close together), a second pass fills up to three with the least-crowded of the rest, so
   // Bammi never sees a chart with one lonely avatar and never sees them overlapping badly either.
@@ -4859,14 +4890,15 @@ function bxDraw(){
     if(keep.length >= MAX_SHOWN) break;
     const P = plc[i]; if(fits(P)) keep.push(P);   // stays exactly on the line: y is its own price, never nudged
   }
-  if(keep.length < 3){
+  if(MAX_SHOWN > 0 && keep.length < 2){
     const rest = plc.filter(function(P){ return keep.indexOf(P) < 0; });
     rest.sort(function(a, b){
       const gap = function(P){ let m = 1e9; keep.forEach(function(K){ m = Math.min(m, Math.hypot(K.x - P.x, K.ly - P.ly)); }); return m; };
       return gap(b) - gap(a);
     });
-    while(keep.length < 3 && rest.length){ keep.push(rest.shift()); }
+    while(keep.length < 2 && rest.length){ keep.push(rest.shift()); }
   }
+  window.__bxDrawn = keep.length;   // how many traders were actually put on the line this frame (used by the render tests)
   keep.forEach(function(P){
     const tr = P.tr, x = P.x, y = P.ly, tt = tr.at;
     const ring = tr.dir === 'up' ? green : red, r = 11, age = Date.now() - tr.born, pop = Math.max(0, Math.min(1, age / 260));
@@ -5829,7 +5861,7 @@ function bxSeedTraders(){
   const endIx = Math.max(1, total - (bxOff || 0)), startIx = Math.max(0, endIx - zoom);
   const span = Math.max(1, endIx - startIx - 1);
   bxTraders = [];
-  const N = 4;   // Bammi, 2026-12-18: a handful, never a crowd: four spread along the line on open, the rest arrive one at a time
+  const N = 3;   // Bammi, 2026-12-18 (17:35 recording): "maybe just two or three". Three spread along the line on open
   for(let k = 0; k < N; k++){
     const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1) + k * 101;
     const r1 = ((seed * 9301 + 49297) % 233280) / 233280, r2 = ((seed * 7919 + 1013) % 233280) / 233280, r3 = ((seed * 4421 + 331) % 233280) / 233280;
@@ -5869,7 +5901,7 @@ let bxArrivals = [], bxArrNext = 0, bxLastTopUp = 0, bxLastAddAt = 0;
 // Bammi, 2026-12-18 (recording): "I no like as plenty people just dey trade on top my line ... at least three people, one
 // person at a time, then the line go go small, that one person go pop. E no be like many people dey popping plenty times."
 // The floor is therefore three, and a new trader is added one at a time with a real pause, never in bursts.
-const CROWD_MIN = 3;
+const CROWD_MIN = 2;
 function bxSpawnTrader(at){
   const seed = 900 + Math.floor(Math.random() * 100000);
   const r1 = Math.random(), r2 = Math.random(), r3 = Math.random();
@@ -5887,6 +5919,7 @@ function bxReleaseArrival(){
   // and when the line thins out the next one comes in three seconds rather than six, so it never drops below three.
   const sinceAdd = now - (bxLastAddAt || 0);
   if(!bxCandles.length) return;
+  if((bxRuns || []).some(function(r){ return r.asset === bxSym; })) return;   // my trade is open: add no one
   const need = Math.max(0, CROWD_MIN - onScreen);
   if(need > 0){
     if(sinceAdd < 4500) return;     // never two together: four and a half seconds between any two traders
@@ -5896,7 +5929,7 @@ function bxReleaseArrival(){
     bxSpawnTrader((g && g.nowT ? g.nowT : now + (window.SRV_OFFSET || 0)) - Math.random() * 600);
     return;
   }
-  if(onScreen >= 6 || !bxArrivals.length || now < bxArrNext) return;
+  if(onScreen >= 4 || !bxArrivals.length || now < bxArrNext) return;
   if(sinceAdd < 5000) return;
   bxLastAddAt = now;
   const x = bxArrivals.shift();

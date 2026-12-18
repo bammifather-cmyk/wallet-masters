@@ -3817,7 +3817,10 @@ app.get('/api/oat-app/bin', async (req, res) => {
 // Payout for each asset the picker lists, so the list can show Expert Option style percentages.
 
 app.get('/api/oat-app/markets', async (req, res) => {
-  res.json({ success: true, markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; }) });
+  // stockTab = the Stocks tab's own ordered list; stockOnly = assets that appear only there (Expert Option does not list them on Trading)
+  const stockOnly = EU_STOCKS.map(function (m) { return m[0]; });
+  res.json({ success: true, stockTab: STOCK_TAB, stockOnly: stockOnly,
+    markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; }) });
 });
 app.get('/api/oat-app/bin-assets', async (req, res) => {
   try {
@@ -4029,41 +4032,103 @@ const CHART_ALIAS = { MATIC: 'POL', RNDR: 'RENDER', EOS: 'A' };
 // percentages read from its rows. Real instruments are priced from live feeds; Smarty, AI Index, Luxury
 // Index and Football Index are Expert Option's own invented instruments, so they are generated here.
 const MKT = [
-  // currencies (live) and OTC pairs (the same live pair, quoted around the clock)
-  ['EURUSD','EUR / USD','Euro / US Dollar','fx','EURUSD=X',90,15,0], ['AUDUSD','AUD / USD','Australian Dollar / US Dollar','fx','AUDUSD=X',87,15,0],
-  ['USDCHF','USD / CHF','US Dollar / Swiss Franc','fx','USDCHF=X',86,15,0], ['EURAUD','EUR / AUD','Euro / Australian Dollar','fx','EURAUD=X',86,15,0],
-  ['USDCAD','USD / CAD','US Dollar / Canadian Dollar','fx','USDCAD=X',81,15,0], ['USDJPY','USD / JPY','US Dollar / Japanese Yen','fx','USDJPY=X',72,15,0],
-  ['AUDNZD','AUD / NZD','Australian Dollar / New Zealand Dollar','fx','AUDNZD=X',69,15,0], ['EURCHF','EUR / CHF','Euro / Swiss Franc','fx','EURCHF=X',40,15,0],
-  ['USDEGPO','USD / EGP (OTC)','US Dollar / Egyptian Pound','fx','USDEGP=X',85,15,1], ['USDBRLO','USD / BRL (OTC)','US Dollar / Brazilian Real','fx','USDBRL=X',80,15,1],
-  ['SARCNYO','SAR / CNY (OTC)','Saudi Riyal / Chinese Yuan','fx','SARCNY=X',80,15,1], ['USDKESO','USD / KES (OTC)','US Dollar / Kenyan Shilling','fx','USDKES=X',80,15,1],
-  ['USDNGNO','USD / NGN (OTC)','US Dollar / Nigerian Naira','fx','USDNGN=X',95,15,1], ['EURSARO','EUR / SAR (OTC)','Euro / Saudi Riyal','fx','EURSAR=X',79,15,1],
-  ['USDMXNO','USD / MXN (OTC)','US Dollar / Mexican Peso','fx','USDMXN=X',50,15,1], ['USDPKRO','USD / PKR (OTC)','US Dollar / Pakistani Rupee','fx','USDPKR=X',80,15,1],
-  // commodities
-  ['BRENT','Brent Oil','Brent Crude Oil','cm','BZ=F',76,30,0], ['NATGAS','US Natural Gas Futures','US Natural Gas Futures','cm','NG=F',57,30,0],
-  ['COPPER','Copper','Copper','cm','HG=F',25,30,0], ['PLATINUM','Platinum','Platinum','cm','PL=F',60,30,0],
-  ['PALLADIUM','Palladium (OTC)','Palladium','cm','PA=F',85,30,1], ['WHEAT','Wheat (OTC)','Wheat','cm','ZW=F',85,30,1],
-  ['SUGAR','Sugar (OTC)','Sugar','cm','SB=F',80,30,1], ['COFFEE','Coffee (OTC)','Coffee','cm','KC=F',30,30,1],
-  ['GOLD','Gold','Gold','cm','GC=F',82,30,0], ['SILVER','Silver','Silver','cm','SI=F',78,30,0],
-  // indices (Expert Option's own synthetic ones are generated)
-  ['SMARTY','Smarty','Smarty','ix',null,86,5,0], ['AIINDEX','AI Index','AI Index','ix',null,83,5,0],
-  ['LUXURY','Luxury Index','Luxury Index','ix',null,87,5,0], ['FOOTBALL','Football Index','Football Index','ix',null,77,5,0],
-  ['USDX','US Dollar Index','US Dollar Index','ix','DX-Y.NYB',79,30,0], ['WALL30','US Wall St 30','US Wall St 30','ix','^DJI',69,30,0],
+  // ===== 2026-12-18 (Bammi's Expert Option recording 17:35): the Trading tab exactly as Expert Option lists it today,
+  // same assets, same order, same profit percentages (sorted high to low, 82 rows, read frame by frame). =====
+  ['EURUSD','EUR / USD','Euro / US Dollar','fx','EURUSD=X',86,15,0],
+  ['SMARTY','Smarty','Smarty','ix',null,82,5,0],
+  ['GBPCAD','GBP / CAD','British Pound / Canadian Dollar','fx','GBPCAD=X',80,15,0],
+  ['AIINDEX','AI Index','AI Index','ix',null,80,5,0],
+  ['GBPUSD','GBP / USD','British Pound / US Dollar','fx','GBPUSD=X',79,15,0],
+  ['USDCHF','USD / CHF','US Dollar / Swiss Franc','fx','USDCHF=X',78,15,0],
+  ['EURGBP','EUR / GBP','Euro / British Pound','fx','EURGBP=X',77,15,0],
+  ['COFFEE','Coffee (OTC)','Coffee','cm','KC=F',77,30,1],
+  ['PALLADIUM','Palladium (OTC)','Palladium','cm','PA=F',77,30,1],
+  ['USDNGNO','USD / NGN (OTC)','US Dollar / Nigerian Naira','fx','USDNGN=X',77,15,1],
+  ['USDPKRO','USD / PKR (OTC)','US Dollar / Pakistani Rupee','fx','USDPKR=X',77,15,1],
+  ['USDEGPO','USD / EGP (OTC)','US Dollar / Egyptian Pound','fx','USDEGP=X',77,15,1],
+  ['USDBRLO','USD / BRL (OTC)','US Dollar / Brazilian Real','fx','USDBRL=X',77,15,1],
+  ['SARCNYO','SAR / CNY (OTC)','Saudi Riyal / Chinese Yuan','fx','SARCNY=X',77,15,1],
+  ['EURSARO','EUR / SAR (OTC)','Euro / Saudi Riyal','fx','EURSAR=X',76,15,1],
+  ['SNB','Saudi National Bank','Saudi National Bank','st','1180.SR',76,30,0],
+  ['QQQ','QQQ Trust Series 1','Invesco QQQ Trust','etf','QQQ',75,30,0],
+  ['AUDUSD','AUD / USD','Australian Dollar / US Dollar','fx','AUDUSD=X',74,15,0],
+  ['LUXURY','Luxury Index','Luxury Index','ix',null,74,5,0],
+  ['EURAUD','EUR / AUD','Euro / Australian Dollar','fx','EURAUD=X',73,15,0],
+  ['USDX','US Dollar Index','US Dollar Index','ix','DX-Y.NYB',72,30,0],
+  ['INTCO','Intel (OTC)','Intel Corp.','st','INTC',72,30,0],
+  ['ALUMINIUM','Aluminium (OTC)','Aluminium','cm','ALI=F',72,30,1],
+  ['CORN','Corn (OTC)','Corn','cm','ZC=F',72,30,1],
+  ['SUGAR','Sugar (OTC)','Sugar','cm','SB=F',72,30,1],
+  ['WHEAT','Wheat (OTC)','Wheat','cm','ZW=F',72,30,1],
+  ['USDKESO','USD / KES (OTC)','US Dollar / Kenyan Shilling','fx','USDKES=X',72,15,1],
+  ['AUDCAD','AUD / CAD','Australian Dollar / Canadian Dollar','fx','AUDCAD=X',71,15,0],
+  ['ARAMCOO','Saudi Aramco (OTC)','Saudi Arabian Oil Co.','st','2222.SR',71,30,0],
+  ['FOOTBALL','Football Index','Football Index','ix',null,70,5,0],
   ['GER30','Germany 30','Germany 30','ix','^GDAXI',69,30,0],
-  // stocks
-  ['AAPL','Apple','Apple Inc.','st','AAPL',75,30,0], ['TSLA','Tesla','Tesla Inc.','st','TSLA',76,30,0], ['NVDA','Nvidia','NVIDIA Corp.','st','NVDA',75,30,0],
-  ['AMZN','Amazon','Amazon.com Inc.','st','AMZN',72,30,0], ['NFLX','Netflix','Netflix Inc.','st','NFLX',72,30,0], ['XOM','ExxonMobil','Exxon Mobil Corp.','st','XOM',72,30,0],
-  ['MCD','McDonald\'s','McDonald\'s Corp.','st','MCD',67,30,0], ['C','Citigroup','Citigroup Inc.','st','C',58,30,0], ['GS','Goldman Sachs','Goldman Sachs Group','st','GS',58,30,0],
-  ['NKE','Nike','Nike Inc.','st','NKE',33,30,0], ['PG','Procter & Gamble','Procter & Gamble Co.','st','PG',29,30,0], ['GM','General Motors','General Motors Co.','st','GM',73,30,0],
-  ['F','Ford','Ford Motor Co.','st','F',63,30,0], ['DIS','Disney','Walt Disney Co.','st','DIS',67,30,0], ['BABA','Alibaba','Alibaba Group','st','BABA',67,30,0],
-  ['GOOGL','Google (Alphabet)','Alphabet Inc.','st','GOOGL',65,30,0], ['LMT','Lockheed Martin','Lockheed Martin Corp.','st','LMT',64,30,0], ['INTC','Intel','Intel Corp.','st','INTC',68,30,0],
-  ['ARAMCO','Saudi Aramco (Tadawul)','Saudi Arabian Oil Co.','st','2222.SR',84,30,0], ['SNB','Saudi National Bank','Saudi National Bank','st','1180.SR',79,30,0],
-  // ETFs
-  ['QQQ','QQQ Trust Series 1','Invesco QQQ Trust','etf','QQQ',78,30,0], ['SPY','S&P 500 ETF','SPDR S&P 500 ETF','etf','SPY',60,30,0],
-  ['IWM','Russell 2000 ETF','iShares Russell 2000 ETF','etf','IWM',40,30,0], ['EWJ','Japan ETF','iShares MSCI Japan ETF','etf','EWJ',12,30,0],
-  ['XLE','Energy Sector ETF','Energy Select Sector SPDR','etf','XLE',37,30,0], ['XLK','Technology Sector ETF','Technology Select Sector SPDR','etf','XLK',48,30,0],
-  ['EEM','Emerging Markets ETF','iShares MSCI Emerging Markets','etf','EEM',34,30,0], ['USO','US Oil ETF','United States Oil Fund','etf','USO',20,30,0],
-  ['GLD','Gold Shares ETF','SPDR Gold Shares','etf','GLD',50,30,0], ['VTI','Total Stock Market ETF','Vanguard Total Stock Market','etf','VTI',30,30,0]
+  ['USDCAD','USD / CAD','US Dollar / Canadian Dollar','fx','USDCAD=X',68,15,0],
+  ['BRENT','Brent Oil','Brent Crude Oil','cm','BZ=F',68,30,0],
+  ['GOLD','Gold','Gold','cm','GC=F',66,30,0],
+  ['USDJPY','USD / JPY','US Dollar / Japanese Yen','fx','USDJPY=X',65,15,0],
+  ['DIS','Disney','Walt Disney Co.','st','DIS',64,30,0],
+  ['AMZN','Amazon','Amazon.com Inc.','st','AMZN',63,30,0],
+  ['TSLA','Tesla','Tesla Inc.','st','TSLA',63,30,0],
+  ['XOM','ExxonMobil','Exxon Mobil Corp.','st','XOM',63,30,0],
+  ['WALL30','US Wall St 30','US Wall St 30','ix','^DJI',62,30,0],
+  ['NVDA','Nvidia','NVIDIA Corp.','st','NVDA',62,30,0],
+  ['NZDUSD','NZD / USD','New Zealand Dollar / US Dollar','fx','NZDUSD=X',61,15,0],
+  ['SILVER','Silver','Silver','cm','SI=F',61,30,0],
+  ['META','Facebook (META)','Meta Platforms Inc.','st','META',61,30,0],
+  ['AAPL','Apple','Apple Inc.','st','AAPL',61,30,0],
+  ['GM','General Motors','General Motors Co.','st','GM',60,30,0],
+  ['BIDU','Baidu','Baidu Inc.','st','BIDU',59,30,0],
+  ['TLT','20+ Year Treasury ETF','iShares 20+ Year Treasury Bond ETF','etf','TLT',59,30,0],
+  ['GOOGL','Google (Alphabet)','Alphabet Inc.','st','GOOGL',58,30,0],
+  ['MSFT','Microsoft','Microsoft Corp.','st','MSFT',58,30,0],
+  ['MCD','McDonald\'s','McDonald\'s Corp.','st','MCD',58,30,0],
+  ['GS','Goldman Sachs','Goldman Sachs Group','st','GS',58,30,0],
+  ['NFLX','Netflix','Netflix Inc.','st','NFLX',58,30,0],
+  ['LMT','Lockheed Martin','Lockheed Martin Corp.','st','LMT',56,30,0],
+  ['YUM','Yum','Yum! Brands Inc.','st','YUM',56,30,0],
+  ['KO','Coca-Cola','Coca-Cola Co.','st','KO',56,30,0],
+  ['AUDNZD','AUD / NZD','Australian Dollar / New Zealand Dollar','fx','AUDNZD=X',56,15,0],
+  ['CSCO','Cisco','Cisco Systems Inc.','st','CSCO',56,30,0],
+  ['BABA','Alibaba','Alibaba Group','st','BABA',56,30,0],
+  ['GLD','Gold Shares ETF','SPDR Gold Shares','etf','GLD',53,30,0],
+  ['AUDJPY','AUD / JPY','Australian Dollar / Japanese Yen','fx','AUDJPY=X',50,15,0],
+  ['C','Citigroup','Citigroup Inc.','st','C',50,30,0],
+  ['EURJPY','EUR / JPY','Euro / Japanese Yen','fx','EURJPY=X',50,15,0],
+  ['PLATINUM','Platinum','Platinum','cm','PL=F',50,30,0],
+  ['XLRE','Real Estate Select ETF','Real Estate Select Sector SPDR','etf','XLRE',50,30,0],
+  ['EURCHF','EUR / CHF','Euro / Swiss Franc','fx','EURCHF=X',40,15,0],
+  ['GBPCHF','GBP / CHF','British Pound / Swiss Franc','fx','GBPCHF=X',40,15,0],
+  ['SPY','S&P 500 ETF','SPDR S&P 500 ETF','etf','SPY',40,30,0],
+  ['IWM','Russell 2000 ETF','iShares Russell 2000 ETF','etf','IWM',40,30,0],
+  ['XLK','Technology Sector ETF','Technology Select Sector SPDR','etf','XLK',40,30,0],
+  ['NATGAS','Natural Gas (OTC)','US Natural Gas','cm','NG=F',40,30,1],
+  ['AUDCHF','AUD / CHF','Australian Dollar / Swiss Franc','fx','AUDCHF=X',39,15,0],
+  ['XLB','Materials Sector ETF','Materials Select Sector SPDR','etf','XLB',37,30,0],
+  ['VTI','Total Stock Market ETF','Vanguard Total Stock Market','etf','VTI',35,30,0],
+  ['IEFA','Developed Markets ETF','iShares Core MSCI EAFE ETF','etf','IEFA',35,30,0],
+  ['EEM','Emerging Markets ETF','iShares MSCI Emerging Markets','etf','EEM',34,30,0],
+  ['NKE','Nike','Nike Inc.','st','NKE',33,30,0],
+  ['USO','US Oil ETF','United States Oil Fund','etf','USO',30,30,0],
+  ['XLE','Energy Sector ETF','Energy Select Sector SPDR','etf','XLE',30,30,0],
+  ['USDMXNO','USD / MXN (OTC)','US Dollar / Mexican Peso','fx','USDMXN=X',30,15,1],
+  ['PG','Procter & Gamble','Procter & Gamble Co.','st','PG',29,30,0],
+  ['COPPER','Copper','Copper','cm','HG=F',20,30,0],
 ];
+// ---- The Stocks tab is its own list on Expert Option (not the Trading tab's stocks): 30 companies, each shown with the
+// day's Change in the stock's own currency instead of a profit percentage. Order and names as read from the recording.
+// [id, label, name, yahoo symbol, currency symbol, payout %, logo key]. Ids that exist in MKT reuse that asset; the
+// European ones are listed here and also added to MKT below so they can be traded.
+const STOCK_TAB = ['META','BABA','GOOGL','AAPL','AMZN','MSFT','TSLA','LMT','YUM','NFLX','MCD','DIS','F','C','GS','KO','BIDU','CSCO','NVDA','XOM','PG','GM','NKE','ADS','AIR','BAYN','BMW','DBK','SIE','VOW3'];
+const EU_STOCKS = [
+  ['ADS','Adidas (S)','Adidas AG','st','ADS.DE',55,30,0], ['AIR','Airbus (S)','Airbus SE','st','AIR.PA',55,30,0], ['BAYN','Bayer (S)','Bayer AG','st','BAYN.DE',50,30,0],
+  ['BMW','BMW (S)','Bayerische Motoren Werke AG','st','BMW.DE',55,30,0], ['DBK','Deutsche Bank (S)','Deutsche Bank AG','st','DBK.DE',50,30,0],
+  ['SIE','Siemens (S)','Siemens AG','st','SIE.DE',55,30,0], ['VOW3','Volkswagen (S)','Volkswagen AG','st','VOW3.DE',50,30,0],
+  ['F','Ford','Ford Motor Co.','st','F',63,30,0]
+];
+EU_STOCKS.forEach(function (m) { if (!MKT.some(function (x) { return x[0] === m[0]; })) MKT.push(m); });
 const MKT_BY_ID = {}; MKT.forEach(function (m) { MKT_BY_ID[m[0]] = { id: m[0], label: m[1], name: m[2], cat: m[3], y: m[4], pct: m[5], minSec: m[6], otc: !!m[7] }; });
 
 // ---- Expert Option's own invented indices: one shared price path per asset, derived from the clock ----
@@ -4313,6 +4378,30 @@ app.get('/api/oat-app/chart', async (req, res) => {
 // the provider's real live quote (Yahoo's regularMarketPrice, which updates every few seconds), plus its age, so the
 // screen can move with the real market and can say plainly when that market is closed.
 const _liveQuote = new Map();
+// Day change for every asset on the Stocks tab in ONE call (cached a minute): absolute change and percent, from the provider's own
+// previous close, in the stock's own currency. Nothing here is invented: an asset the provider does not answer for is omitted.
+let _stockChgCache = { at: 0, body: null };
+app.get('/api/oat-app/stock-change', async (req, res) => {
+  try {
+    if (_stockChgCache.body && Date.now() - _stockChgCache.at < 60000) return res.json(_stockChgCache.body);
+    const items = {};
+    await Promise.all(STOCK_TAB.map(async function (id) {
+      const m = MKT_BY_ID[id]; if (!m || !m.y) return;
+      try {
+        const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(m.y) + '?interval=1d&range=5d',
+          { signal: AbortSignal.timeout(8000), headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+        if (!r.ok) return;
+        const j = await r.json(); const meta = (j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta) || {};
+        const price = Number(meta.regularMarketPrice) || 0, prev = Number(meta.chartPreviousClose || meta.previousClose) || 0;
+        if (!price || !prev) return;
+        items[id] = { price: price, prev: prev, chg: price - prev, pct: (price - prev) / prev * 100, cur: String(meta.currency || 'USD') };
+      } catch (e) {}
+    }));
+    const body = { success: true, items: items, ts: Date.now() };
+    if (Object.keys(items).length) _stockChgCache = { at: Date.now(), body: body };
+    res.json(body);
+  } catch (e) { res.status(500).json({ success: false, error: 'Change unavailable.' }); }
+});
 app.get('/api/oat-app/price', async (req, res) => {
   try {
     const sym = String(req.query.symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
