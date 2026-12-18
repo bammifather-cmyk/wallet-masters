@@ -4584,25 +4584,14 @@ function bxDraw(){
   if(bxLive && tickMode){ hi = Math.max(hi, bxLive); lo = Math.min(lo, bxLive); }
   cs.forEach(function(c, i){ if(tickMode) return; hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
   bxRuns.forEach(function(r){ if(r.asset === bxSym){ hi = Math.max(hi, Number(r.entry)); lo = Math.min(lo, Number(r.entry)); } });
-  // Expert Option keeps the price near the middle at a scale where a few ticks are clearly visible. While a deal of mine
-  // is open on this asset, fit the axis to a band around its entry and the live price instead of to the whole visible
-  // history, otherwise one old spike flattens today's movement against an edge (price pinned at 80 percent or at the top).
+  // Bammi, 2026-12-18: placing a trade must not move the chart at all. The axis is fitted to the visible
+  // window exactly as it is before the trade, and a deal opening no longer re-fits or re-centres anything.
+  // (The old code switched to a tight band around entry+live the instant a deal opened, which snapped the
+  // price to the middle: measured on his recording as a 74px jump in half a second.)
   const myOpen = bxRuns.filter(function(r){ return r.asset === bxSym; });
-  if(myOpen.length && bxLive){
-    let bh = -Infinity, bl = Infinity;
-    myOpen.forEach(function(r){ bh = Math.max(bh, Number(r.entry)); bl = Math.min(bl, Number(r.entry)); });
-    bh = Math.max(bh, bxLive); bl = Math.min(bl, bxLive);
-    const mm = bxMeta(bxSym), tk = Number(myOpen[0].tick) || (mm && mm.cat === 'fx' ? bxLive * 0.00003 : bxLive * 0.00005);
-    const minSpan = tk * 22;                               // never tighter than about 22 ticks, so nothing looks jumpy
-    const mid = (bh + bl) / 2, half = Math.max((bh - bl) / 2 * 1.35, minSpan / 2);
-    hi = mid + half; lo = mid - half;
-    // ease the band so a new extreme glides instead of snapping
-    window.__bxBand = window.__bxBand || { hi: hi, lo: lo, sym: bxSym };
-    if(window.__bxBand.sym !== bxSym){ window.__bxBand = { hi: hi, lo: lo, sym: bxSym }; }
-    window.__bxBand.hi += (hi - window.__bxBand.hi) * 0.12; window.__bxBand.lo += (lo - window.__bxBand.lo) * 0.12;
-    hi = window.__bxBand.hi; lo = window.__bxBand.lo;
-  } else { window.__bxBand = null; }
-  const pad = myOpen.length && bxLive ? 0 : ((hi - lo) * 0.16 || (hi * 0.0004) || 1); hi += pad; lo -= pad;
+  // the same breathing room whether or not a deal is open, so the span cannot change the moment one opens
+  const pad = (hi - lo) * 0.16 || (hi * 0.0004) || 1; hi += pad; lo -= pad;
+  window.__bxScale = { hi: hi, lo: lo, ch: ch };   // read-only hook: lets the chart scale be measured in tests
   const yOf = function(v){ return ch - ((v - lo) / (hi - lo)) * ch; };
   // Candles and bars use the same time axis as the line: a candle spans tfMs of time, its centre sits at its mid time, so
   // the newest candle always reaches the fixed NOW position and nothing can run past the orange line at any zoom.
@@ -4895,7 +4884,11 @@ async function bxSettle(id){
   if(r && r.success){
     if(r.balance != null) U.balance = r.balance;
     try { refreshState(); } catch(e){}
-    if(!window.__bxFlashed[r.id]){ window.__bxFlashed[r.id] = 1; bxShowResult(r.result, r.tradeId); }   // never flash twice
+    // Bammi, 2026-12-18: the result card stopped appearing after the first trade. The server's settle reply nests the
+    // finished run under `result`, so the old guard keyed on r.id, which was undefined, and marked 'undefined' as
+    // already flashed. Every later trade was then silently skipped. The key is the settled run's own id.
+    const rid = (r.result && r.result.id) || id;
+    if(!window.__bxFlashed[rid]){ window.__bxFlashed[rid] = 1; bxShowResult(r.result, r.tradeId); }
   }
   bxPaintCtl(); bxDraw();
 }
