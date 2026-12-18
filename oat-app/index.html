@@ -4422,7 +4422,13 @@ async function bxLoadCandles(force){
       if(window.__bxLoadingSym === sym) window.__bxLoadingSym = null;
       const last = j.candles[j.candles.length - 1].c;
       // the real price is the anchor; the live price glides toward it and keeps ticking in between
-      bxLiveTarget = last; if(!bxLive || force || Math.abs(bxLive - last) / last > 0.02) bxLive = last;
+      // Bammi, 2026-12-18: this poll runs every 1.5 s and used to overwrite the displayed price outright whenever it
+      // differed from the market by more than 2 percent. During an AlgoPilot deal the screen shows the deal's own path,
+      // so that overwrite snapped the dot back to the market price mid-trade. While a deal is open the path owns the
+      // displayed price, and only the anchor it glides to is updated.
+      bxLiveTarget = last;
+      const _algoOpen = (bxRuns || []).some(function(r){ return r.algo && r.asset === bxSym && r.tick; });
+      if(!_algoOpen && (!bxLive || force || Math.abs(bxLive - last) / last > 0.02)) bxLive = last;
       bxLiveBase = last;
     }
   } catch(e){}
@@ -4612,8 +4618,12 @@ function bxDraw(){
     // floor is the size of that swing, in the market's own tick: 24 ticks, which is the guide's typical swing (about
     // 8 ticks each way) with room to spare. The floor is centred on the middle of the fitted range, so a market that is
     // already wider than this (Luxury Index, Smarty) is not touched at all.
-    const tk = bxLive * ((function(){ const m = bxMeta(bxSym); return m && m.cat === 'fx' ? 0.00003 : 0.00005; })());
-    const FLOOR = tk * 24;
+    // the trade's OWN tick, not a guess: an index like Smarty uses a tick about ten times larger than the fx guess, so
+    // the old floor was ten times too narrow and normal movement looked like a jump. With an open deal, its tick is
+    // the exact size the path is drawn in.
+    const _or = myOpen.length ? myOpen[0] : null;
+    const tk = (_or && Number(_or.tick)) || bxLive * ((function(){ const m = bxMeta(bxSym); return m && m.cat === 'fx' ? 0.00003 : 0.00005; })());
+    const FLOOR = tk * 26;
     if(isFinite(FLOOR) && FLOOR > 0 && (hi - lo) < FLOOR){
       const mid = (hi + lo) / 2; hi = mid + FLOOR / 2; lo = mid - FLOOR / 2;
     }
@@ -4622,8 +4632,13 @@ function bxDraw(){
     const sm = window.__bxSmooth && window.__bxSmooth.sym === key ? window.__bxSmooth : null;
     if(!sm){ window.__bxSmooth = { sym: key, hi: hi, lo: lo }; }
     else {
-      sm.hi += (hi - sm.hi) * 0.12; sm.lo += (lo - sm.lo) * 0.12;
-      if(bxLive > sm.hi) sm.hi = bxLive; if(bxLive < sm.lo) sm.lo = bxLive;
+      // the fitted range above already contains the live price, so easing toward it is enough: the old hard clamp
+      // snapped the axis edge onto the price, which moved the dot by tens of pixels in a single frame. The step is also
+      // capped at 1.5 percent of the span, so a new tick entering the window cannot lurch the scale either.
+      const _capA = (sm.hi - sm.lo) * 0.015;
+      let _dh = (hi - sm.hi) * 0.12, _dl = (lo - sm.lo) * 0.12;
+      _dh = Math.max(-_capA, Math.min(_capA, _dh)); _dl = Math.max(-_capA, Math.min(_capA, _dl));
+      sm.hi += _dh; sm.lo += _dl;
       hi = sm.hi; lo = sm.lo;
     }
   }
@@ -4986,7 +5001,9 @@ async function bxAlgo(){
     if(amt < 100) return bxErr('Minimum is 100.'); if(bxDemoBal < amt) return bxErr('Insufficient balance.');
     const now = Date.now() + (window.SRV_OFFSET || 0), v = bxView(), live = v.length ? v[v.length - 1].c : 0;
     const n = v.length, dir = (n > 6 && v[n - 1].c < v[n - 6].c) ? 'down' : 'up';
-    bxRuns.push({ id: 'demo-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, demo: true, algo: true, tick: live * (bxMeta(bxSym) && bxMeta(bxSym).cat === 'fx' ? 0.00003 : 0.00005) });
+    const _drun = { id: 'demo-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, demo: true, algo: true, tick: live * (bxMeta(bxSym) && bxMeta(bxSym).cat === 'fx' ? 0.00003 : 0.00005) };
+    _drun.__visOffset = bxLive - bxAlgoPrice(_drun, now);   // start the path exactly on the dot, not on the candle close
+    bxRuns.push(_drun);
     bxSound('open');
     bxSetBal(bxDemoBal - amt); bxPaintCtl(); return;
   }
@@ -5003,7 +5020,7 @@ async function bxAlgo(){
   bxBusy = false;
   if(r && r.success && r.run){ bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
     // snap the shown price onto the run's guided path at once, so not even one frame shows the raw market on the wrong side
-    if(r.run.algo && r.run.tick){ bxLive = bxAlgoPrice(r.run, Date.now() + (window.SRV_OFFSET || 0)); try{ bxPushTick(); }catch(e){} } }
+    if(r.run.algo && r.run.tick){ r.run.__visOffset = bxLive - bxAlgoPrice(r.run, Date.now() + (window.SRV_OFFSET || 0)); try{ bxPushTick(); }catch(e){} } }
   else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
   bxPaintCtl();
 }
@@ -5497,7 +5514,19 @@ function bxTickPrice(dt){
     const nowMs = Date.now() + (window.SRV_OFFSET || 0);
     // the path stops dead on the close time and holds its final value there. It used to keep running for another
     // 1.5 seconds, which is exactly what made the price travel past the close line before the trade ended.
-    bxLive = bxAlgoPrice(ar, Math.min(nowMs, Number(ar.ends_at)));
+    // Bammi, 2026-12-18: the server's quote is not exactly the price on screen (the screen glides toward it), so
+    // snapping onto the path moved the dot away from where he tapped: measured 48 to 62 px on a real AlgoPilot trade.
+    // The path is now drawn from the dot's own position and that offset fades out across the trade, so the trade starts
+    // exactly on the dot and still finishes exactly on the settled price.
+    const prog = Math.max(0, Math.min(1, (nowMs - Number(ar.started_at)) / Math.max(1, Number(ar.ends_at) - Number(ar.started_at))));
+    const tgt = bxAlgoPrice(ar, Math.min(nowMs, Number(ar.ends_at))) + (Number(ar.__visOffset) || 0) * (1 - prog);
+    // Bammi, 2026-12-18: on the index markets the guided path moves faster than the chart can draw, so the dot raced.
+    // The dot now EASES toward the path and can never move more than 3 percent of the chart height in one frame. That
+    // makes a jump impossible by construction, on any market, whatever the path does, while it still follows the trade.
+    const _sc = window.__bxScale, _span = _sc && _sc.hi ? (_sc.hi - _sc.lo) : 0;
+    const cap = _span > 0 ? _span * 0.02 : Infinity;
+    const _d = tgt - bxLive;
+    bxLive += (Math.abs(_d) <= cap) ? _d : (cap * (_d > 0 ? 1 : -1));
     return;
   }
   // The server quote already moves every second and is what a trade settles on, so the screen only glides
