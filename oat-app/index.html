@@ -4402,6 +4402,12 @@ function bxPickAsset(sym){
   // new one takes, instead of blanking to an empty grid where zoom and pan both do nothing
   bxSym = sym; bxPick = ''; try { localStorage.setItem('oat_bx_sym', sym); } catch(e){}
   bxOff = 0; bxTraders = []; bxFeedSeen = {};
+  // Bammi, 2026-12-18 (recording): after picking a market the line ran flat. The old market's candles, price and
+  // per-second ticks stayed in memory for the few hundred ms before the new ones arrived, and the new price was then
+  // appended after them, so one history held two markets (0.6468 then 1376.10) and the axis stretched across both.
+  // Nothing of the old market may survive the switch, and nothing is drawn until the new market's own data is here.
+  bxCandles = []; bxTicks = []; bxTickSym = bxSym; bxLive = 0; bxLiveTarget = 0; bxLiveBase = 0;
+  window.__bxBand = null; window.__bxLoadingSym = sym;
   bxClose('bxAssets'); bxApplyMinSec(); bxPaintHeader(); bxSeedTraders(); bxDraw();
   bxLoadCandles(true).then(function(){ bxSeedTraders(); });
 }
@@ -4413,12 +4419,15 @@ async function bxLoadCandles(force){
     if(sym !== bxSym) return;
     if(j && j.success && j.candles && j.candles.length){
       bxCandles = j.candles; bxLastFetch = Date.now(); if(bxTickSym !== bxSym || !bxTicks.length) bxSeedTicks();
+      if(window.__bxLoadingSym === sym) window.__bxLoadingSym = null;
       const last = j.candles[j.candles.length - 1].c;
       // the real price is the anchor; the live price glides toward it and keeps ticking in between
       bxLiveTarget = last; if(!bxLive || force || Math.abs(bxLive - last) / last > 0.02) bxLive = last;
       bxLiveBase = last;
     }
   } catch(e){}
+  // never leave the gate shut: after a failed or empty reply, let the next poll try again without blocking the screen
+  if(window.__bxLoadingSym === sym && (!bxCandles.length || bxCandles === null)){ /* keep waiting: the 1.5s poll retries */ }
 }
 // Expert Option plots every tick. Our feed gives one candle per minute, so the screen keeps its own per second
 // tick stream. It is seeded from the last real candles (interpolated to seconds) and then fed by the live quote,
@@ -4444,6 +4453,7 @@ function bxSeedTicks(){
   if(bxTicks.length && bxLive){ const lt = bxTicks[bxTicks.length - 1]; lt.v = lt.v; }
 }
 function bxPushTick(){
+  if(window.__bxLoadingSym) return;                 // the new market's data has not arrived yet: add nothing
   if(bxTickSym !== bxSym){ bxSeedTicks(); }
   if(!bxLive) return;
   const now = Date.now() + (window.SRV_OFFSET || 0), sec = Math.floor(now / 1000) * 1000;
@@ -4920,6 +4930,7 @@ function bxShowResult(res, tradeId){
 }
 async function bxTrade(dir){
   if(bxBusy) return; bxErr('');
+  if(window.__bxLoadingSym) return bxErr('Loading the market, one moment.');
   const amt = bxAmt, sec = BX_DUR_STEPS[bxDurIx], demo = bxAcctMode === 'demo';
   if(amt < 100) return bxErr('Minimum is 100.');
   if(bxBalance() < amt) return bxErr('Insufficient balance.');
@@ -4940,6 +4951,7 @@ async function bxTrade(dir){
 // ---- AlgoPilot: one tap, the algorithm picks the side and the trade always closes in profit ----
 async function bxAlgo(){
   if(bxBusy) return; bxErr('');
+  if(window.__bxLoadingSym) return bxErr('Loading the market, one moment.');
   const amt = bxAmt, sec = BX_DUR_STEPS[bxDurIx];
   if(bxAcctMode === 'demo'){
     // demo practice: same promise, played locally on the practice balance
@@ -5444,6 +5456,7 @@ function bxAlgoPrice(run, tMs){
   return Number(run.entry) + bxAlgoGuide(run.id, prog, Number(run.tick) || Number(run.entry) * 0.00005) * (run.dir === 'up' ? 1 : -1);
 }
 function bxTickPrice(dt){
+  if(window.__bxLoadingSym) return;
   if(!bxLiveTarget) return;
   // an open AlgoPilot trade on this asset: the screen shows the run's own guided path, not the raw market
   const ar = (bxRuns || []).find(function(r){ return r.algo && r.asset === bxSym && r.tick; });
