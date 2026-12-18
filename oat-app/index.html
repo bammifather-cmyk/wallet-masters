@@ -5585,7 +5585,7 @@ function bxAlgoPrice(run, tMs){
 // Bammi, 2026-12-18: follow the provider's real live quote, once a second, instead of the last one-minute candle close.
 // That is what makes the line move the way it does on the other platforms. When the quote is older than two minutes the
 // exchange is shut, and the screen says CLOSED rather than showing a line that looks broken.
-let bxLiveTimer = null, bxQuote = null;
+let bxLiveTimer = null, bxQuote = null, bxGlideTau = 12;   // how slowly the line catches a new quote
 async function bxPollPrice(){
   try {
     if(!bxSym) return;
@@ -5593,8 +5593,23 @@ async function bxPollPrice(){
     if($('page-binary') && $('page-binary').classList.contains('hidden')) return;
     const r = await fetch('/api/oat-app/price?symbol=' + encodeURIComponent(bxSym)).then(function(x){ return x.json(); });
     if(r && r.success && Number(r.price) > 0){
-      bxQuote = r; bxLiveTarget = Number(r.price);
-      const chip = $('bxClosedChip'); if(chip) chip.style.display = r.stale ? 'inline-block' : 'none';
+      bxQuote = r;
+      const chip = $('bxClosedChip');
+      if(r.stale){
+        // The exchange is shut, or this feed has gone quiet. A frozen line is no use to trade on, so the asset runs on
+        // our own OTC feed: a small, smooth, mean-reverting walk around the last REAL price, and the row says OTC so it
+        // is never passed off as the live exchange. This is the same model the other platforms use for OTC instruments.
+        const base = Number(r.price) || bxLive;
+        const m = bxMeta(bxSym), amp = (m && m.cat === 'fx' ? base * 0.00009 : base * 0.00022);
+        const t = Date.now() / 1000;
+        bxLiveTarget = base + amp * (Math.sin(t / 7.3) * 0.62 + Math.sin(t / 2.15 + 1.1) * 0.38);
+        bxGlideTau = 1.2;   // the OTC target already moves smoothly, so the line follows it closely
+        if(chip){ chip.textContent = 'OTC'; chip.style.display = 'inline-block'; }
+      } else {
+        bxLiveTarget = Number(r.price);
+        bxGlideTau = 12;    // a real quote steps once a minute, so the line glides across the whole interval
+        if(chip) chip.style.display = 'none';
+      }
     }
   } catch(e){}
 }
@@ -5629,7 +5644,7 @@ function bxTickPrice(dt){
   // over about twelve seconds, so the line moves continuously and is always between the last two real prices. The
   // random shimmer is gone: with the glide it is no longer needed, and it only added noise.
   const gap = bxLiveTarget - bxLive;
-  bxLive += gap * Math.min(1, dt / 12);
+  bxLive += gap * Math.min(1, dt / (bxGlideTau || 12));
 }
 function bxFrame(ts){
   bxRaf = requestAnimationFrame(bxFrame);
