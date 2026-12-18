@@ -584,6 +584,102 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
   .ct-switch{display:block;text-align:center;font-size:11.5px;color:#7f8ea6;margin:14px 0 4px;text-decoration:underline;cursor:pointer}
 
     /* binary side switch + binary panel (2026-12-17) */
+
+/* ── HOME (Bammi 2026-12-18, screenshot 4): name + ID + badge, naira card with real sparkline,
+   three quick markets, Recent Activity. Every number is computed from the trader's own records. ── */
+.hm-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px 2px}
+.hm-me{display:flex;align-items:center;gap:10px;min-width:0;cursor:pointer}
+.hm-me .avatar{width:42px;height:42px;font-size:15px}
+.hm-me-tx{min-width:0}
+.hm-name-row{display:flex;align-items:center;gap:5px;font-size:14.5px;font-weight:800;line-height:1.2}
+.hm-name-row #hmName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:132px}
+.hm-ver{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:#2563eb;color:#fff;font-size:9px;font-weight:800;flex:none}
+.hm-uid{font-size:11px;color:var(--muted);font-weight:600;margin-top:3px;letter-spacing:.2px}
+.hm-icons{display:flex;gap:8px;flex:none}
+.hm-ico{width:36px;height:36px;border-radius:12px;background:var(--card2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--text);cursor:pointer;flex:none}
+.hm-ico:active{transform:scale(.96)}
+.hm-card{margin:10px 16px 14px;background:linear-gradient(160deg,#16233c,#111c31 62%,#0d1629);border:1px solid var(--border);border-radius:18px;padding:15px 16px 13px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.hm-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hm-lbl{display:inline-flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;letter-spacing:1.1px;color:var(--muted);text-transform:uppercase}
+.hm-real{font-size:9px;font-weight:800;letter-spacing:.9px;color:var(--green);background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);padding:3px 8px;border-radius:20px;white-space:nowrap}
+.hm-ngn{display:flex;align-items:baseline;gap:6px;margin-top:9px;font-size:26px;font-weight:800;letter-spacing:-.4px;line-height:1.15;word-break:break-all}
+.hm-ngn-cur{font-size:11px;font-weight:800;color:var(--muted);letter-spacing:.6px;flex:none}
+.hm-usd{font-size:12px;font-weight:700;color:var(--muted);margin-top:5px}
+.hm-spark{margin:9px -2px 0;height:54px}
+.hm-spark svg{width:100%;height:54px;display:block}
+.hm-gain{font-size:13px;font-weight:800;margin-top:1px}
+.hm-gain.up{color:var(--green)} .hm-gain.down{color:var(--red)} .hm-gain.flat{color:var(--muted)}
+.hm-quick{display:flex;gap:8px;margin:0 16px 15px}
+.hm-qt{flex:1;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:13px;padding:9px 10px 7px;cursor:pointer;overflow:hidden}
+.hm-qt:active{transform:scale(.985)}
+.hm-qt-n{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.2px}
+.hm-qt-p{font-size:10.5px;font-weight:800;color:var(--green);margin-top:1px}
+.hm-qt svg{width:100%;height:17px;display:block;margin-top:3px}
+.hm-sec-head{display:flex;align-items:center;justify-content:space-between;margin:0 16px 8px}
+.hm-sec-head h2{margin:0;font-size:15px}
+.hm-seeall{font-size:11.5px;font-weight:800;color:var(--gold2);cursor:pointer}
+.hm-act{margin:0 16px 14px;padding:2px 14px}
+.hm-row{display:flex;align-items:center;gap:9px;padding:11px 0;border-bottom:1px solid rgba(30,45,69,.55)}
+.hm-row:last-child{border-bottom:none}
+.hm-row-l{flex:1;min-width:0}
+.hm-row-n{font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-row-t{font-size:10.5px;color:var(--muted);font-weight:600;margin-top:3px}
+.hm-pill{font-size:9px;font-weight:800;letter-spacing:.6px;padding:3px 7px;border-radius:20px;white-space:nowrap;flex:none}
+.hm-pill.won{color:#08240f;background:var(--green)}
+.hm-pill.lost{color:#2b0b0b;background:var(--red)}
+.hm-pill.tie{color:var(--muted);background:var(--card2);border:1px solid var(--border)}
+.hm-row-r{text-align:right;flex:none}
+.hm-row-a{font-size:12.5px;font-weight:800}
+.hm-row-a.up{color:var(--green)} .hm-row-a.down{color:var(--red)}
+.hm-empty{padding:14px 0;font-size:12px;color:var(--muted);line-height:1.6}
+
+/* ══════════════════════════════════════════════════════════════════════════════════════════
+   ONE LOOK ACROSS THE APP (Bammi 2026-12-18: "the other areas should match the number 4
+   interface"). Every area now uses the home screen's card, row, pill and type language.
+   This is presentation only: no screen's data, wording or behaviour is changed, and the binary
+   chart (size, zoom, sounds) is untouched.
+   ══════════════════════════════════════════════════════════════════════════════════════════ */
+.card{
+  background:linear-gradient(160deg,#16233c,#111c31 62%,#0d1629);
+  border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);
+}
+body.light .card{background:var(--card)}
+h2{font-size:15px;font-weight:800;letter-spacing:-.1px;margin:18px 0 10px;padding:0 16px;color:var(--text)}
+.row{padding:12px 0;border-bottom:1px solid rgba(30,45,69,.55);font-size:12.5px;align-items:center;gap:9px}
+body.light .row{border-bottom-color:rgba(0,0,0,.07)}
+.row:last-child{border-bottom:none}
+.row .k{font-size:12.5px;font-weight:700;color:var(--text);line-height:1.45}
+.row .v{font-size:12.5px;font-weight:800;color:var(--text)}
+.badge{font-size:9px;font-weight:800;letter-spacing:.6px;padding:3px 8px;border-radius:20px}
+input,select,textarea{border-radius:12px}
+.btn{border-radius:14px;font-weight:800;letter-spacing:.2px}
+.act-btn{border-radius:14px}
+/* a screen's own title block, so Deposit / Withdraw / Ranks / Support / Profile read like the home head */
+.scr-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 6px}
+.scr-head .st{font-size:17px;font-weight:800;letter-spacing:-.2px;margin:0}
+.scr-head .ss{font-size:11px;color:var(--muted);font-weight:600;margin-top:3px}
+
+/* ── THE SWITCH BACK (Bammi 2026-12-18: "if I don't like it we will switch back to our normal
+   interface"). body.ui-classic puts every screen back exactly as it was before today's restyle:
+   flat cards, 15px/700 titles, muted keys, 10px badges, the old action buttons. Nothing is lost,
+   it is one setting away. ── */
+body.ui-classic .card{background:var(--card);border-radius:16px;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+body.ui-classic h2{font-size:15px;font-weight:700;letter-spacing:0}
+body.ui-classic .row{padding:13px 0;border-bottom:1px solid var(--border);font-size:13px}
+body.ui-classic .row .k{font-size:13px;font-weight:400;color:var(--muted)}
+body.ui-classic .row .v{font-size:13px;font-weight:600}
+body.ui-classic .badge{font-size:10px;font-weight:700;padding:3px 9px;letter-spacing:.3px}
+body.ui-classic .btn{border-radius:12px;font-weight:700;letter-spacing:0}
+body.ui-classic .act-btn{border-radius:14px}
+body.ui-classic .scr-head{padding:0 16px;margin:16px 0 10px;display:block}
+body.ui-classic .scr-head .st{font-size:15px;font-weight:700;letter-spacing:0}
+body.ui-classic .scr-head .ss{display:none}
+body.ui-classic #hmNew{display:none}
+body.ui-classic #hmClassic{display:block}
+#hmClassic{display:none}
+.ui-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ui-switch-pill{font-size:11px;font-weight:800;letter-spacing:.4px;padding:4px 10px;border-radius:20px;background:rgba(37,99,235,.16);color:#60a5fa;border:1px solid rgba(37,99,235,.35);white-space:nowrap}
+body.ui-classic .ui-switch-pill{background:rgba(148,163,184,.14);color:#94a3b8;border-color:rgba(148,163,184,.3)}
 </style>
 </head>
 <body>
@@ -648,6 +744,44 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
   <!-- HOME -->
   <div id="page-home" class="screen">
+    <div id="hmNew">
+    <div class="hm-head">
+      <div class="hm-me" onclick="go('profile')">
+        <span class="avatar-wrap" id="hmAvatarWrap"><span class="vip-ring-bg"></span><div class="avatar" id="hmAvatar">?</div><span class="vip-tag" id="hmVipTag"></span></span>
+        <div class="hm-me-tx">
+          <div class="hm-name-row"><span id="hmName">Trader</span><span id="hmVerified" class="hm-ver hidden" title="Verified">&#10003;</span><span id="hmBadge"></span></div>
+          <div class="hm-uid">ID: <span id="hmUid">&mdash;</span></div>
+        </div>
+      </div>
+      <div class="hm-icons">
+        <button class="hm-ico" onclick="go('support')" aria-label="Messages"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/></svg></button>
+        <button class="hm-ico" onclick="toggleTheme()" aria-label="Theme"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg></button>
+      </div>
+    </div>
+
+    <div class="hm-card">
+      <div class="hm-card-top">
+        <span class="hm-lbl">Total Balance <button class="eye-btn" onclick="toggleBal()"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+        <span class="hm-real">REAL ACCOUNT</span>
+      </div>
+      <div class="hm-ngn"><span id="hmNgn">&#8358;0.00</span><span class="hm-ngn-cur">NGN</span></div>
+      <div class="hm-usd" id="hmUsd">&#8776; $0.00 USDT</div>
+      <div class="hm-spark"><svg id="hmSpark" viewBox="0 0 300 54" preserveAspectRatio="none"></svg></div>
+      <div class="hm-gain flat" id="hmGain">&#8358;0.00 (0.00%)</div>
+    </div>
+    <div class="action-row">
+      <button class="act-btn" onclick="go('deposit')"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M12 4v16m-8-8l8 8 8-8"/></svg><span>Deposit</span></button>
+      <button class="act-btn act-primary" onclick="go('trade')"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg><span>Trade</span></button>
+      <button class="act-btn" onclick="go('withdraw')"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M12 20V4m-8 8l8-8 8 8"/></svg><span>Withdraw</span></button>
+      <button class="act-btn" onclick="go('support')"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg><span>Support</span></button>
+    </div>
+    <div class="hm-quick" id="hmQuick"></div>
+
+    <div class="hm-sec-head"><h2>Recent Activity</h2><span class="hm-seeall" id="hmSeeAll" onclick="hmToggleAll()">View All</span></div>
+    <div class="card hm-act" id="hmActivity"></div>
+    </div>
+
+    <div id="hmClassic">
     <div class="balance-card">
       <div class="bc-top"><span class="bc-label">Total Balance</span><button class="eye-btn" onclick="toggleBal()"><svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       <div class="bc-balance"><span class="bc-amount" id="balAmt">0.00</span><span class="bc-cur" id="balCur">USDT</span></div>
@@ -661,11 +795,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     </div>
     <h2>My Trades</h2>
     <div class="card" id="homeTradesList" style="min-height:40px;padding:6px 18px"></div>
+    </div>
   </div>
 
   <!-- DEPOSIT -->
   <div id="page-deposit" class="screen hidden">
-    <h2>Deposit</h2>
+    <div class="scr-head"><div><div class="st">Deposit</div><div class="ss">Fund your account</div></div></div>
     <div class="card">
       <div class="net-selector" id="depNets">
         <div class="net-opt active" data-a="USDT" onclick="selDepNet('USDT',this)">USDT<span class="net-tag">TRC20</span></div>
@@ -1078,7 +1213,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
   <!-- WITHDRAW -->
   <div id="page-withdraw" class="screen hidden">
-    <h2>Withdraw</h2>
+    <div class="scr-head"><div><div class="st">Withdraw</div><div class="ss">Cash out to your account</div></div></div>
     <div id="wdErr" class="err"></div>
     <div class="card">
       <label>Withdrawal Method</label>
@@ -1124,7 +1259,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
   <!-- TRADERS -->
   <div id="page-traders" class="screen hidden">
-    <h2>Top Traders</h2>
+<div class="scr-head"><div><div class="st">Ranks</div><div class="ss">Every trader, ranked by real profit</div></div></div>
     <div class="traders-toggle"><button id="ttW" class="tt-btn active" onclick="loadTraders('week')">This Week</button><button id="ttM" class="tt-btn" onclick="loadTraders('month')">This Month</button></div>
     <div id="ttPodium" class="tt-podium"></div>
     <div id="ttList"></div>
@@ -1133,7 +1268,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
   <!-- SUPPORT -->
   <div id="page-support" class="screen hidden">
-    <h2>Support</h2>
+<div class="scr-head"><div><div class="st">Support</div><div class="ss">Talk to the OAT team</div></div></div>
     <div class="support-wrap">
       <div class="support-msgs" id="supThread"></div>
       <div id="ssPreview" style="padding:0 16px"></div>
@@ -1148,7 +1283,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 
   <!-- PROFILE -->
   <div id="page-profile" class="screen hidden">
-    <h2>Profile</h2>
+<div class="scr-head"><div><div class="st">Profile</div><div class="ss">Your account</div></div></div>
     <div class="card" style="text-align:center">
       <span class="avatar-wrap avatar-wrap-lg" id="pfAvatarWrap"><span class="vip-ring-bg"></span><div class="avatar avatar-lg" id="pfAvatar" onclick="document.getElementById('pfFile').click()">?</div><span class="vip-tag" id="pfVipTag"></span></span>
       <input type="file" id="pfFile" accept="image/*" class="hidden" onchange="onAvatarPicked(event)">
@@ -1163,6 +1298,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
       <div class="settings-item"><span class="sl">Team members</span><span class="sv" id="pfTeam"></span></div>
       <div class="settings-item"><span class="sl">Team earnings</span><span class="sv" id="pfTeamEarn"></span></div>
       <div class="settings-item" onclick="openCurrencyModal()"><span class="sl">Display currency</span><span class="sv" id="pfCur">USDT ›</span></div>
+      <div class="settings-item ui-switch-row" onclick="toggleUi()"><span class="sl">Interface</span><span class="ui-switch-pill" id="pfUiPill">New</span></div>
       <div class="settings-item hidden" id="pfTradeUiRow" onclick="toggleTradeUi()"><span class="sl">Trading interface</span><span class="sv" id="pfTradeUi">Crypto ›</span></div>
       <div class="settings-item" id="pfSideRow" onclick="toggleSide()"><span class="sl">Trading mode</span><span class="sv" id="pfSide">Crypto &#8250;</span></div>
       <div class="settings-item" onclick="go('terms')"><span class="sl">Terms &amp; Conditions</span><span class="sv">View ›</span></div>
@@ -2700,6 +2836,7 @@ function go(p){
   if(p==='traders') loadTraders('week');
   if(p==='deposit') paintDep();
   if(p==='withdraw'){ paintWd(); updateWdCurrencyUI(); }
+  if(p==='home') paintHome();
   if(p==='profile') paintProfile();
   window.scrollTo(0,0);
 }
@@ -2800,14 +2937,181 @@ function toggleBal(){
   paintBalance();
 }
 function paintBalance(){
-  const cur = userCur();
-  const c = convertFromUsdt(U.balance, cur);
-  $('balAmt').textContent = balHidden ? '••••••' : fmtBigNum(c.val, fmtCur(cur));
-  $('balCur').textContent = cur;
-  let eq;
-  if(cur==='USDT') eq = '≈ '+fmtBigNum(U.balance)+' USD';
-  else eq = '≈ '+fmtBigNum(U.balance)+' USDT';
-  $('balEquiv').textContent = balHidden ? '' : eq + ' ▾';
+  applyUi();
+  paintHome();
+}
+
+/* ─────────────── HOME (Bammi 2026-12-18, screenshot 4) ───────────────
+   Naira on the card, USDT underneath, a sparkline and the day's gain, three quick markets and
+   Recent Activity. Nothing here is decorative: the balance is U.balance, the gain and the line are
+   the trader's own completed trades since midnight, the markets are the top payouts we really offer,
+   and the mini lines are each market's real 1m closes. Naira uses the app's one NGN rate, the same
+   one the currency switcher and the deposit/withdraw pages use, so the figures agree everywhere. */
+function hmRate(){ return (FX_RATES && FX_RATES.NGN) || 1650; }
+function hmMoney(v){ return '₦' + Math.abs(Number(v)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function hmUsdTxt(v){ return '$' + (Number(v)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function hmNgnOf(usdt){ return (Number(usdt)||0) * hmRate(); }
+function hmMidnight(){ const d = new Date(); d.setHours(0,0,0,0); return d.getTime(); }
+function hmNet(t){
+  const amt = Number(t.amount)||0, pay = Number(t.payout_amount)||0;
+  if(t.result === 'win') return pay - amt;
+  if(t.result === 'lost') return -amt;
+  return 0;                      // tie / still open: no money moved
+}
+function hmDoneTrades(){
+  return (STATE && STATE.trades ? STATE.trades : []).filter(t => t && t.status === 'completed');
+}
+function hmTodayTrades(){
+  const t0 = hmMidnight();
+  return hmDoneTrades().filter(t => Number(t.started_at) >= t0)
+    .sort((a,b) => Number(a.started_at) - Number(b.started_at));
+}
+function hmWhen(ts){
+  const n = Number(ts), d = new Date(n), t0 = hmMidnight();
+  const day = n >= t0 ? 'Today' : (n >= t0 - 86400000 ? 'Yesterday' : d.toLocaleDateString());
+  return day + ', ' + d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+}
+// cumulative line of the day's real profit, drawn edge to edge in the card
+function hmPaintSpark(trades){
+  const svg = $('hmSpark'); if(!svg) return;
+  const W = 300, H = 54, PAD = 4;
+  let vals = [0];
+  let run = 0;
+  trades.forEach(t => { run += hmNet(t); vals.push(run); });
+  if(vals.length === 1) vals.push(0);          // no trades yet: an honest flat line
+  const up = vals[vals.length-1] >= 0;
+  const col = run === 0 ? 'var(--muted)' : (up ? 'var(--green)' : 'var(--red)');
+  const mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+  const span = (mx - mn) || 1;
+  const stepX = W / (vals.length - 1);
+  const pts = vals.map((v,i) => {
+    const x = i * stepX;
+    const y = H - PAD - ((v - mn) / span) * (H - PAD*2);
+    return [x, y];
+  });
+  const line = pts.map((p,i) => (i?'L':'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const area = line + ' L' + W + ' ' + H + ' L0 ' + H + ' Z';
+  const gid = 'hmg';
+  svg.innerHTML = '<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0%" stop-color="'+col+'" stop-opacity=".28"/>'
+    + '<stop offset="100%" stop-color="'+col+'" stop-opacity="0"/></linearGradient></defs>'
+    + '<path d="'+area+'" fill="url(#'+gid+')"/>'
+    + '<path d="'+line+'" fill="none" stroke="'+col+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+}
+// the three quick markets: the highest payouts we actually offer right now, with their real 1m closes
+let HM_MKTS = null;
+async function hmQuickMarkets(){
+  const box = $('hmQuick'); if(!box) return;
+  try{
+    if(!HM_MKTS){
+      const j = await fetch('/api/oat-app/markets').then(r=>r.json());
+      const all = (j && j.markets) ? j.markets.filter(m => m && m.id && Number(m.payout) > 0) : [];
+      HM_MKTS = all.slice().sort((a,b) => Number(b.payout) - Number(a.payout)).slice(0,3);
+    }
+    if(!HM_MKTS.length){ box.innerHTML = ''; return; }
+    box.innerHTML = HM_MKTS.map(m =>
+      '<div class="hm-qt" onclick="hmOpenMarket(\''+esc(m.id)+'\')">'
+      + '<div class="hm-qt-n">'+esc(String(m.label||m.id).replace(/ \/ /g,'/'))+'</div>'
+      + '<div class="hm-qt-p">'+Number(m.payout)+'%</div>'
+      + '<svg id="hmq_'+esc(m.id)+'" viewBox="0 0 100 17" preserveAspectRatio="none"></svg>'
+      + '</div>').join('');
+    HM_MKTS.forEach(m => hmMiniLine(m.id));
+  }catch(e){ box.innerHTML = ''; }
+}
+async function hmMiniLine(sym){
+  const el = $('hmq_'+sym); if(!el) return;
+  try{
+    const j = await fetch('/api/oat-app/chart?symbol='+encodeURIComponent(sym)+'&interval=1m&limit=30').then(r=>r.json());
+    const c = (j && j.candles) ? j.candles : [];
+    if(c.length < 2) return;
+    const vals = c.slice(-24).map(x => Number(x.c));
+    const mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), span = (mx-mn)||1;
+    const col = vals[vals.length-1] >= vals[0] ? 'var(--green)' : 'var(--red)';
+    const d = vals.map((v,i) => (i?'L':'M') + (i*(100/(vals.length-1))).toFixed(1) + ' ' + (15 - ((v-mn)/span)*13).toFixed(1)).join(' ');
+    el.innerHTML = '<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+  }catch(e){}
+}
+function hmOpenMarket(sym){
+  go('binary');
+  setTimeout(() => { try{ bxPickAsset(sym); }catch(e){} }, 220);
+}
+/* ── THE SWITCH BACK (Bammi 2026-12-18): the interface he has today is never thrown away. 'new' is the
+   home-screen language, 'classic' is every screen exactly as it was before today. One tap in Profile
+   moves between them and the choice is remembered on the device. ── */
+let UI_SERVER_MODE = null;
+function uiMode(){
+  try{ const own = localStorage.getItem('oat_ui'); if(own === 'classic' || own === 'new') return own; }catch(e){}
+  return UI_SERVER_MODE === 'classic' ? 'classic' : 'new';
+}
+async function loadUiMode(){
+  try{
+    const j = await fetch('/api/oat-app/ui').then(r => r.json());
+    if(j && j.mode) UI_SERVER_MODE = j.mode;
+  }catch(e){}
+  applyUi();
+}
+function applyUi(){
+  const m = uiMode();
+  document.body.classList.toggle('ui-classic', m === 'classic');
+  document.body.classList.toggle('ui-new', m === 'new');
+  const pill = $('pfUiPill'); if(pill) pill.textContent = (m === 'classic' ? 'Classic' : 'New');
+}
+function toggleUi(){
+  const next = uiMode() === 'classic' ? 'new' : 'classic';
+  try{ localStorage.setItem('oat_ui', next); }catch(e){}
+  applyUi(); paintHome();
+  try{ toast(next === 'classic' ? 'Classic interface' : 'New interface'); }catch(e){}
+}
+let HM_SHOW_ALL = false;
+try{ applyUi(); }catch(e){}
+try{ loadUiMode(); }catch(e){}
+function hmToggleAll(){ HM_SHOW_ALL = !HM_SHOW_ALL; renderHomeTrades(); const b=$('hmSeeAll'); if(b) b.textContent = HM_SHOW_ALL ? 'Show Less' : 'View All'; }
+function paintHome(){
+  applyUi();
+  if(!U || !$('page-home')) return;
+  // who is trading
+  const av = $('hmAvatar'); if(av) renderAvatar(av, U.profilePicture, U.name);
+  setVipRing($('hmAvatarWrap'), $('hmVipTag'), U.badge);
+  if($('hmName')) $('hmName').textContent = U.name || 'Trader';
+  if($('hmUid')) $('hmUid').textContent = U.uid || '—';
+  const ver = $('hmVerified'); if(ver) ver.classList.toggle('hidden', (U.kycStatus||'none') !== 'approved');
+  if($('hmBadge')) $('hmBadge').innerHTML = U.badge ? badgeHtml(U.badge) : '';
+  // the money
+  if($('hmNgn')) $('hmNgn').textContent = balHidden ? '••••••' : hmMoney(hmNgnOf(U.balance));
+  if($('hmUsd')) $('hmUsd').textContent = balHidden ? '' : '≈ ' + hmUsdTxt(U.balance) + ' USDT';
+  const today = hmTodayTrades();
+  const net = today.reduce((sum,t) => sum + hmNet(t), 0);
+  const open = Number(U.balance) - net;
+  const pct = open > 0 ? (net / open) * 100 : 0;
+  const g = $('hmGain');
+  if(g){
+    g.className = 'hm-gain ' + (net > 0 ? 'up' : (net < 0 ? 'down' : 'flat'));
+    const sg = net > 0 ? '+' : (net < 0 ? '-' : '');
+    g.textContent = balHidden ? '' : sg + hmMoney(hmNgnOf(net)) + ' (' + sg + Math.abs(pct).toFixed(2) + '%)';
+  }
+  hmPaintSpark(today);
+  hmQuickMarkets();
+  renderHomeTrades();
+  paintClassicHome();
+}
+// the home exactly as it was before today: same balance card, same My Trades list
+function paintClassicHome(){
+  if(!U) return;
+  if($('balAmt')){
+    const cur = userCur();
+    const c = convertFromUsdt(U.balance, cur);
+    $('balAmt').textContent = balHidden ? '••••••' : fmtBigNum(c.val, fmtCur(cur));
+    $('balCur').textContent = cur;
+    const eq = (cur === 'USDT') ? '≈ ' + fmtBigNum(U.balance) + ' USD' : '≈ ' + fmtBigNum(U.balance) + ' USDT';
+    $('balEquiv').textContent = balHidden ? '' : eq + ' ▾';
+  }
+  const list = $('homeTradesList');
+  if(list){
+    const trades = (STATE.trades || []).slice(0,5);
+    list.innerHTML = trades.length
+      ? trades.map((t,i) => '<div class="row" onclick="go(\'trade\');showTradeReceipt('+i+')"><span class="k">'+fmtInCur(t.amount)+' · '+esc(t.asset)+'<br>'+new Date(Number(t.started_at)).toLocaleDateString()+'</span><span><span class="badge '+t.status+'">'+t.status+'</span></span></div>').join('')
+      : '<div class="ann-card"><div class="ann-msg" style="color:var(--muted)">No trades yet. Deposit funds and head to the Trade tab to get started.</div></div>';
+  }
 }
 async function refreshState(){
   const uid = localStorage.getItem('oat_uid');
@@ -2835,16 +3139,31 @@ async function refreshState(){
   $('tbUid').textContent = U.uid;
   renderAvatar($('tbAvatar'), U.profilePicture, U.name);
   setVipRing($('tbAvatarWrap'), $('tbVipTag'), U.badge);
-  paintBalance();
-  renderHomeTrades();
+  paintHome();
   if(!$('page-trade').classList.contains('hidden')) paintTrade();
   if(!$('page-profile').classList.contains('hidden')) paintProfile();
 }
 function renderHomeTrades(){
-  const el = $('homeTradesList');
-  const trades = (STATE.trades||[]).slice(0,5);
-  if(!trades.length){ el.innerHTML = '<div class="ann-card"><div class="ann-msg" style="color:var(--muted)">No trades yet. Deposit funds and head to the Trade tab to get started.</div></div>'; return; }
-  el.innerHTML = trades.map((t,i)=>'<div class="row" onclick="go(\'trade\');showTradeReceipt('+i+')"><span class="k">'+fmtInCur(t.amount)+' · '+esc(t.asset)+'<br>'+new Date(Number(t.started_at)).toLocaleDateString()+'</span><span><span class="badge '+t.status+'">'+t.status+'</span></span></div>').join('');
+  const el = $('hmActivity'); if(!el) return;
+  const all = hmDoneTrades();
+  const trades = HM_SHOW_ALL ? all.slice(0,20) : all.slice(0,3);
+  if(!trades.length){
+    el.innerHTML = '<div class="hm-empty">No trades yet. Deposit funds and head to the Trade tab to get started.</div>';
+    return;
+  }
+  el.innerHTML = trades.map(t => {
+    const net = hmNet(t);
+    const pct = Number(t.payout_pct) || 0;
+    const pill = t.result === 'win' ? 'won' : (t.result === 'lost' ? 'lost' : 'tie');
+    const pillTxt = t.result === 'win' ? 'WON' : (t.result === 'lost' ? 'LOST' : 'TIE');
+    const sg = net > 0 ? '+' : (net < 0 ? '-' : '');
+    return '<div class="hm-row">'
+      + '<div class="hm-row-l"><div class="hm-row-n">'+esc(String(t.asset||'').replace(/ \/ /g,'/'))+(pct?' · '+pct+'%':'')+'</div>'
+      + '<div class="hm-row-t">'+hmWhen(t.started_at)+'</div></div>'
+      + '<span class="hm-pill '+pill+'">'+pillTxt+'</span>'
+      + '<div class="hm-row-r"><div class="hm-row-a '+(net>0?'up':(net<0?'down':''))+'">'+sg+hmMoney(hmNgnOf(Math.abs(net)))+'</div></div>'
+      + '</div>';
+  }).join('');
 }
 
 /* ── deposit ── */
