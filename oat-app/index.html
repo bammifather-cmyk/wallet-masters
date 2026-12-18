@@ -4599,7 +4599,7 @@ function bxDraw(){
   tkWin.forEach(function(k){ hi = Math.max(hi, k.v); lo = Math.min(lo, k.v); });
   if(bxLive && tickMode){ hi = Math.max(hi, bxLive); lo = Math.min(lo, bxLive); }
   cs.forEach(function(c, i){ if(tickMode) return; hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
-  bxRuns.forEach(function(r){ if(r.asset === bxSym){ hi = Math.max(hi, Number(r.entry)); lo = Math.min(lo, Number(r.entry)); } });
+  bxRuns.forEach(function(r){ if(r.asset === bxSym){ const e = Number(r.entry) + (Number(r.__visOffset) || 0); hi = Math.max(hi, e); lo = Math.min(lo, e); } });
   // Bammi, 2026-12-18: placing a trade must not move the chart at all. The axis is fitted to the visible
   // window exactly as it is before the trade, and a deal opening no longer re-fits or re-centres anything.
   // (The old code switched to a tight band around entry+live the instant a deal opened, which snapped the
@@ -4798,7 +4798,13 @@ function bxDraw(){
     // entry point, my stake beside it, and the live profit sitting on the band.
     window.__bxDealVX = 0;                            // for measurement: where the close line sits this frame
     openMine.forEach(function(r){
-      const yE = yOf(Number(r.entry)); if(yE < -50 || yE > ch + 50) return;
+      // Bammi, 2026-12-19: the trade's starting line and his photo were drawn at the server's entry price, while the dot
+      // sits at the price on screen. The two differ (the screen glides toward the quote), so the trade visibly began at a
+      // height where the dot never was. The line is drawn at the price the trade started on screen: entry + the same
+      // offset the path uses. The server's entry stays the number the trade settles on.
+      const entDisp = Number(r.entry) + (Number(r.__visOffset) || 0);
+      const yE = yOf(entDisp); if(yE < -50 || yE > ch + 50) return;
+      window.__bxEntryY = yE; window.__bxEntryPrice = entDisp;   // readouts for measuring: the trade's start, in pixels and in price
       const xS = xAt(Number(r.started_at)), xEraw = xAt(Number(r.ends_at));
       const xE = Math.min(xEraw, ORANGE_X);            // never past the orange line, whatever the zoom
       const col = r.dir === 'up' ? green : red;
@@ -4838,7 +4844,7 @@ function bxDraw(){
         g.stroke();
         g.font = 'bold 11px sans-serif'; g.fillStyle = '#fff'; g.textAlign = 'left';
         g.fillText('$' + bxFmt(r.amount), xSv + rr + 7, yE + (r.dir === 'up' ? 16 : -9));
-        const winningNow = (r.dir === 'up' && live > Number(r.entry)) || (r.dir === 'down' && live < Number(r.entry));
+        const winningNow = (r.dir === 'up' && live > entDisp) || (r.dir === 'down' && live < entDisp);
         // while the trade is behind it shows the stake at risk in red, like a real terminal, instead of a flat +$0
         const tag = winningNow ? ('+$' + bxFmt(Math.round(r.amount * r.pct) / 100)) : ('-$' + bxFmt(r.amount));
         const midX = Math.max(50, Math.min(W - AX - 42, (Math.max(x0, xSv) + Math.max(x1, xSv + 30)) / 2));
@@ -5000,9 +5006,10 @@ async function bxAlgo(){
     // demo practice: same promise, played locally on the practice balance
     if(amt < 100) return bxErr('Minimum is 100.'); if(bxDemoBal < amt) return bxErr('Insufficient balance.');
     const now = Date.now() + (window.SRV_OFFSET || 0), v = bxView(), live = v.length ? v[v.length - 1].c : 0;
+    const tapPriceDemo = bxLive;   // the price on screen at the tap
     const n = v.length, dir = (n > 6 && v[n - 1].c < v[n - 6].c) ? 'down' : 'up';
     const _drun = { id: 'demo-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, demo: true, algo: true, tick: live * (bxMeta(bxSym) && bxMeta(bxSym).cat === 'fx' ? 0.00003 : 0.00005) };
-    _drun.__visOffset = bxLive - bxAlgoPrice(_drun, now);   // start the path exactly on the dot, not on the candle close
+    _drun.__visOffset = tapPriceDemo - bxAlgoPrice(_drun, now);   // start the path exactly on the dot, not on the candle close
     bxRuns.push(_drun);
     bxSound('open');
     bxSetBal(bxDemoBal - amt); bxPaintCtl(); return;
@@ -5012,6 +5019,9 @@ async function bxAlgo(){
   bxBusy = true;
   const now = Date.now() + (window.SRV_OFFSET || 0), v = bxView(), live = v.length ? v[v.length - 1].c : 0, n = v.length;
   const dir = (n > 6 && v[n - 1].c < v[n - 6].c) ? 'down' : 'up';
+  // Bammi, 2026-12-19: the anchor must be the price on screen AT THE MOMENT HE TAPS, not the price half a second later
+  // when the server answers. That round trip is what made the trade visibly begin somewhere the dot had not been.
+  const tapPrice = bxLive;
   // the SERVER picks the side for an AlgoPilot trade, so the screen never guesses one: it waits for the real run
   // (a few hundred milliseconds) and draws that, so the side shown is always the side the trade is actually on.
   bxSetBal(bxBalance() - amt); bxPaintCtl();
@@ -5020,7 +5030,13 @@ async function bxAlgo(){
   bxBusy = false;
   if(r && r.success && r.run){ bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
     // snap the shown price onto the run's guided path at once, so not even one frame shows the raw market on the wrong side
-    if(r.run.algo && r.run.tick){ r.run.__visOffset = bxLive - bxAlgoPrice(r.run, Date.now() + (window.SRV_OFFSET || 0)); try{ bxPushTick(); }catch(e){} } }
+    if(r.run.algo && r.run.tick){
+      // the path is drawn from the price he tapped, so the trade starts exactly on the dot, however far the server's
+      // own quote has moved during the round trip. The offset fades out across the trade and the server's price is still
+      // what the trade settles on.
+      r.run.__visOffset = tapPrice - bxAlgoPrice(r.run, Number(r.run.started_at));
+      try{ bxPushTick(); }catch(e){}
+    } }
   else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
   bxPaintCtl();
 }
