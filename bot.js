@@ -4135,9 +4135,14 @@ function algoGuide(runId, progress, tick){
   // out as the end pull takes over: the trade goes up and down, often dips against the pick, reaches its low, then
   // turns to the winning side and still finishes on it (the final value is drift + F, always positive).
   const t = Math.max(0, (p - 0.74) / 0.26), pull = t * t * (3 - 2 * t), env = 1 - pull;
+  // Bammi, 2026-12-18: the path must START exactly on the entry price. At p = 0 the three waves summed to a random
+  // value of up to about 4 ticks (their phases are random), so the dot snapped away from where he tapped on the very
+  // first frame. The value at p = 0 is subtracted from the waveform, so it begins at zero and keeps every wiggle. The
+  // end is untouched: the waves are faded out by env before the closing pull, so the settled price is unchanged.
+  const w0 = k.A1 * Math.sin(k.ph1) + k.A2 * Math.sin(k.ph2) + k.A3 * Math.sin(k.ph3);
   const w = k.A1 * Math.sin(6.283185 * k.f1 * p + k.ph1)
           + k.A2 * Math.sin(6.283185 * k.f2 * p + k.ph2)
-          + k.A3 * Math.sin(6.283185 * k.f3 * p + k.ph3);
+          + k.A3 * Math.sin(6.283185 * k.f3 * p + k.ph3) - w0;
   return (w * env + p * k.drift + pull * k.F) * tick;
 }
 

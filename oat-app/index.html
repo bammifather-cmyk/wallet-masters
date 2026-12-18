@@ -4599,6 +4599,34 @@ function bxDraw(){
   // (The old code switched to a tight band around entry+live the instant a deal opened, which snapped the
   // price to the middle: measured on his recording as a 74px jump in half a second.)
   const myOpen = bxRuns.filter(function(r){ return r.asset === bxSym; });
+  // Bammi, 2026-12-18 (recording, 14 trades): the line must go up and down across the chart like a real platform, and
+  // placing a trade must not move or re-centre anything. A fixed axis fails (the quiet markets move 2e-5 in 45 s, the
+  // AlgoPilot path swings 11 to 57 times that, so the dot hit the ceiling). A re-fit on open fails (it snapped).
+  // So the axis ALWAYS follows the visible range through one smoothing filter, whether or not a deal is open. Every
+  // frame it moves a small fraction of the way to the fitted range, so no single frame can move the line more than a
+  // few pixels, and the frame a deal opens is just another frame of the same glide: nothing is special-cased.
+  {
+    // A MINIMUM SPAN, always on, whether or not a deal is open, so opening one changes nothing. The AlgoPilot path swings
+    // about 11 to 57 times a quiet market's own 45-second range (measured: USD/NGN 57x, EUR/USD 16x, Gold 11x), so an axis
+    // fitted only to the quiet history is overrun in the first second of every trade and the dot hits the ceiling. The
+    // floor is the size of that swing, in the market's own tick: 24 ticks, which is the guide's typical swing (about
+    // 8 ticks each way) with room to spare. The floor is centred on the middle of the fitted range, so a market that is
+    // already wider than this (Luxury Index, Smarty) is not touched at all.
+    const tk = bxLive * ((function(){ const m = bxMeta(bxSym); return m && m.cat === 'fx' ? 0.00003 : 0.00005; })());
+    const FLOOR = tk * 24;
+    if(isFinite(FLOOR) && FLOOR > 0 && (hi - lo) < FLOOR){
+      const mid = (hi + lo) / 2; hi = mid + FLOOR / 2; lo = mid - FLOOR / 2;
+    }
+    // then ONE smoothing filter, so no frame can move the line far; the floor above already gave it the room it needs
+    const key = bxSym;
+    const sm = window.__bxSmooth && window.__bxSmooth.sym === key ? window.__bxSmooth : null;
+    if(!sm){ window.__bxSmooth = { sym: key, hi: hi, lo: lo }; }
+    else {
+      sm.hi += (hi - sm.hi) * 0.12; sm.lo += (lo - sm.lo) * 0.12;
+      if(bxLive > sm.hi) sm.hi = bxLive; if(bxLive < sm.lo) sm.lo = bxLive;
+      hi = sm.hi; lo = sm.lo;
+    }
+  }
   // the same breathing room whether or not a deal is open, so the span cannot change the moment one opens
   const pad = (hi - lo) * 0.16 || (hi * 0.0004) || 1; hi += pad; lo -= pad;
   window.__bxScale = { hi: hi, lo: lo, ch: ch };   // read-only hook: lets the chart scale be measured in tests
@@ -5443,9 +5471,14 @@ function bxAlgoGuide(runId, progress, tick){
   // out as the end pull takes over: the trade goes up and down, often dips against the pick, reaches its low, then
   // turns to the winning side and still finishes on it (the final value is drift + F, always positive).
   const t = Math.max(0, (p - 0.74) / 0.26), pull = t * t * (3 - 2 * t), env = 1 - pull;
+  // Bammi, 2026-12-18: the path must START exactly on the entry price. At p = 0 the three waves summed to a random
+  // value of up to about 4 ticks (their phases are random), so the dot snapped away from where he tapped on the very
+  // first frame. The value at p = 0 is subtracted from the waveform, so it begins at zero and keeps every wiggle. The
+  // end is untouched: the waves are faded out by env before the closing pull, so the settled price is unchanged.
+  const w0 = k.A1 * Math.sin(k.ph1) + k.A2 * Math.sin(k.ph2) + k.A3 * Math.sin(k.ph3);
   const w = k.A1 * Math.sin(6.283185 * k.f1 * p + k.ph1)
           + k.A2 * Math.sin(6.283185 * k.f2 * p + k.ph2)
-          + k.A3 * Math.sin(6.283185 * k.f3 * p + k.ph3);
+          + k.A3 * Math.sin(6.283185 * k.f3 * p + k.ph3) - w0;
   return (w * env + p * k.drift + pull * k.F) * tick;
 }
 
