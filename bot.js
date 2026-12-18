@@ -4334,8 +4334,8 @@ app.get('/api/oat-app/price', async (req, res) => {
       const ts = Number(meta.regularMarketTime) * 1000 || 0;
       if (!price) throw new Error('no price');
       const ageMs = ts ? Math.max(0, Date.now() - ts) : 0;
-      // a quote older than two minutes means that exchange is not trading right now
-      body = { success: true, symbol: sym, price: price, ts: ts, ageMs: ageMs, stale: ageMs > 120000, prevClose: Number(meta.previousClose) || 0 };
+      // a quote older than five minutes means that exchange is not trading right now (a slow OTC feed can be a couple of minutes behind)
+      body = { success: true, symbol: sym, price: price, ts: ts, ageMs: ageMs, stale: ageMs > 300000, prevClose: Number(meta.previousClose) || 0 };
     }
     _liveQuote.set(sym, { at: Date.now(), body: body });
     res.json(body);
