@@ -4638,7 +4638,7 @@ function bxDraw(){
     const tk = (_or && Number(_or.tick)) || bxLive * ((function(){ const m = bxMeta(bxSym); return m && m.cat === 'fx' ? 0.00003 : 0.00005; })());
     // with no deal open the chart should show the market's own movement filling the height, the way the other platforms
     // do; the wide floor is only needed while a deal's guided path is running, to keep that path on screen.
-    const FLOOR = tk * 2.5;   // never tighter than a couple of ticks, so the line fills the chart with the market's own movement without turning noise into mountains
+    const FLOOR = tk * 4;   // four ticks: a quiet market still fills most of the height, while a deal's path does not race across the screen
     if(isFinite(FLOOR) && FLOOR > 0 && (hi - lo) < FLOOR){
       const mid = (hi + lo) / 2; hi = mid + FLOOR / 2; lo = mid - FLOOR / 2;
     }
