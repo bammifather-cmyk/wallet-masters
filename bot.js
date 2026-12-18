@@ -4308,6 +4308,43 @@ app.get('/api/oat-app/chart', async (req, res) => {
   }
 });
 
+// Bammi, 2026-12-18: the chart's "live" price was the close of the last ONE-MINUTE candle, so on a 43 second view the
+// line had nothing new to draw for up to a minute and most assets looked like a straight line. This endpoint returns
+// the provider's real live quote (Yahoo's regularMarketPrice, which updates every few seconds), plus its age, so the
+// screen can move with the real market and can say plainly when that market is closed.
+const _liveQuote = new Map();
+app.get('/api/oat-app/price', async (req, res) => {
+  try {
+    const sym = String(req.query.symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const m = MKT_BY_ID[sym];
+    if (!m) return res.status(400).json({ success: false, error: 'Unknown asset.' });
+    const hit = _liveQuote.get(sym);
+    if (hit && Date.now() - hit.at < 1500) return res.json(hit.body);
+    let body;
+    if (!m.y) {
+      const c = await synCandles(sym, '1m', 2);
+      body = { success: true, symbol: sym, price: c.length ? c[c.length - 1].c : 0, ts: Date.now(), ageMs: 0, stale: false, synthetic: true };
+    } else {
+      const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(m.y) + '?interval=1m&range=1d',
+        { signal: AbortSignal.timeout(7000), headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) throw new Error('quote ' + r.status);
+      const j = await r.json();
+      const meta = (j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta) || {};
+      const price = Number(meta.regularMarketPrice) || 0;
+      const ts = Number(meta.regularMarketTime) * 1000 || 0;
+      if (!price) throw new Error('no price');
+      const ageMs = ts ? Math.max(0, Date.now() - ts) : 0;
+      // a quote older than two minutes means that exchange is not trading right now
+      body = { success: true, symbol: sym, price: price, ts: ts, ageMs: ageMs, stale: ageMs > 120000, prevClose: Number(meta.previousClose) || 0 };
+    }
+    _liveQuote.set(sym, { at: Date.now(), body: body });
+    res.json(body);
+  } catch (e) {
+    console.error('[OATAPP] price:', e.message);
+    res.status(500).json({ success: false, error: 'Price unavailable.' });
+  }
+});
+
 app.get('/api/oat-app/deposit-info', async (req, res) => {
   res.json({ success: true, networks: DEPOSIT_NETWORKS.filter(n => ['BTC','TRC20','ERC20'].includes(n.key)) });
 });

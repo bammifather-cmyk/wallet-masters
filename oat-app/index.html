@@ -792,7 +792,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     <div class="bx-row2">
       <button class="bx-fav off" id="bxFavBtn" onclick="bxFavCurrent()" aria-label="Favourite">&#9825;</button>
       <div class="bx-asset" id="bxAssetBtn" onclick="bxOpenAssets()">
-        <span id="bxAssetIc"></span><span class="nm" id="bxAssetName">BTC / USD</span><i id="bxAssetPct">82%</i><span class="car">&#9662;</span>
+        <span id="bxAssetIc"></span><span class="nm" id="bxAssetName">BTC / USD</span><i id="bxAssetPct">82%</i><span id="bxClosedChip" style="display:none;font-size:9px;font-weight:900;letter-spacing:.4px;padding:2px 6px;border-radius:5px;background:rgba(255,166,58,.16);color:#ffa63a;border:1px solid rgba(255,166,58,.4);margin-left:4px">CLOSED</span><span class="car">&#9662;</span>
       </div>
       <button class="bx-trophy" onclick="go('traders')" aria-label="Ranks">&#127942;</button>
     </div>
@@ -4323,17 +4323,29 @@ const BX_EMOJI = { SMARTY:'1f3af', AIINDEX:'1f916', LUXURY:'1f48e', FOOTBALL:'26
   WHEAT:'1f33e', SUGAR:'1f36c', COFFEE:'2615' };
 function bxFlagImg(code, px, extra){
   const cc = BX_CC[code] || 'un';
-  return '<img src="https://flagcdn.com/w80/' + cc + '.png" alt="" loading="lazy" style="width:' + px + 'px;height:' + Math.round(px * 0.72) + 'px;object-fit:cover;border-radius:' + Math.max(2, Math.round(px * 0.12)) + 'px;box-shadow:0 0 0 1px rgba(255,255,255,.22);' + (extra || '') + '">';
+  // Bammi, 2026-12-18: flags come from our own server now, so they cannot fail or load slowly on a phone abroad
+  return '<img src="/oat-app/flags/' + cc + '.png" onerror="this.onerror=null;this.src=\'https://flagcdn.com/w80/' + cc + '.png\'" alt="" loading="lazy" style="width:' + px + 'px;height:' + Math.round(px * 0.72) + 'px;object-fit:cover;border-radius:' + Math.max(2, Math.round(px * 0.12)) + 'px;box-shadow:0 0 0 1px rgba(255,255,255,.22);' + (extra || '') + '">';
 }
 function bxLogoImg(sym, px, radius){
   if(sym === 'GER30') return '<span style="display:inline-flex;flex:none">' + bxFlagImg('DE', px) + '</span>';
   if(sym === 'WALL30') return '<span style="display:inline-flex;flex:none">' + bxFlagImg('US', px) + '</span>';
   const em = BX_EMOJI[sym];
-  if(em) return '<img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/' + em + '.svg" alt="" loading="lazy" style="width:' + px + 'px;height:' + px + 'px;object-fit:contain">';
+  if(em) return '<img src="/oat-app/icons/' + esc(sym) + '.svg" alt="" loading="lazy"'
+    + ' onerror="this.onerror=null;this.src=\'https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/' + em + '.svg\'"'
+    + ' style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;border-radius:' + Math.round(px * 0.28) + 'px;flex:none">';
   if(!BX_TICKER[sym]) return '';
-  return '<img src="https://financialmodelingprep.com/image-stock/' + BX_TICKER[sym] + '.png" alt="" loading="lazy"'
+  // Bammi, 2026-12-18: the logos came from a third party CDN. On a phone in Nigeria that request can fail or hang, and
+  // the old markup then HID the image and showed nothing at all, which is why many assets had no logo or the wrong one.
+  // The real logo is now served from our own server (/oat-app/logos/<SYM>.png, downloaded once), with a clean lettered
+  // badge behind it so a failed load can never leave a blank square.
+  const _r = radius || Math.round(px * 0.28), _pad = Math.round(px * 0.08);
+  const _badge = '<span style="display:none;width:' + px + 'px;height:' + px + 'px;border-radius:' + _r + 'px;background:#223252;color:#fff;'
+    + 'align-items:center;justify-content:center;font-weight:800;font-size:' + Math.round(px * 0.42) + 'px;flex:none">' + esc(sym.slice(0, 1)) + '</span>';
+  return '<img src="/oat-app/logos/' + esc(sym) + '.png" alt="" loading="lazy"'
     + ' onerror="this.style.display=\'none\';this.nextElementSibling&&(this.nextElementSibling.style.display=\'inline-flex\')"'
-    + ' style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;border-radius:' + (radius || Math.round(px * 0.28)) + 'px;background:#fff;padding:' + Math.round(px * 0.08) + 'px;box-sizing:border-box">';
+    + ' style="width:' + px + 'px;height:' + px + 'px;object-fit:contain;border-radius:' + _r + 'px;background:#fff;padding:' + _pad + 'px;box-sizing:border-box;flex:none">'
+    + _badge;
+
 }
 function bxIconHtml(sym, px){
   const m = bxMeta(sym); const cat = m ? m.cat : 'fx';
@@ -4426,7 +4438,8 @@ async function bxLoadCandles(force){
       // differed from the market by more than 2 percent. During an AlgoPilot deal the screen shows the deal's own path,
       // so that overwrite snapped the dot back to the market price mid-trade. While a deal is open the path owns the
       // displayed price, and only the anchor it glides to is updated.
-      bxLiveTarget = last;
+      const _freshQuote = bxQuote && bxQuote.symbol === bxSym && (Date.now() - (bxQuote.at || 0) < 5000);
+      if(!_freshQuote) bxLiveTarget = last;
       const _algoOpen = (bxRuns || []).some(function(r){ return r.algo && r.asset === bxSym && r.tick; });
       if(!_algoOpen && (!bxLive || force || Math.abs(bxLive - last) / last > 0.02)) bxLive = last;
       bxLiveBase = last;
@@ -5234,19 +5247,65 @@ function bxCardHex(g, x, y, h, col){
   });
 }
 // The asset mark is a circle, as on his reference, not a rounded tile.
-function bxCardIcon(g, sym, cx, cy, r){
+function bxCardIconImg(url){
+  return new Promise(function(res){
+    if(!url) return res(null);
+    const im = new Image();
+    im.onload = function(){ res(im); };
+    im.onerror = function(){ res(null); };
+    im.src = url;
+  });
+}
+// Bammi, 2026-12-18: the receipt used to draw a coloured circle with two letters ('AA', 'S') instead of the asset's
+// real mark, while Expert Option's receipt shows the real logo. It now draws the actual logo: the pair's two flags for
+// a currency pair, our own drawn mark for the indices and metals, and the company logo for a stock. Everything is
+// served from our own domain so the canvas stays clean and the image can still be shared. A letter circle is only the
+// last resort if an image genuinely cannot load.
+async function bxCardIcon(g, sym, cx, cy, r){
+  const m = bxMeta(sym); const cat = m ? m.cat : 'fx';
+  if(cat === 'fx'){
+    const a = String(sym).slice(0, 3), b = String(sym).slice(3, 6);
+    const ia = await bxCardIconImg('/oat-app/flags/' + (BX_CC[a] || 'un') + '.png');
+    const ib = await bxCardIconImg('/oat-app/flags/' + (BX_CC[b] || 'un') + '.png');
+    if(ia && ib){
+      g.save(); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+      g.fillStyle = '#16233d'; g.fillRect(cx - r, cy - r, r * 2, r * 2);
+      const fw = r * 1.05, fh = fw * 0.66;
+      g.drawImage(ia, cx - r * 0.62, cy - fh * 0.86, fw, fh);
+      g.drawImage(ib, cx - r * 0.42, cy + fh * 0.20, fw, fh);
+      g.restore();
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1.5; g.stroke();
+      return;
+    }
+  } else {
+    const url = BX_EMOJI[sym] ? ('/oat-app/icons/' + sym + '.svg')
+              : (BX_TICKER[sym] ? ('/oat-app/logos/' + sym + '.png') : '');
+    const im = await bxCardIconImg(url);
+    if(im){
+      g.save(); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+      const white = !BX_EMOJI[sym];   // company logos are drawn on white, our own marks carry their own background
+      g.fillStyle = white ? '#ffffff' : '#16233d'; g.fillRect(cx - r, cy - r, r * 2, r * 2);
+      const pad = white ? r * 0.14 : 0;
+      g.drawImage(im, cx - r + pad, cy - r + pad, (r - pad) * 2, (r - pad) * 2);
+      g.restore();
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1.5; g.stroke();
+      return;
+    }
+  }
+  // last resort: a clean lettered circle, never a blank space
   const map = {
     SMARTY:['#16233d','#18ba7e','S'], AIINDEX:['#16233d','#4a86e8','AI'], LUXURY:['#16233d','#e0b53c','L'],
     FOOTBALL:['#16233d','#1fb872','F'], GOLD:['#16233d','#e0b53c','Au'], SILVER:['#16233d','#c3ccd8','Ag']
   };
-  const m = map[sym] || ['#16233d', '#e8f0ff', String(sym || '').slice(0, 2).toUpperCase()];
-  g.fillStyle = m[0]; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+  const mm = map[sym] || ['#16233d', '#e8f0ff', String(sym || '').slice(0, 2).toUpperCase()];
+  g.fillStyle = mm[0]; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
   g.strokeStyle = 'rgba(255,255,255,.10)'; g.lineWidth = 1.5; g.stroke();
-  g.fillStyle = m[1]; g.font = 'bold ' + Math.round(r * 1.0) + 'px sans-serif';
+  g.fillStyle = mm[1]; g.font = 'bold ' + Math.round(r * 1.0) + 'px sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(m[2], cx, cy + 1);
+  g.fillText(mm[2], cx, cy + 1);
   g.textBaseline = 'alphabetic';
 }
+
 // The deal receipt, laid out like Expert Option's Share screen: Trade result and the asset mark,
 // the chart with the green amount box, then Date / Deal / Profit, Open time / Open rate / Amount,
 // Close time / Close rate / Profit %, and the brand with the referral promo-code.
@@ -5267,7 +5326,7 @@ async function bxDealReceipt(tradeId){
     g.textAlign = 'left'; g.fillStyle = '#9db2d4'; g.font = '38px sans-serif'; g.fillText('Trade result', 34, 74);
     const nm = bxLabel(x.asset); g.font = 'bold 36px sans-serif';
     const tw = g.measureText(nm).width, r = 24, ax = W - 34 - tw - r * 2 - 12;
-    bxCardIcon(g, x.asset, ax + r, 60, r);
+    await bxCardIcon(g, x.asset, ax + r, 60, r);
     g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(nm, ax + r * 2 + 12, 74);
     // chart: the plot box, the shaded area and the line, and one green stake box at the entry.
     // No price axis, no orange close line and no entry rule: his card has none of those.
@@ -5521,6 +5580,22 @@ function bxAlgoPrice(run, tMs){
   const prog = (tMs - Number(run.started_at)) / Math.max(1, Number(run.ends_at) - Number(run.started_at));
   return Number(run.entry) + bxAlgoGuide(run.id, prog, Number(run.tick) || Number(run.entry) * 0.00005) * (run.dir === 'up' ? 1 : -1);
 }
+// Bammi, 2026-12-18: follow the provider's real live quote, once a second, instead of the last one-minute candle close.
+// That is what makes the line move the way it does on the other platforms. When the quote is older than two minutes the
+// exchange is shut, and the screen says CLOSED rather than showing a line that looks broken.
+let bxLiveTimer = null, bxQuote = null;
+async function bxPollPrice(){
+  try {
+    if(!bxSym) return;
+    if((bxRuns || []).some(function(r){ return r.algo && r.asset === bxSym && r.tick; })) return;  // an open deal owns the price
+    if($('page-binary') && $('page-binary').classList.contains('hidden')) return;
+    const r = await fetch('/api/oat-app/price?symbol=' + encodeURIComponent(bxSym)).then(function(x){ return x.json(); });
+    if(r && r.success && Number(r.price) > 0){
+      bxQuote = r; bxLiveTarget = Number(r.price);
+      const chip = $('bxClosedChip'); if(chip) chip.style.display = r.stale ? 'inline-block' : 'none';
+    }
+  } catch(e){}
+}
 function bxTickPrice(dt){
   if(window.__bxLoadingSym) return;
   if(!bxLiveTarget) return;
@@ -5702,6 +5777,7 @@ async function bxBoot(){
   try { const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid)); const j = await r.json();
     if(j && j.success){ window.SRV_OFFSET = (j.now || Date.now()) - Date.now(); bxRuns = (j.runs || []).concat(bxRuns.filter(function(x){ return x.demo; })); } } catch(e){}
   if(bxTimer) clearInterval(bxTimer); bxTimer = setInterval(bxTick, 500);
+  if(bxLiveTimer) clearInterval(bxLiveTimer); bxLiveTimer = setInterval(bxPollPrice, 1000); bxPollPrice();
   if(bxPriceTimer) clearInterval(bxPriceTimer);
   // fetch the real price often, so the anchor stays fresh while the frame loop keeps it moving between fetches
   bxPriceTimer = setInterval(function(){ if($('page-binary') && !$('page-binary').classList.contains('hidden')){ bxLoadCandles(); } }, 1500);
@@ -5710,6 +5786,7 @@ async function bxBoot(){
 }
 function bxLeave(){
   document.body.classList.remove('bx-on'); bxStopLoop();
+  if(bxLiveTimer){ clearInterval(bxLiveTimer); bxLiveTimer = null; }
   if(bxTimer){ clearInterval(bxTimer); bxTimer = null; } if(bxPriceTimer){ clearInterval(bxPriceTimer); bxPriceTimer = null; } if(bxFeedTimer){ clearInterval(bxFeedTimer); bxFeedTimer = null; }
 }
 
