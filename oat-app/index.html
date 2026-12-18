@@ -4191,7 +4191,10 @@ async function submitKyc(){
   $('authScreen').classList.remove('hidden');
 })();
 
-function tradeSide(){ try { return localStorage.getItem('oat_side') === 'binary' ? 'binary' : 'crypto'; } catch(e){ return 'crypto'; } }
+// Bammi, 2026-12-18: a new user always trades in BINARY mode. Before this, a device with no saved choice fell through
+// to Crypto, so a brand new account opened on the crypto screen. Now only an explicit choice of Crypto (made in Profile)
+// gives Crypto; everything else, including a brand new device, is Binary, and the choice is kept on the device so it stays.
+function tradeSide(){ try { return localStorage.getItem('oat_side') === 'crypto' ? 'crypto' : 'binary'; } catch(e){ return 'binary'; } }
 function paintSideRow(){
   const v = $('pfSide'); if(v) v.textContent = (tradeSide() === 'binary' ? 'Binary' : 'Crypto') + ' \u203a';
 }
