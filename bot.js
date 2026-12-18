@@ -5283,7 +5283,7 @@ const OAT_APK_LATEST = { code: 12, name: '11.02' };
 // Bammi, 2026-12-18: "don't remove the way our interface is so that if I don't like it we will switch
 // back". 'new' is the home-screen language across the app, 'classic' is the interface as it was before.
 // A trader can override it for their own device from Profile; this constant moves everyone else.
-const OAT_UI_MODE = 'new';
+const OAT_UI_MODE = 'classic'; // Bammi 2026-12-18 22:46: back to the normal interface for everyone
 app.get('/api/oat-app/ui', (_, res) => res.json({ success: true, mode: OAT_UI_MODE }));
 app.get('/api/oat-app/app-version', (_, res) => res.json({
   success: true,

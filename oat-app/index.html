@@ -3152,10 +3152,17 @@ function hmOpenMarket(sym){
 /* ── THE SWITCH BACK (Bammi 2026-12-18): the interface he has today is never thrown away. 'new' is the
    home-screen language, 'classic' is every screen exactly as it was before today. One tap in Profile
    moves between them and the choice is remembered on the device. ── */
-let UI_SERVER_MODE = null;
+let UI_SERVER_MODE = 'classic';
 function uiMode(){
+  // Bammi, 2026-12-18 22:46: "please bring back our normal interface back we don't need this anymore".
+  // While the app-wide mode is classic, classic is what every phone gets and a device that once saved the
+  // new look is brought back with everyone else. The new design stays in the file, one constant away.
+  if(UI_SERVER_MODE === 'classic'){
+    try{ if(localStorage.getItem('oat_ui')) localStorage.removeItem('oat_ui'); }catch(e){}
+    return 'classic';
+  }
   try{ const own = localStorage.getItem('oat_ui'); if(own === 'classic' || own === 'new') return own; }catch(e){}
-  return UI_SERVER_MODE === 'classic' ? 'classic' : 'new';
+  return 'new';
 }
 async function loadUiMode(){
   try{
@@ -3169,6 +3176,8 @@ function applyUi(){
   document.body.classList.toggle('ui-classic', m === 'classic');
   document.body.classList.toggle('ui-new', m === 'new');
   const pill = $('pfUiPill'); if(pill) pill.textContent = (m === 'classic' ? 'Classic' : 'New');
+  const row = document.querySelector('.ui-switch-row');
+  if(row) row.style.display = (UI_SERVER_MODE === 'classic') ? 'none' : '';
 }
 function toggleUi(){
   const next = uiMode() === 'classic' ? 'new' : 'classic';
