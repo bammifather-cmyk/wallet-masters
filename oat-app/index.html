@@ -1295,6 +1295,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 <div id="toast" class="toast"></div>
 
 <script>
+// Bammi, 2026-12-18 (19:32 screenshot + his question about removing the bunch of people on the trend line): the other
+// traders are no longer drawn or spawned at all. The price line, the pill and his own deal are all that is on the chart.
+// Declared first, before any code can read it. One switch, so it can come back if he ever wants it.
+var BX_SHOW_CROWD = false;
 // Theme: persisted in localStorage, applied before anything else renders
 const SUN_ICON = '<path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.36 6.36l-1.41-1.41M7.05 7.05L5.64 5.64m12.72 0l-1.41 1.41M7.05 16.95l-1.41 1.41"/><circle cx="12" cy="12" r="4"/>';
 const MOON_ICON = '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>';
@@ -4880,7 +4884,11 @@ function bxDraw(){
   // this market the crowd is hidden completely, so the line and the trade are all that is on screen. Without a trade there are
   // at most four, which is the "two or three" he asked for.
   const _iHaveTrade = (bxRuns || []).some(function(r){ return r.asset === bxSym; });
-  const MAX_SHOWN = _iHaveTrade ? 0 : 3;
+  // Bammi, 2026-12-18 (19:32 screenshot + his question): the other-trader avatars are OFF the chart. He asked whether we
+  // should remove the bunch of people on the trend line, and every arrangement kept showing something fake (his screenshot
+  // caught two traders on the same $186.00 with the same green arrow). The line, the price pill and his own deal are all
+  // that is drawn now. One switch, so it can come back if he ever wants it.
+  const MAX_SHOWN = (BX_SHOW_CROWD && !_iHaveTrade) ? 3 : 0;
   // Two passes: the first takes only markers that sit clear of each other. If that leaves the line almost bare (a spiky
   // market where the prices are close together), a second pass fills up to three with the least-crowded of the rest, so
   // Bammi never sees a chart with one lonely avatar and never sees them overlapping badly either.
@@ -5853,6 +5861,7 @@ function bxEmptiestColumn(){
   return { at: (g && g.nowT ? g.nowT : Date.now()) - Math.random() * 1200, col: best };
 }
 function bxSeedTraders(){
+  if(!BX_SHOW_CROWD){ bxTraders = []; return; }   // Bammi, 2026-12-18: no crowd on the chart any more
   const v = bxView(); if(!v.length) return;
   // Bammi, 2026-12-18: the seeded markers were landing off the left edge in a heap. They are now taken straight from
   // the points that are ACTUALLY on screen, evenly spaced across the visible window, so each one sits on the line at a
@@ -5914,6 +5923,7 @@ function bxSpawnTrader(at){
   if(bxTraders.length > 60) bxTraders = bxTraders.slice(-60);
 }
 function bxReleaseArrival(){
+  if(!BX_SHOW_CROWD) return;                      // Bammi, 2026-12-18: nobody is added to the chart
   const now = Date.now();
   const onScreen = (typeof bxHit !== 'undefined' && bxHit.length) || 0;
   // Bammi, 2026-12-18 (recording): one person at a time, never two together, and the line must never be left bare.
