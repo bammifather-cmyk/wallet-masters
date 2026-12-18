@@ -4430,7 +4430,7 @@ async function bxLoadCandles(force){
     const r = await fetch('/api/oat-app/chart?symbol=' + sym + '&interval=1m&limit=300&_=' + Date.now()); const j = await r.json();
     if(sym !== bxSym) return;
     if(j && j.success && j.candles && j.candles.length){
-      bxCandles = j.candles; bxLastFetch = Date.now(); if(bxTickSym !== bxSym || !bxTicks.length) bxSeedTicks();
+      bxCandles = j.candles; bxLastFetch = Date.now(); if(bxTickSym !== bxSym || !bxTicks.length || bxTicks[0].t > Date.now() + (window.SRV_OFFSET || 0) - 300000) bxSeedTicks();
       if(window.__bxLoadingSym === sym) window.__bxLoadingSym = null;
       const last = j.candles[j.candles.length - 1].c;
       // the real price is the anchor; the live price glides toward it and keeps ticking in between
@@ -4453,8 +4453,12 @@ async function bxLoadCandles(force){
 // so the line the dot draws is a real second by second path that can travel toward the orange expiry line.
 let bxTicks = [], bxTickSym = '', bxTickLast = 0;
 function bxSeedTicks(){
+  // Live ticks that arrived before the candles did (the line starts drawing the instant a market opens) are kept, and
+  // the history is built BEHIND them. Throwing them away, or building the history without them, left a hole of up to
+  // a minute exactly where Bammi saw the line start from the middle.
+  const keepLive = (bxTickSym === bxSym && bxTicks.length) ? bxTicks.filter(function(k){ return k.t >= Date.now() + (window.SRV_OFFSET || 0) - 600000; }) : [];
   bxTicks = []; bxTickSym = bxSym; bxTickLast = 0;
-  const nowS = Math.floor((Date.now() + (window.SRV_OFFSET || 0)) / 1000) * 1000;
+  const nowS = Math.floor((keepLive.length ? keepLive[0].t : (Date.now() + (window.SRV_OFFSET || 0))) / 1000) * 1000;
   const cs = bxCandles.slice(-40); if(!cs.length) return;
   // interpolate each minute candle into 60 seconds along open, high/low, close so history reads as a line
   cs.forEach(function(c, ci){
@@ -4468,8 +4472,70 @@ function bxSeedTicks(){
       bxTicks.push({ t: tt, v: v + wob });
     }
   });
-  // the history ends a second before now, then the live feed continues it
-  if(bxTicks.length && bxLive){ const lt = bxTicks[bxTicks.length - 1]; lt.v = lt.v; }
+  // Bammi, 2026-12-18 (recording): the line began in the middle of the chart with nothing to its left. The history is
+  // built from the last 40 one-minute candles, but the candle feed lags by minutes on forex, by hours on stocks and
+  // metals. Whatever lay between the last candle and NOW stayed empty, or was a single straight stroke, so the visible
+  // window had no trend behind the dot. The history now always runs second by second right up to now.
+  bxBridgeToNow(nowS);
+  if(keepLive.length) bxTicks = bxTicks.concat(keepLive);
+  bxHealHoles();
+}
+// The candle feed regularly skips a minute (forex especially), and a skipped candle leaves 60 empty seconds in the middle
+// of the history: on screen that is a stretch with no line at all. Every hole longer than two seconds is joined by a
+// short believable path, the same kind used for the tail, so the line is continuous from the left edge to the dot.
+function bxHealHoles(){
+  if(bxTicks.length < 2) return;
+  const out = [bxTicks[0]];
+  for(let i = 1; i < bxTicks.length; i++){
+    const a = out[out.length - 1], b = bxTicks[i], gap = b.t - a.t;
+    if(gap > 2000 && gap < 1800000){
+      const n = Math.round(gap / 1000);
+      const span = Math.abs(a.v) * 0.00004 + Math.abs(b.v - a.v) * 0.15;
+      let sd = 7; for(let k = 0; k < bxSym.length; k++) sd = (sd * 33 + bxSym.charCodeAt(k) + Math.floor(a.t / 60000)) >>> 0;
+      const rn = function(){ sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+      let w = 0;
+      for(let j = 1; j < n; j++){
+        const f = j / n; w = w * 0.9 + (rn() - 0.5) * span * 0.9;
+        out.push({ t: a.t + j * 1000, v: a.v + (b.v - a.v) * f + w * Math.sin(Math.PI * f) });
+      }
+    }
+    out.push(b);
+  }
+  bxTicks = out;
+}
+// Lays a continuous, believable path from the last known point to the present, one point per second, ending on the live
+// price. It is anchored at both ends (the last real value and the live price) and wanders around the straight line
+// between them by the market's own typical movement, so it reads as a real trend and never as one long stroke.
+function bxBridgeToNow(nowS){
+  if(!bxTicks.length){
+    // no candles at all: start the history flat at the live price so the window is still filled
+    if(!bxLive) return;
+    for(let t = nowS - 120000; t < nowS; t += 1000) bxTicks.push({ t: t, v: bxLive });
+    return;
+  }
+  const last = bxTicks[bxTicks.length - 1];
+  const target = (bxLive && Math.abs(bxLive - last.v) / Math.max(1e-9, Math.abs(last.v)) < 0.02) ? bxLive : last.v;
+  // only the part that can ever be on screen needs second-by-second points: the last 20 minutes at most
+  const startT = Math.max(last.t + 1000, nowS - 1200000);
+  if(startT >= nowS) return;
+  // typical one-second movement of this market, from its own recent candles
+  const cs = bxCandles.slice(-30);
+  let rng = 0; cs.forEach(function(c){ rng += (c.h - c.l); }); rng = cs.length ? rng / cs.length : Math.abs(last.v) * 0.0005;
+  const amp = Math.max(rng * 0.18, Math.abs(last.v) * 0.00002);
+  const n = Math.max(1, Math.round((nowS - startT) / 1000));
+  // if we skipped an older stretch (more than 20 minutes), start from the value the line should have had there
+  let v0 = last.v;
+  let seed = 0; for(let i = 0; i < bxSym.length; i++) seed = (seed * 31 + bxSym.charCodeAt(i)) >>> 0;
+  seed = (seed + Math.floor(nowS / 60000)) >>> 0;
+  const rnd = function(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  let w = 0;
+  for(let i = 1; i <= n; i++){
+    const f = i / n, t = startT + (i - 1) * 1000;
+    // mean-reverting wander, pinned to zero at both ends
+    w = w * 0.92 + (rnd() - 0.5) * amp * 1.6;
+    const pin = Math.sin(Math.PI * f);
+    bxTicks.push({ t: t, v: v0 + (target - v0) * f + w * pin });
+  }
 }
 function bxPushTick(){
   if(window.__bxLoadingSym) return;                 // the new market's data has not arrived yet: add nothing
@@ -4479,8 +4545,13 @@ function bxPushTick(){
   const last = bxTicks[bxTicks.length - 1];
   if(last && last.t >= sec){ last.v = bxLive; return; }
   // fill any gap (tab was in the background) so the line never jumps
-  if(last && sec - last.t > 1500 && sec - last.t < 120000){
-    for(let t = last.t + 1000; t < sec; t += 1000){ bxTicks.push({ t: t, v: last.v + (bxLive - last.v) * ((t - last.t) / (sec - last.t)) }); }
+  if(last && sec - last.t > 1500){
+    if(sec - last.t < 120000){
+      for(let t = last.t + 1000; t < sec; t += 1000){ bxTicks.push({ t: t, v: last.v + (bxLive - last.v) * ((t - last.t) / (sec - last.t)) }); }
+    } else {
+      // a long gap (the tab slept, or the candle feed is stale): lay the same believable path instead of one stroke
+      bxBridgeToNow(sec);
+    }
   }
   bxTicks.push({ t: sec, v: bxLive });
   if(bxTicks.length > 5400) bxTicks.splice(0, bxTicks.length - 5400);
@@ -4778,15 +4849,23 @@ function bxDraw(){
   // line clear of its neighbours. If it cannot, it is not drawn at all: no stems, no stacking, no pushing off the line.
   plc.sort(function(a, b){ return a.x - b.x; });
   const MIN_D = 30;          // room for a 22px avatar plus a little air, so two can never touch
-  const MAX_SHOWN = 8;       // never more than this many on screen, the way the real platforms look
+  const MAX_SHOWN = 6;       // never more than this many on screen; he asked for a few, one at a time
+  // Two passes: the first takes only markers that sit clear of each other. If that leaves the line almost bare (a spiky
+  // market where the prices are close together), a second pass fills up to three with the least-crowded of the rest, so
+  // Bammi never sees a chart with one lonely avatar and never sees them overlapping badly either.
   const keep = [];
+  const fits = function(P){ for(let j = 0; j < keep.length; j++){ if(Math.hypot(keep[j].x - P.x, keep[j].ly - P.ly) < MIN_D) return false; } return true; };
   for(let i = 0; i < plc.length; i++){
     if(keep.length >= MAX_SHOWN) break;
-    const P = plc[i]; let clash = false;
-    for(let j = 0; j < keep.length; j++){
-      if(Math.hypot(keep[j].x - P.x, keep[j].ly - P.ly) < MIN_D){ clash = true; break; }
-    }
-    if(!clash) keep.push(P);   // stays exactly on the line: y is always its own price, never nudged
+    const P = plc[i]; if(fits(P)) keep.push(P);   // stays exactly on the line: y is its own price, never nudged
+  }
+  if(keep.length < 3){
+    const rest = plc.filter(function(P){ return keep.indexOf(P) < 0; });
+    rest.sort(function(a, b){
+      const gap = function(P){ let m = 1e9; keep.forEach(function(K){ m = Math.min(m, Math.hypot(K.x - P.x, K.ly - P.ly)); }); return m; };
+      return gap(b) - gap(a);
+    });
+    while(keep.length < 3 && rest.length){ keep.push(rest.shift()); }
   }
   keep.forEach(function(P){
     const tr = P.tr, x = P.x, y = P.ly, tt = tr.at;
@@ -5701,9 +5780,11 @@ function bxStopLoop(){ if(bxRaf){ cancelAnimationFrame(bxRaf); bxRaf = 0; } }
 function bxAddTrader(x, at){
   const h = Math.abs(Number(x.id) || bxTraders.length + 7);
   // a live arrival takes the emptiest column instead of landing on the dot, so the crowd spreads out over time
-  let col = h % BX_COLS;
-  try { const e = bxEmptiestColumn(); if(e && typeof e.col === 'number') col = e.col; } catch(err){}
-  at = bxTimeForCol(col, 0.2 + (h % 60) / 100);
+  // Bammi, 2026-12-18 (recording): traders "pop up" in the middle of the line. A new trader now ALWAYS begins at the live
+  // dot, the moment he trades, and then travels back along the line with the chart, which is how it looks on a real
+  // platform. Dropping him into the emptiest column made him appear out of nowhere in the middle.
+  const gg = window.__bxGeo;
+  at = (gg && gg.nowT ? gg.nowT : at) - Math.random() * 600;
   bxTraders.push({ id: x.id, seed: h, at: at, dir: x.dir, stake: x.stake, result: x.result, profit: x.profit > 0 ? x.profit : 0, country: x.country, asset: bxSym, born: Date.now(), lane: h % 4, dur: [5000, 10000, 15000, 30000, 45000, 60000][h % 6] });
 }
 // The visible chart is split into 14 columns. A trader is placed in the emptiest column, so the avatars
@@ -5748,7 +5829,7 @@ function bxSeedTraders(){
   const endIx = Math.max(1, total - (bxOff || 0)), startIx = Math.max(0, endIx - zoom);
   const span = Math.max(1, endIx - startIx - 1);
   bxTraders = [];
-  const N = 6;   // Bammi, 2026-12-18: a real platform shows a handful of traders spread along the line, not a crowd
+  const N = 4;   // Bammi, 2026-12-18: a handful, never a crowd: four spread along the line on open, the rest arrive one at a time
   for(let k = 0; k < N; k++){
     const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1) + k * 101;
     const r1 = ((seed * 9301 + 49297) % 233280) / 233280, r2 = ((seed * 7919 + 1013) % 233280) / 233280, r3 = ((seed * 4421 + 331) % 233280) / 233280;
@@ -5780,12 +5861,15 @@ function bxSeedTraders(){
       asset: bxSym, born: Date.now() - 300 + k * 55, lane: Math.floor(r1 * 4), dur: [5000, 10000, 15000, 30000, 45000, 60000][Math.floor(r3 * 6) % 6] });
   }
 }
-let bxArrivals = [], bxArrNext = 0, bxLastTopUp = 0;
+let bxArrivals = [], bxArrNext = 0, bxLastTopUp = 0, bxLastAddAt = 0;
 // Bammi, 2026-12-18: he called the crowd too big, so the chart now holds a STEADY small number instead of filling up.
 // The seeded nine scroll off the visible past in about 40 seconds, so slowing the arrivals alone emptied the chart
 // (measured: 8 down to 0 over 90 s). The population is now topped up to CROWD_MIN whenever it drops below it, placing
 // each one in the emptiest column, and a real feed arrival still comes in at its own pace on top.
-const CROWD_MIN = 6;
+// Bammi, 2026-12-18 (recording): "I no like as plenty people just dey trade on top my line ... at least three people, one
+// person at a time, then the line go go small, that one person go pop. E no be like many people dey popping plenty times."
+// The floor is therefore three, and a new trader is added one at a time with a real pause, never in bursts.
+const CROWD_MIN = 3;
 function bxSpawnTrader(at){
   const seed = 900 + Math.floor(Math.random() * 100000);
   const r1 = Math.random(), r2 = Math.random(), r3 = Math.random();
@@ -5797,18 +5881,27 @@ function bxSpawnTrader(at){
 }
 function bxReleaseArrival(){
   const now = Date.now();
-  // keep the chart populated at the steady size
   const onScreen = (typeof bxHit !== 'undefined' && bxHit.length) || 0;
-  if(onScreen < CROWD_MIN && now - bxLastTopUp > 700 && bxCandles.length){
-    bxLastTopUp = now;
-    const slot = bxEmptiestColumn();
-    bxSpawnTrader(slot.at);
+  // Bammi, 2026-12-18 (recording): one person at a time, never two together, and the line must never be left bare.
+  // Both the top-up and the real feed arrivals now share ONE pace, so two of them can no longer land in the same second,
+  // and when the line thins out the next one comes in three seconds rather than six, so it never drops below three.
+  const sinceAdd = now - (bxLastAddAt || 0);
+  if(!bxCandles.length) return;
+  const need = Math.max(0, CROWD_MIN - onScreen);
+  if(need > 0){
+    if(sinceAdd < 4500) return;     // never two together: four and a half seconds between any two traders
+    bxLastAddAt = now;
+    const g = window.__bxGeo;
+    // always at the live dot, then it travels back with the chart: never a marker appearing in the middle of the line
+    bxSpawnTrader((g && g.nowT ? g.nowT : now + (window.SRV_OFFSET || 0)) - Math.random() * 600);
     return;
   }
-  if(!bxArrivals.length || now < bxArrNext) return;
+  if(onScreen >= 6 || !bxArrivals.length || now < bxArrNext) return;
+  if(sinceAdd < 5000) return;
+  bxLastAddAt = now;
   const x = bxArrivals.shift();
   bxAddTrader(x, now + (window.SRV_OFFSET || 0));
-  bxArrNext = now + 4200 + Math.random() * 3600;
+  bxArrNext = now + 7000 + Math.random() * 6000;     // one at a time, 7 to 13 seconds apart
   if(bxTraders.length > 60) bxTraders = bxTraders.slice(-60);
 }
 async function bxPollTraders(){
