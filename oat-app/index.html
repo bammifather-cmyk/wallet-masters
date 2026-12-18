@@ -4420,8 +4420,8 @@ function bxPickAsset(sym){
   // Nothing of the old market may survive the switch, and nothing is drawn until the new market's own data is here.
   bxCandles = []; bxTicks = []; bxTickSym = bxSym; bxLive = 0; bxLiveTarget = 0; bxLiveBase = 0;
   window.__bxBand = null; window.__bxLoadingSym = sym;
-  bxClose('bxAssets'); bxApplyMinSec(); bxPaintHeader(); bxSeedTraders(); bxDraw();
-  bxLoadCandles(true).then(function(){ bxSeedTraders(); });
+  bxClose('bxAssets'); bxApplyMinSec(); bxPaintHeader(); bxDraw();
+  bxLoadCandles(true);
 }
 // ---- candles, time frames ----
 async function bxLoadCandles(force){
@@ -4601,6 +4601,10 @@ function bxDraw(){
   const pxPerMs = tickMode ? ((ORANGE_BASE - NOW_X) / pickMs) * zoomK : candlePx * zoomK;
   const ORANGE_X = tickMode ? Math.min(W - AX - 4, NOW_X + pickMs * pxPerMs) : ORANGE_BASE;   // where an auto close deal placed now would end; fixed place in candle and bar mode
   window.__bxGeo = { pxPerMs: pxPerMs, nowT: nowT, NOW_X: NOW_X, AX: AX, W: W };   // the trader placement reads the real scale from here
+  // Bammi, 2026-12-18: traders were being seeded BEFORE the new market's geometry existed, so they were placed with
+  // the previous asset's scale and landed off the screen (which is why a freshly opened asset looked empty of traders).
+  // Seeding now happens here, where the scale for THIS market is already known.
+  if(!bxTraders.length && cs.length && !window.__bxLoadingSym) bxSeedTraders();
   const leftT = nowT - NOW_X / pxPerMs, rightT = nowT + (W - AX - NOW_X) / pxPerMs;
   const futMs = rightT - nowT;
   const spanMs = nowT - leftT;                              // how much past is on screen
@@ -4728,47 +4732,66 @@ function bxDraw(){
   // OTHER TRADERS, Expert Option style: each one sits ON the price line at the moment they traded, a ring in their
   // direction colour with a short name tag and the stake. Their own deal line runs forward to where it closes.
   // Everything is placed by TIME, so the whole crowd scrolls with the chart instead of gathering in one spot.
+  // Bammi, 2026-12-18: THIS is why the traders sat in a heap with no trend behind them. In candle mode every trader
+  // inside the same one-minute candle got that candle's CLOSE, so they all landed on the exact same height, in a row.
+  // The price is now read off the SAME polyline the chart draws, interpolated between the two surrounding candles, so
+  // each trader sits on the line at his own moment and they follow the trend instead of forming a block.
   const priceAt = function(tMs){
-    if(tickMode && tkWin.length){
-      let lo2 = 0, hi2 = tkWin.length - 1; if(tMs <= tkWin[0].t) return tkWin[0].v; if(tMs >= tkWin[hi2].t) return tkWin[hi2].v;
+    if(tickMode && tkWin.length && tMs >= tkWin[0].t && tMs <= tkWin[tkWin.length - 1].t){
+      let lo2 = 0, hi2 = tkWin.length - 1;
       while(hi2 - lo2 > 1){ const m = (lo2 + hi2) >> 1; if(tkWin[m].t <= tMs) lo2 = m; else hi2 = m; }
       const A = tkWin[lo2], B = tkWin[hi2], f = (tMs - A.t) / Math.max(1, B.t - A.t); return A.v + (B.v - A.v) * f;
     }
-    for(let i = cs.length - 1; i >= 0; i--){ if(cs[i].t <= tMs) return cs[i].c; } return cs[0].c;
+    if(!cs.length) return bxLive;
+    if(tMs <= cs[0].t) return cs[0].c;
+    // the candle feed lags the live price by several minutes, so anything newer than the last candle used to clamp to
+    // that candle's close and every recent trader landed on the same height. It now runs along the line to the live dot.
+    const lastC = cs[cs.length - 1];
+    if(tMs >= lastC.t){
+      // only trust the live price while it agrees with the candles; if the feed jumps, the last real close is used, so a
+      // trader can never be thrown off the plot by a bad quote
+      const sane = bxLive && lastC.c && Math.abs(bxLive - lastC.c) / lastC.c < 0.02;
+      const liveP = sane ? bxLive : lastC.c, f = Math.min(1, (tMs - lastC.t) / Math.max(1, nowT - lastC.t));
+      return lastC.c + (liveP - lastC.c) * f;
+    }
+    for(let i = cs.length - 1; i >= 0; i--){
+      if(cs[i].t <= tMs){
+        const A = cs[i], B = cs[i + 1]; if(!B) return A.c;
+        const f = (tMs - A.t) / Math.max(1, B.t - A.t); return A.c + (B.c - A.c) * f;
+      }
+    }
+    return cs[cs.length - 1].c;
   };
   const plc = [];
   bxTraders.forEach(function(tr){
     const tt = tr.at; if(!tt) return;
-    const x = xT(tt);
+    // candle mode draws each candle at the middle of its minute (xOfT), so a marker uses the same offset and lands
+    // on the line instead of half a candle away from it
+    const x = xT(tt + (tickMode ? 0 : tfMs / 2));
     if(x < -20 || x > W - AX + 6) return;
     const y0 = yOf(priceAt(tt)); if(y0 < 8 || y0 > ch - 8) return;
     plc.push({ tr: tr, x: x, y: y0, ly: y0 });
   });
-  // keep every avatar clear of its neighbours: a marker that would sit on another slides up or down off the line a little,
-  // joined to the line by a thin stem, so nobody is hidden and nothing stacks
+  // Bammi, 2026-12-18: on a real platform a trader sits ON the line at the price he entered, and only a handful of
+  // them are ever on screen at once. He called the old behaviour disgusting: a cluster of avatars pushed up and down
+  // off the line, joined by stems, hiding the trend behind them. So now a marker is drawn ONLY where it can sit on the
+  // line clear of its neighbours. If it cannot, it is not drawn at all: no stems, no stacking, no pushing off the line.
   plc.sort(function(a, b){ return a.x - b.x; });
-  const MIN_D = 34;   // a little more room between avatars so they never stack into a blob
+  const MIN_D = 30;          // room for a 22px avatar plus a little air, so two can never touch
+  const MAX_SHOWN = 8;       // never more than this many on screen, the way the real platforms look
+  const keep = [];
   for(let i = 0; i < plc.length; i++){
-    for(let pass = 0; pass < 6; pass++){
-      let clash = false;
-      for(let j = 0; j < i; j++){
-        const dx = plc[i].x - plc[j].x, dy = plc[i].y - plc[j].y;
-        if(Math.hypot(dx, dy) < MIN_D){
-          clash = true;
-          const need = Math.sqrt(Math.max(0, MIN_D * MIN_D - dx * dx)) + 1;
-          const dir = plc[i].tr.dir === 'up' ? -1 : 1;                 // buyers float above the line, sellers below
-          plc[i].y = plc[j].y + (dy >= 0 ? 1 : -1) * need * (Math.abs(dy) < 0.5 ? dir * -1 : 1);
-          plc[i].y = Math.max(14, Math.min(ch - 14, plc[i].y));
-        }
-      }
-      if(!clash) break;
+    if(keep.length >= MAX_SHOWN) break;
+    const P = plc[i]; let clash = false;
+    for(let j = 0; j < keep.length; j++){
+      if(Math.hypot(keep[j].x - P.x, keep[j].ly - P.ly) < MIN_D){ clash = true; break; }
     }
+    if(!clash) keep.push(P);   // stays exactly on the line: y is always its own price, never nudged
   }
-  plc.forEach(function(P){
-    const tr = P.tr, x = P.x, y = P.y, tt = tr.at;
+  keep.forEach(function(P){
+    const tr = P.tr, x = P.x, y = P.ly, tt = tr.at;
     const ring = tr.dir === 'up' ? green : red, r = 11, age = Date.now() - tr.born, pop = Math.max(0, Math.min(1, age / 260));
     g.globalAlpha = pop;
-    if(Math.abs(y - P.ly) > 1){ g.strokeStyle = ring; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x, P.ly); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
     bxAvatar(g, x, y, r * (0.6 + 0.4 * pop), tr.seed, ring);
     const cy3 = y + (tr.dir === 'up' ? -r - 4 : r + 4);
     g.beginPath(); g.arc(x, cy3, 4.6, 0, 6.2832); g.fillStyle = ring; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.beginPath();
@@ -4790,6 +4813,8 @@ function bxDraw(){
     if(bxOff === 0){
       const dx = NOW_X;
       window.__bxDot = { x: dx, y: ly, t: nowT, tickMode: tickMode, orangeX: ORANGE_X };
+      // readouts so a marker's height can be checked against the line exactly, in price and in pixels
+      window.__bxYOf = yOf; window.__bxPriceAt = priceAt;
       const ph = (Date.now() % 1100) / 1100, k = 0.5 - 0.5 * Math.cos(ph * 6.2832);
       g.beginPath(); g.arc(dx, ly, 7 + 9 * k, 0, 6.2832); g.fillStyle = 'rgba(43,140,255,' + (0.38 * (1 - k) + 0.06).toFixed(3) + ')'; g.fill();
       g.beginPath(); g.arc(dx, ly, 5.2, 0, 6.2832); g.fillStyle = '#2b8cff'; g.fill();
@@ -5606,9 +5631,16 @@ async function bxPollPrice(){
         bxGlideTau = 1.2;   // the OTC target already moves smoothly, so the line follows it closely
         if(chip){ chip.textContent = 'OTC'; chip.style.display = 'inline-block'; }
       } else {
-        bxLiveTarget = Number(r.price);
+        // a quote that disagrees with this market's own candles by more than two percent is a bad or badly stale
+        // response: taking it would drag the live dot and every trader off the plotted line (measured on USD/NGN OTC:
+        // quote 1335 while the candles sat at 1381, so the dot was 45 dollars below the chart). The last real close wins.
+        const lastClose = bxCandles.length ? Number(bxCandles[bxCandles.length - 1].c) : 0;
+        const q = Number(r.price);
+        const bad = lastClose > 0 && Math.abs(q - lastClose) / lastClose > 0.02;
+        bxLiveTarget = bad ? lastClose : q;
         bxGlideTau = 12;    // a real quote steps once a minute, so the line glides across the whole interval
         if(chip) chip.style.display = 'none';
+        window.__bxQuoteRejected = bad ? q : null;
       }
     }
   } catch(e){}
@@ -5702,24 +5734,35 @@ function bxEmptiestColumn(){
   const count = new Array(BX_COLS).fill(0);
   bxTraders.forEach(function(t){ const c = bxColOf(t, v, startIx, endIx, zoom); if(c >= 0) count[c]++; });
   let best = 0; for(let i = 1; i < BX_COLS; i++) if(count[i] < count[best]) best = i;
-  const ix = startIx + Math.min(zoom - 1, Math.floor((best + 0.15 + Math.random() * 0.7) / BX_COLS * zoom));
-  const c = v[Math.max(0, Math.min(v.length - 1, ix))];
-  return { at: (c.t || Date.now()) + 1000, col: best };
+  // A new trade starts NOW, at the live price, and then scrolls back with the chart. Placing it in the emptiest column
+  // instead put several of them on the left edge in a row, where they drifted straight off the screen.
+  const g = window.__bxGeo;
+  return { at: (g && g.nowT ? g.nowT : Date.now()) - Math.random() * 1200, col: best };
 }
 function bxSeedTraders(){
   const v = bxView(); if(!v.length) return;
-  // spread the crowd over the whole visible past by TIME, one per slot, so it is never a pile in one spot
-  const spanPast = bxVisiblePastMs(), nowS = Date.now() + (window.SRV_OFFSET || 0);
+  // Bammi, 2026-12-18: the seeded markers were landing off the left edge in a heap. They are now taken straight from
+  // the points that are ACTUALLY on screen, evenly spaced across the visible window, so each one sits on the line at a
+  // real point of the trend and they are spread along it instead of bunched.
+  const total = v.length, zoom = Math.max(8, Math.round(bxZoomN || 50));
+  const endIx = Math.max(1, total - (bxOff || 0)), startIx = Math.max(0, endIx - zoom);
+  const span = Math.max(1, endIx - startIx - 1);
   bxTraders = [];
-  const N = 9;   // Bammi, 2026-12-18: 16 avatars sat 13px apart on a 360px plot and he called it too many. 9, spread out.
+  const N = 6;   // Bammi, 2026-12-18: a real platform shows a handful of traders spread along the line, not a crowd
   for(let k = 0; k < N; k++){
     const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1) + k * 101;
     const r1 = ((seed * 9301 + 49297) % 233280) / 233280, r2 = ((seed * 7919 + 1013) % 233280) / 233280, r3 = ((seed * 4421 + 331) % 233280) / 233280;
     const stake = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][Math.floor(r3 * 10)], win = r2 < 0.42, pct = bxPct();
     // spread by SCREEN COLUMN, not by a time span: in candle mode the visible past is about 34 minutes, so a span of a
     // couple of minutes put the whole crowd within 10px of the dot (measured 91-97% of them in two columns)
+    // spread by SCREEN COLUMN, then CLAMPED into the window that is really on screen. Without the clamp a seeded
+    // marker could sit outside the visible candles, where its price is not on the line at all and several of them
+    // clamped to the same value and stacked in a row.
     const col = Math.floor(k * BX_COLS / N);
-    const at = bxTimeForCol(col, 0.15 + r2 * 0.7);
+    const gg = window.__bxGeo || {};
+    const leftEdge = (gg.nowT && gg.pxPerMs) ? gg.nowT - gg.NOW_X / gg.pxPerMs : Date.now() - 30000;
+    const rightEdge = gg.nowT || Date.now();
+    const at = Math.max(leftEdge + 1200, Math.min(rightEdge - 500, bxTimeForCol(col, 0.15 + r2 * 0.7)));
     bxTraders.push({ id: seed, seed: seed, at: at, dir: r1 < 0.5 ? 'up' : 'down', stake: stake, result: win ? 'win' : 'open',
       profit: win ? Math.round(stake * pct) / 100 : 0, country: ['NG','GH','IN','ZA','KE','AE','BR','ID','EG','PK'][Math.floor(r1 * 10)],
       asset: bxSym, born: Date.now() - 300 + k * 55, lane: 0, dur: [5000, 10000, 15000, 30000, 45000, 60000][Math.floor(r3 * 6) % 6] });
@@ -5742,7 +5785,7 @@ let bxArrivals = [], bxArrNext = 0, bxLastTopUp = 0;
 // The seeded nine scroll off the visible past in about 40 seconds, so slowing the arrivals alone emptied the chart
 // (measured: 8 down to 0 over 90 s). The population is now topped up to CROWD_MIN whenever it drops below it, placing
 // each one in the emptiest column, and a real feed arrival still comes in at its own pace on top.
-const CROWD_MIN = 10;
+const CROWD_MIN = 6;
 function bxSpawnTrader(at){
   const seed = 900 + Math.floor(Math.random() * 100000);
   const r1 = Math.random(), r2 = Math.random(), r3 = Math.random();
@@ -5790,7 +5833,7 @@ async function bxBoot(){
   const tb = document.querySelector('.tabbar'); if(tb) document.documentElement.style.setProperty('--tabh', tb.offsetHeight + 'px');
   bxApplyMinSec(); bxPaintHeader(); bxBindChart(); bxPaintCtl(); bxPreloadFaces();
   bxLoadMarkets();
-  await bxLoadCandles(true); bxSeedTraders(); try{ bxZoomN = bxStandardZoom(); bxOff = 0; }catch(e){} bxDraw();
+  await bxLoadCandles(true); try{ bxZoomN = bxStandardZoom(); bxOff = 0; }catch(e){} bxDraw();
   bxStartLoop();
   try { const r = await fetch('/api/oat-app/bin?uid=' + encodeURIComponent(U.uid)); const j = await r.json();
     if(j && j.success){ window.SRV_OFFSET = (j.now || Date.now()) - Date.now(); bxRuns = (j.runs || []).concat(bxRuns.filter(function(x){ return x.demo; })); } } catch(e){}
