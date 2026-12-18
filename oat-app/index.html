@@ -4880,7 +4880,7 @@ function bxDraw(){
   // this market the crowd is hidden completely, so the line and the trade are all that is on screen. Without a trade there are
   // at most four, which is the "two or three" he asked for.
   const _iHaveTrade = (bxRuns || []).some(function(r){ return r.asset === bxSym; });
-  const MAX_SHOWN = _iHaveTrade ? 0 : 4;
+  const MAX_SHOWN = _iHaveTrade ? 0 : 3;
   // Two passes: the first takes only markers that sit clear of each other. If that leaves the line almost bare (a spiky
   // market where the prices are close together), a second pass fills up to three with the least-crowded of the rest, so
   // Bammi never sees a chart with one lonely avatar and never sees them overlapping badly either.
@@ -5861,7 +5861,9 @@ function bxSeedTraders(){
   const endIx = Math.max(1, total - (bxOff || 0)), startIx = Math.max(0, endIx - zoom);
   const span = Math.max(1, endIx - startIx - 1);
   bxTraders = [];
-  const N = 3;   // Bammi, 2026-12-18 (17:35 recording): "maybe just two or three". Three spread along the line on open
+  // Bammi, 2026-12-18 (17:35 recording): "maybe just two or three". Five are kept in memory and three are drawn, so when a
+  // fast market pushes one off the plot there are still two or three on the line instead of a single lonely marker.
+  const N = 5;
   for(let k = 0; k < N; k++){
     const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1) + k * 101;
     const r1 = ((seed * 9301 + 49297) % 233280) / 233280, r2 = ((seed * 7919 + 1013) % 233280) / 233280, r3 = ((seed * 4421 + 331) % 233280) / 233280;
@@ -5922,7 +5924,10 @@ function bxReleaseArrival(){
   if((bxRuns || []).some(function(r){ return r.asset === bxSym; })) return;   // my trade is open: add no one
   const need = Math.max(0, CROWD_MIN - onScreen);
   if(need > 0){
-    if(sinceAdd < 4500) return;     // never two together: four and a half seconds between any two traders
+    // Bammi, 2026-12-18: on a fast market the seeded markers scroll off the left edge quicker than the normal pace brings new
+    // ones in, and for a few seconds the line was left with ONE lonely marker. When the line is that bare the next trader
+    // still comes on his own, but straight away instead of waiting four and a half seconds. Nothing else about the pace changes.
+    if(sinceAdd < (onScreen <= 1 ? 700 : 4500)) return;
     bxLastAddAt = now;
     const g = window.__bxGeo;
     // always at the live dot, then it travels back with the chart: never a marker appearing in the middle of the line
