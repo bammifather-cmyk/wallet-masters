@@ -4638,7 +4638,7 @@ function bxDraw(){
     const tk = (_or && Number(_or.tick)) || bxLive * ((function(){ const m = bxMeta(bxSym); return m && m.cat === 'fx' ? 0.00003 : 0.00005; })());
     // with no deal open the chart should show the market's own movement filling the height, the way the other platforms
     // do; the wide floor is only needed while a deal's guided path is running, to keep that path on screen.
-    const FLOOR = tk * 10;   // one constant floor: wide enough to hold a deal's path, narrow enough that a quiet market still fills the chart
+    const FLOOR = tk * 2.5;   // never tighter than a couple of ticks, so the line fills the chart with the market's own movement without turning noise into mountains
     if(isFinite(FLOOR) && FLOOR > 0 && (hi - lo) < FLOOR){
       const mid = (hi + lo) / 2; hi = mid + FLOOR / 2; lo = mid - FLOOR / 2;
     }
@@ -5624,11 +5624,12 @@ function bxTickPrice(dt){
   }
   // The server quote already moves every second and is what a trade settles on, so the screen only glides
   // to it. A very small extra shimmer fills the gap between two fetches so the dot never sits perfectly still.
+  // Bammi, 2026-12-18: the free feeds update about once a minute for FX and stocks, so snapping to each new quote
+  // left the line frozen in between and it read as a straight line. The screen now GLIDES toward each real quote
+  // over about twelve seconds, so the line moves continuously and is always between the last two real prices. The
+  // random shimmer is gone: with the glide it is no longer needed, and it only added noise.
   const gap = bxLiveTarget - bxLive;
-  bxLive += gap * Math.min(1, dt * 5);
-  const m = bxMeta(bxSym), base = (bxLiveBase || bxLiveTarget);
-  const tickPx = m && m.cat === 'fx' ? base * 0.0000035 : base * 0.000012;
-  bxLive += (Math.random() - 0.5) * tickPx;
+  bxLive += gap * Math.min(1, dt / 12);
 }
 function bxFrame(ts){
   bxRaf = requestAnimationFrame(bxFrame);
