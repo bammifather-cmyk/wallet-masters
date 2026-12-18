@@ -10,14 +10,22 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.widget.Toast;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -36,6 +44,11 @@ import androidx.webkit.WebViewFeature;
 public class MainActivity extends AppCompatActivity {
 
     private static final String APP_URL = "https://wallet-masters.onrender.com/oat-app/";
+    // Bammi, 2026-12-18: when the phone is offline, or the server cannot be reached, the trader must never see the
+    // browser's "Webpage not available" page or our web address. Every failure lands on this page, which is shipped
+    // inside the app: it says the network is not stable, carries no link at all, and retries by itself.
+    private static final String OFFLINE_URL = "file:///android_asset/offline.html";
+    private static final long LOAD_GUARD_MS = 25000L;
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private WebView webView;
     private ProgressBar progressBar;
@@ -47,6 +60,8 @@ public class MainActivity extends AppCompatActivity {
     private long lastVersionCheck = 0L;
     private long updateDownloadId = -1L;
     private boolean installPending = false;
+    private boolean showingOffline = false;          // the offline page is on screen
+    private ConnectivityManager.NetworkCallback netCallback;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -85,6 +100,9 @@ public class MainActivity extends AppCompatActivity {
         // OATNative.shareReceipt(dataUrl) to store a canvas-rendered receipt PNG
         // into the phone gallery (and optionally fire the Android share sheet).
         webView.addJavascriptInterface(new OATNative(), "OATNative");
+        // The offline page calls OATNet.retry() when the trader taps Try Again, or by itself as soon as the
+        // phone reports a connection, so the app comes back without ever showing a web address.
+        webView.addJavascriptInterface(new OATNet(), "OATNet");
 
         // Route <a download> of data: URLs (receipt "Save to phone" fallback)
         // to the gallery too; http(s) downloads go to the system DownloadManager.
@@ -139,9 +157,48 @@ public class MainActivity extends AppCompatActivity {
                 return true;
             }
 
+            // ── Every way the page can fail ends on the app's own offline page, never on the system error page ──
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) showOffline();
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                if (failingUrl != null && failingUrl.startsWith("http")) showOffline();
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                // The page itself failed on the server (waking up, 502/503): that is "cannot reach us" too.
+                if (request != null && request.isForMainFrame() && response != null
+                        && response.getStatusCode() >= 500) {
+                    showOffline();
+                }
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, android.net.http.SslError error) {
+                handler.cancel();
+                showOffline();
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (url != null && url.startsWith(OFFLINE_URL)) return;
+                if (!showingOffline) progressBar.setVisibility(View.VISIBLE);
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
+                if (url != null && url.startsWith(OFFLINE_URL)) {
+                    // keep the offline step out of the back history: Back must never land on it
+                    view.clearHistory();
+                }
                 progressBar.setVisibility(View.GONE);
+                // The page is only revealed once it really loaded, so the system's error page is never seen.
+                view.setVisibility(View.VISIBLE);
             }
         });
 
@@ -156,16 +213,72 @@ public class MainActivity extends AppCompatActivity {
         }, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_NOT_EXPORTED);
         checkForUpdate();
 
+        watchNetwork();
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
+            webView.setVisibility(View.VISIBLE);
         } else {
-            webView.loadUrl(APP_URL);
+            loadApp();
         }
+    }
+
+    /** Puts the offline page on screen. Idempotent: several errors in a row land here once. */
+    private void showOffline() {
+        if (showingOffline) return;
+        showingOffline = true;
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            progressBar.setVisibility(View.GONE);
+            webView.loadUrl(OFFLINE_URL);
+        });
+    }
+
+    /** Loads the real app again (first open, Try Again, or the moment the connection returns). */
+    private void loadApp() {
+        if (webView == null) return;
+        // No connection at all: show the warning straight away instead of letting the WebView paint its own
+        // error page or a half-cached screen. showOffline() is a no-op if the page is already up, so the
+        // page's own retry loop cannot reload it over and over.
+        if (!hasConnection()) { showOffline(); return; }
+        showingOffline = false;
+        progressBar.setVisibility(View.VISIBLE);
+        webView.setVisibility(View.INVISIBLE);
+        webView.loadUrl(APP_URL);
+        // Safety: if nothing at all comes back, show the screen rather than a blank page forever.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (webView != null && !showingOffline && webView.getVisibility() != View.VISIBLE) {
+                progressBar.setVisibility(View.GONE);
+                webView.setVisibility(View.VISIBLE);
+            }
+        }, LOAD_GUARD_MS);
+    }
+
+    /** Comes back into the app by itself as soon as the phone has a working connection again. */
+    private void watchNetwork() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            netCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    if (showingOffline) runOnUiThread(() -> loadApp());
+                }
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    if (showingOffline && caps != null
+                            && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                        runOnUiThread(() -> loadApp());
+                    }
+                }
+            };
+            cm.registerDefaultNetworkCallback(netCallback);
+        } catch (Exception ignored) {}
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (showingOffline && hasConnection()) loadApp();
         // User came back from the "install unknown apps" toggle with the APK ready:
         // continue the update automatically. Otherwise run the version check.
         if (installPending && canInstallPackages() && updateApkFile().exists()) {
@@ -299,6 +412,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null && netCallback != null) cm.unregisterNetworkCallback(netCallback);
+        } catch (Exception ignored) {}
         if (tts != null) {
             try { tts.stop(); tts.shutdown(); } catch (Exception ignored) {}
             tts = null;
@@ -318,6 +435,27 @@ public class MainActivity extends AppCompatActivity {
             webView.goBack();
         } else {
             super.onBackPressed();
+        }
+    }
+
+    /** Bridge used by the offline page only. */
+    private class OATNet {
+        @JavascriptInterface
+        public void retry() {
+            runOnUiThread(MainActivity.this::loadApp);
+        }
+    }
+
+    private boolean hasConnection() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            Network n = cm.getActiveNetwork();
+            if (n == null) return false;
+            NetworkCapabilities c = cm.getNetworkCapabilities(n);
+            return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) {
+            return false;
         }
     }
 

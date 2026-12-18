@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>OAT Trades</title>
+<style>
+  :root{--bg:#0a0f1e;--card:#131f35;--border:#1e2d45;--text:#f0f4ff;--muted:#7a90b0;--gold:#f59e0b;--gold2:#fbbf24;--red:#ef4444;--green:#22c55e}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(120% 80% at 50% 0%,#12203a 0%,var(--bg) 55%);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    display:flex;align-items:center;justify-content:center;
+    padding:28px 22px;min-height:100vh;
+  }
+  .wrap{width:100%;max-width:340px;text-align:center}
+  .brand{display:inline-flex;align-items:center;gap:9px;margin-bottom:34px}
+  .mark{
+    width:34px;height:34px;border-radius:10px;flex:none;
+    background:linear-gradient(135deg,var(--gold2),var(--gold));
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 6px 18px rgba(245,158,11,.28);
+  }
+  .mark svg{width:19px;height:19px;stroke:#10182b;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .word{font-size:19px;font-weight:800;letter-spacing:.6px;line-height:1.1;text-align:left}
+  .word b{display:block;font-size:10px;font-weight:700;letter-spacing:2.2px;color:var(--muted);margin-top:2px}
+  .icon{
+    width:92px;height:92px;border-radius:50%;margin:0 auto 22px;
+    background:var(--card);border:1px solid var(--border);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 10px 34px rgba(0,0,0,.45);
+  }
+  .icon svg{width:42px;height:42px;stroke:var(--gold2);stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+  h1{font-size:20px;font-weight:800;margin:0 0 10px;letter-spacing:.2px}
+  p{font-size:13.5px;line-height:1.62;color:var(--muted);margin:0 auto 24px;max-width:290px}
+  button{
+    width:100%;border:0;border-radius:14px;padding:15px 18px;
+    font-family:inherit;font-size:15px;font-weight:800;letter-spacing:.2px;
+    color:#10182b;background:linear-gradient(135deg,var(--gold2),var(--gold));
+    box-shadow:0 10px 26px rgba(245,158,11,.3);
+    cursor:pointer;transition:transform .12s ease,opacity .12s ease;
+  }
+  button:active{transform:scale(.985);opacity:.92}
+  button:disabled{opacity:.6}
+  .status{margin-top:18px;font-size:11.5px;font-weight:700;letter-spacing:.4px;color:var(--muted);min-height:16px}
+  .dots{display:inline-block}
+  .dots i{display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--muted);margin:0 1.5px;animation:b 1.1s infinite}
+  .dots i:nth-child(2){animation-delay:.18s}
+  .dots i:nth-child(3){animation-delay:.36s}
+  @keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
+  .foot{margin-top:26px;font-size:10.5px;font-weight:700;letter-spacing:1.4px;color:#3f5372;text-transform:uppercase}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <div class="mark">
+        <svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+      </div>
+      <div class="word">OAT TRADES<b>WALLET MASTERS</b></div>
+    </div>
+
+    <div class="icon">
+      <svg viewBox="0 0 24 24">
+        <path d="M2.5 8.5a16 16 0 0 1 19 0"/>
+        <path d="M5.5 12.2a11.5 11.5 0 0 1 13 0"/>
+        <path d="M8.6 15.9a6.6 6.6 0 0 1 6.8 0"/>
+        <circle cx="12" cy="19.4" r="1.15" fill="#fbbf24" stroke="none"/>
+        <path d="M3.2 3.2l17.6 17.6" stroke="#ef4444" stroke-width="2"/>
+      </svg>
+    </div>
+
+    <h1>Network not stable</h1>
+    <p>Your internet connection is weak or you are offline. Turn on your mobile data or connect to Wi-Fi, then try again.</p>
+
+    <button id="retry" type="button">Try Again</button>
+    <div class="status" id="status"></div>
+
+    <div class="foot">Trade safe</div>
+  </div>
+
+<script>
+(function () {
+  var btn = document.getElementById('retry');
+  var statusEl = document.getElementById('status');
+  var busy = false;
+  var ticks = 0;
+
+  function setStatus(html) { statusEl.innerHTML = html; }
+
+  function nativeRetry() {
+    try {
+      if (window.OATNet && typeof window.OATNet.retry === 'function') {
+        window.OATNet.retry();
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function tryAgain() {
+    if (busy) return;
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = 'Connecting…';
+    setStatus('Trying to reach the server<span class="dots"><i></i><i></i><i></i></span>');
+    // Inside the OAT Trades app the native side reloads the app for us. In a plain
+    // browser (no bridge) reloading this page is the only thing we can do.
+    if (!nativeRetry()) {
+      setTimeout(function () { location.reload(); }, 350);
+    }
+    setTimeout(function () {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = 'Try Again';
+    }, 6000);
+  }
+
+  btn.addEventListener('click', tryAgain);
+
+  // Retry on its own the moment the phone gets a connection back, so the trader
+  // usually never has to tap anything.
+  window.addEventListener('online', tryAgain);
+
+  // Gentle automatic attempts while the phone says it has a connection but the
+  // server still cannot be reached (weak network, page still waking up).
+  setInterval(function () {
+    if (busy) return;
+    ticks++;
+    if (navigator.onLine) {
+      setStatus('Connection detected, retrying<span class="dots"><i></i><i></i><i></i></span>');
+      tryAgain();
+    } else {
+      setStatus('Waiting for a connection<span class="dots"><i></i><i></i><i></i></span>');
+    }
+  }, 5000);
+
+  if (!navigator.onLine) setStatus('Waiting for a connection');
+})();
+</script>
+</body>
+</html>

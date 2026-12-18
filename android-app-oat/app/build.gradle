@@ -10,8 +10,8 @@ android {
         applicationId "com.oattrades.app"
         minSdk 24
         targetSdk 34
-        versionCode 9
-        versionName "10.99"
+        versionCode 10
+        versionName "11.00"
     }
 
     signingConfigs {
