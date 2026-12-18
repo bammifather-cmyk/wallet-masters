@@ -4717,7 +4717,7 @@ function bxDraw(){
   // keep every avatar clear of its neighbours: a marker that would sit on another slides up or down off the line a little,
   // joined to the line by a thin stem, so nobody is hidden and nothing stacks
   plc.sort(function(a, b){ return a.x - b.x; });
-  const MIN_D = 27;
+  const MIN_D = 34;   // a little more room between avatars so they never stack into a blob
   for(let i = 0; i < plc.length; i++){
     for(let pass = 0; pass < 6; pass++){
       let clash = false;
@@ -5573,7 +5573,7 @@ function bxSeedTraders(){
   // spread the crowd over the whole visible past by TIME, one per slot, so it is never a pile in one spot
   const spanPast = bxVisiblePastMs(), nowS = Date.now() + (window.SRV_OFFSET || 0);
   bxTraders = [];
-  const N = 16;
+  const N = 9;   // Bammi, 2026-12-18: 16 avatars sat 13px apart on a 360px plot and he called it too many. 9, spread out.
   for(let k = 0; k < N; k++){
     const seed = 900 + k * 37 + (bxSym.charCodeAt(0) || 1) + k * 101;
     const r1 = ((seed * 9301 + 49297) % 233280) / 233280, r2 = ((seed * 7919 + 1013) % 233280) / 233280, r3 = ((seed * 4421 + 331) % 233280) / 233280;
@@ -5599,15 +5599,36 @@ function bxSeedTraders(){
       asset: bxSym, born: Date.now() - 300 + k * 55, lane: Math.floor(r1 * 4), dur: [5000, 10000, 15000, 30000, 45000, 60000][Math.floor(r3 * 6) % 6] });
   }
 }
-let bxArrivals = [], bxArrNext = 0;
-// one new trader every 1.6 to 3.4 seconds, each placed at the dot at the moment it is released
+let bxArrivals = [], bxArrNext = 0, bxLastTopUp = 0;
+// Bammi, 2026-12-18: he called the crowd too big, so the chart now holds a STEADY small number instead of filling up.
+// The seeded nine scroll off the visible past in about 40 seconds, so slowing the arrivals alone emptied the chart
+// (measured: 8 down to 0 over 90 s). The population is now topped up to CROWD_MIN whenever it drops below it, placing
+// each one in the emptiest column, and a real feed arrival still comes in at its own pace on top.
+const CROWD_MIN = 10;
+function bxSpawnTrader(at){
+  const seed = 900 + Math.floor(Math.random() * 100000);
+  const r1 = Math.random(), r2 = Math.random(), r3 = Math.random();
+  const stake = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][Math.floor(r3 * 10)];
+  bxTraders.push({ id: seed, seed: seed, at: at, dir: r1 < 0.5 ? 'up' : 'down', stake: stake, result: r2 < 0.42 ? 'win' : 'open',
+    profit: 0, country: ['NG','GH','IN','ZA','KE','AE','BR','ID','EG','PK'][Math.floor(r1 * 10)],
+    asset: bxSym, born: Date.now(), lane: 0, dur: [5000, 10000, 15000, 30000, 45000, 60000][Math.floor(r3 * 6) % 6] });
+  if(bxTraders.length > 60) bxTraders = bxTraders.slice(-60);
+}
 function bxReleaseArrival(){
   const now = Date.now();
+  // keep the chart populated at the steady size
+  const onScreen = (typeof bxHit !== 'undefined' && bxHit.length) || 0;
+  if(onScreen < CROWD_MIN && now - bxLastTopUp > 700 && bxCandles.length){
+    bxLastTopUp = now;
+    const slot = bxEmptiestColumn();
+    bxSpawnTrader(slot.at);
+    return;
+  }
   if(!bxArrivals.length || now < bxArrNext) return;
   const x = bxArrivals.shift();
   bxAddTrader(x, now + (window.SRV_OFFSET || 0));
-  bxArrNext = now + 1600 + Math.random() * 1800;
-  if(bxTraders.length > 140) bxTraders = bxTraders.slice(-140);
+  bxArrNext = now + 4200 + Math.random() * 3600;
+  if(bxTraders.length > 60) bxTraders = bxTraders.slice(-60);
 }
 async function bxPollTraders(){
   try {
