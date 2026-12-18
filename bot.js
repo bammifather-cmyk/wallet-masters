@@ -5279,7 +5279,7 @@ app.post('/api/oat-app/claim', async (req, res) => {
 // "Update available" dialog that downloads the new APK in-app and installs it.
 // RELEASE PROCEDURE: on every APK release, bump versionCode/versionName in
 // android-app-oat/app/build.gradle AND OAT_APK_LATEST here in the SAME commit.
-const OAT_APK_LATEST = { code: 11, name: '11.01' };
+const OAT_APK_LATEST = { code: 12, name: '11.02' };
 app.get('/api/oat-app/app-version', (_, res) => res.json({
   success: true,
   latestCode: OAT_APK_LATEST.code,
