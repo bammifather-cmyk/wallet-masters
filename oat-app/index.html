@@ -819,6 +819,26 @@ body.lay-tradefirst .legacy-only{display:none}
 
 .ctmine{margin-top:14px}
 body.lay-classic .ctmine{display:none}
+
+/* crypto Finances strip: balance on the left, Deposit and Withdraw on the right, only in the trade-first layout */
+.ct-fin{display:none;align-items:center;gap:8px;margin:0 0 10px;padding:9px 10px;background:#101a2e;border:1px solid #1d2c47;border-radius:13px}
+body.lay-tradefirst .ct-fin{display:flex}
+.ct-fin-bal{flex:1;min-width:0;line-height:1.15}
+.ct-fin-bal small{display:block;font-size:10.5px;color:#8fa3bd;font-weight:700;letter-spacing:.3px}
+.ct-fin-bal b{display:block;font-size:17px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-fin-btn{flex:none;display:flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:10px;border:0;font-weight:800;font-size:13.5px;color:#fff;font-family:inherit}
+.ct-fin-btn span{font-size:15px;line-height:1}
+.ct-fin-btn.dep{background:#2b8cff}
+.ct-fin-btn.wd{background:#16233d;border:1px solid #2a4a7a;color:#eaf1ff}
+
+/* binary top bar (Bammi 2026-12-19): the profile circle sits where the left menu button was, same size so the bar and the
+   chart do not move; tapping it opens Profile. The old menu button stays in the page and is shown only in the classic layout. */
+.bx-prof{display:none;padding:0;background:transparent;border:0;align-items:center;justify-content:center}
+body.lay-tradefirst .bx-menu-old{display:none}
+body.lay-tradefirst .bx-prof{display:flex}
+.bx-prof .avatar-wrap{display:inline-flex}
+.bx-prof .avatar{width:38px;height:38px;font-size:15px;cursor:pointer}
+.bx-prof .avatar-wrap.is-vip .avatar,.bx-prof .avatar-wrap.is-elite .avatar{width:36px;height:36px}
 </style>
 </head>
 <body>
@@ -1051,7 +1071,10 @@ body.lay-classic .ctmine{display:none}
   <!-- CRYPTO TRADING (2026-12-14) — the classic screen above is untouched and one tap away -->
   <div id="page-binary" class="screen hidden">
     <div class="bx-bar">
-      <button class="bx-sq" onclick="bxOpen('bxMenu')" aria-label="Menu">&#9776;</button>
+      <button class="bx-sq bx-menu-old" onclick="bxOpen('bxMenu')" aria-label="Menu">&#9776;</button>
+      <button class="bx-sq bx-prof" onclick="go('profile')" aria-label="Profile">
+        <span class="avatar-wrap" id="bxAvWrap"><span class="vip-ring-bg"></span><span class="avatar" id="bxAv">?</span><span class="vip-tag" id="bxVipTag"></span></span>
+      </button>
       <div class="bx-acc">
         <div class="bx-accL">
           <b id="bxBal">0.00</b>
@@ -1197,6 +1220,12 @@ body.lay-classic .ctmine{display:none}
     </div>
   </div>
   <div id="page-trade-crypto" class="screen hidden">
+    <!-- Finances (Bammi, 2026-12-19): crypto traders could not find Withdraw. Same two actions Binary has under Finances. -->
+    <div class="ct-fin" id="ctFin">
+      <div class="ct-fin-bal"><small>Balance</small><b id="ctFinBal">$0.00</b></div>
+      <button class="ct-fin-btn dep" onclick="go('deposit')"><span>&#8595;</span>Deposit</button>
+      <button class="ct-fin-btn wd" onclick="go('withdraw')"><span>&#8593;</span>Withdraw</button>
+    </div>
     <div class="ct-top">
       <div class="ct-pair">
         <div class="ct-ic" id="ctIc">&#8383;</div>
@@ -1439,7 +1468,7 @@ body.lay-classic .ctmine{display:none}
       <div class="settings-item"><span class="sl">Team earnings</span><span class="sv" id="pfTeamEarn"></span></div>
       <div class="settings-item" onclick="openCurrencyModal()"><span class="sl">Display currency</span><span class="sv" id="pfCur">USDT ›</span></div>
       <div class="settings-item ui-switch-row" onclick="toggleUi()"><span class="sl">Interface</span><span class="ui-switch-pill" id="pfUiPill">New</span></div>
-      <div class="settings-item ui-switch-row layout-switch-row" onclick="toggleLayout()"><span class="sl">Layout</span><span class="ui-switch-pill" id="pfLayoutPill">Classic</span></div>
+      <div class="settings-item ui-switch-row layout-switch-row" style="display:none" id="pfLayoutRow"><span class="sl">Layout</span><span class="ui-switch-pill" id="pfLayoutPill">Classic</span></div>
       <div class="settings-item hidden" id="pfTradeUiRow" onclick="toggleTradeUi()"><span class="sl">Trading interface</span><span class="sv" id="pfTradeUi">Crypto ›</span></div>
       <div class="settings-item" id="pfSideRow" onclick="toggleSide()"><span class="sl">Trading mode</span><span class="sv" id="pfSide">Crypto &#8250;</span></div>
       <div class="settings-item" onclick="go('terms')"><span class="sl">Terms &amp; Conditions</span><span class="sv">View ›</span></div>
@@ -3001,7 +3030,7 @@ function go(p){
   if(typeof ctActTimer !== 'undefined' && ctActTimer){clearInterval(ctActTimer); ctActTimer=null;}
   if(ctTimer){clearInterval(ctTimer); ctTimer=null;}
   if(p==='trade') paintTrade();
-  if(p==='trade-crypto'){ ctBoot(); ctPaintMine(); }
+  if(p==='trade-crypto'){ ctBoot(); ctPaintMine(); ctPaintFin(); }
   if(p==='binary') bxBoot(); else if(typeof bxLeave === 'function') bxLeave();
   if(p==='support') loadThread();
   if(p==='traders') loadTraders('week');
@@ -3250,7 +3279,9 @@ function hmOpenMarket(sym){
 let LAYOUT_SERVER = (function(){ try{ return localStorage.getItem('oat_layout_srv') === 'trade-first' ? 'trade-first' : 'classic'; }catch(e){ return 'classic'; } })();
 let LAYOUT_READY = null;
 function layoutMode(){
-  try{ const own = localStorage.getItem('oat_layout'); if(own === 'classic' || own === 'trade-first') return own; }catch(e){}
+  // the server alone decides. A per-phone choice made through the old Profile switch is cleared, so no phone is left on
+  // the old layout once the switch is gone.
+  try{ if(localStorage.getItem('oat_layout')) localStorage.removeItem('oat_layout'); }catch(e){}
   return LAYOUT_SERVER === 'trade-first' ? 'trade-first' : 'classic';
 }
 function applyLayout(){
@@ -3262,8 +3293,9 @@ function applyLayout(){
   // app is byte-for-byte the screens it always was until then
   const sub = $('bxAlgoSub'); if(sub) sub.textContent = (m === 'trade-first') ? sub.dataset.new : sub.dataset.classic;
   const dt = $('bxDealTitle'); if(dt) dt.textContent = (m === 'trade-first') ? dt.dataset.new : dt.dataset.classic;
-  const row = document.querySelector('.layout-switch-row');
-  if(row) row.style.display = (LAYOUT_SERVER === 'trade-first' || m === 'trade-first') ? '' : 'none';
+  // Bammi, 2026-12-19: users must not be able to switch back to the Home layout from Profile. The row stays hidden in every
+  // case; the layout is decided only by the server (OAT_LAYOUT in bot.js), which is how it is brought back for everyone.
+  const row = document.querySelector('.layout-switch-row'); if(row) row.style.display = 'none';
 }
 async function loadLayoutMode(){
   try{
@@ -3394,11 +3426,12 @@ async function refreshState(){
   const _ver = $('tbVer'); if(_ver) _ver.classList.toggle('hidden', (U.kycStatus || 'none') !== 'approved');
   $('tbUid').textContent = U.uid;
   renderAvatar($('tbAvatar'), U.profilePicture, U.name);
+  try{ renderAvatar($('bxAv'), U.profilePicture, U.name); setVipRing($('bxAvWrap'), $('bxVipTag'), U.badge); }catch(e){}
   setVipRing($('tbAvatarWrap'), $('tbVipTag'), U.badge);
   paintHome();
   if(!$('page-trade').classList.contains('hidden')) paintTrade();
   if(!$('page-profile').classList.contains('hidden')) paintProfile();
-  if(!$('page-trade-crypto').classList.contains('hidden')) ctPaintMine();
+  if(!$('page-trade-crypto').classList.contains('hidden')){ ctPaintMine(); ctPaintFin(); }
   // Bammi, 2026-12-19: the app can now open straight on Trade. go('trade') then runs BEFORE this data exists, so bxBoot()
   // found no user and returned, leaving the chart 0x0. Once the data is here, boot the binary screen if it is the one on
   // screen and has not started yet. A screen that already booted is never booted twice, so the chart is not disturbed.
@@ -3877,8 +3910,15 @@ function updateTradeEquiv(){
 }
 // My Trades under the crypto screen: only crypto trades, newest first, in the user's display currency.
 // Bammi, 2026-12-19: "if I dey crypto now, all those trades... make them dey for here down".
+function ctPaintFin(){
+  const b = $('ctFinBal'); if(b && U) b.textContent = showMoney(Number(U.balance));
+}
 function ctPaintMine(){
   const box = $('ctMineList'); if(!box) return;
+  // Bammi, 2026-12-19: "when I'm on crypto my trades I can't view". The app can now open straight on a trade screen, so this
+  // ran before the account data existed, threw on STATE.trades and left the list empty. Until the data is here it says
+  // Loading, and refreshState() repaints it the moment the data lands.
+  if(!STATE || !STATE.trades){ box.innerHTML = '<p class="copyhint" style="padding:14px 0">Loading your trades\u2026</p>'; return; }
   const rows = (STATE.trades || []).filter(function(t){ return t.kind === 'crypto'; }).slice(0, 12);
   if(!rows.length){ box.innerHTML = '<p class="copyhint" style="padding:14px 0">No trades yet.</p>'; return; }
   box.innerHTML = rows.map(function(t){
@@ -6160,7 +6200,9 @@ async function bxDealReceipt(tradeId){
     g.restore();
     const blob = await new Promise(function(r){ c.toBlob(r, 'image/png'); });
     const file = new File([blob], 'oat-deal-' + x.id + '.png', { type: 'image/png' });
-    window.__bxCard = { blob: blob, file: file, id: x.id, url: URL.createObjectURL(blob) };
+    // the Android app's native Save/Share take a data: URL (a blob: URL is invisible to them), so keep one beside the blob
+    const dataUrl = c.toDataURL('image/png');
+    window.__bxCard = { blob: blob, file: file, id: x.id, url: URL.createObjectURL(blob), dataUrl: dataUrl };
     bxShowCard();
   } catch(e){ toast('Could not make the card'); }
 }
@@ -6174,9 +6216,28 @@ function bxShowCard(){
     + '<div style="flex:1;overflow:auto;padding:0 14px 8px;display:flex;justify-content:center"><img id="bxCardImg" src="' + c.url + '" alt="Deal" style="width:100%;max-width:440px;height:auto;align-self:flex-start;border-radius:14px"></div>'
     + '<div style="display:flex;gap:10px;padding:10px 14px calc(14px + env(safe-area-inset-bottom))"><button id="bxCardSave" style="flex:1;height:48px;border-radius:12px;border:1px solid #2a4a7a;background:#16233d;color:#eaf1ff;font-weight:800;font-size:15px">Save</button><button id="bxCardShare" style="flex:1;height:48px;border-radius:12px;border:0;background:#2b8cff;color:#fff;font-weight:800;font-size:15px">Share</button></div>';
   document.getElementById('bxCardX').onclick = function(){ ov.remove(); };
-  document.getElementById('bxCardSave').onclick = function(){ const a = document.createElement('a'); a.href = c.url; a.download = 'oat-deal-' + c.id + '.png'; document.body.appendChild(a); a.click(); a.remove(); toast('Saved'); };
+  // Bammi, 2026-12-19: "if I tap share, there's no way to share ... I can't save it". Inside the Android app the page is a
+  // WebView, which ignores <a download> on a blob and has no navigator.share, so both buttons did nothing. The app already has
+  // a native bridge for exactly this (OATNative.saveReceipt / shareReceipt: saves to Pictures/OATTrades and opens the Android
+  // share sheet), used by the older receipts. The card now uses it first; the browser routes stay as the fallback.
+  function bxCardBrowserSave(){
+    const a = document.createElement('a'); a.href = c.url; a.download = 'oat-deal-' + c.id + '.png';
+    document.body.appendChild(a); a.click(); a.remove(); toast('Saved');
+  }
+  document.getElementById('bxCardSave').onclick = function(){
+    try{
+      if(window.OATNative && OATNative.saveReceipt && c.dataUrl){ OATNative.saveReceipt(c.dataUrl); toast('Saved to your gallery'); return; }
+    }catch(e){}
+    bxCardBrowserSave();
+  };
   document.getElementById('bxCardShare').onclick = async function(){
-    try { if(navigator.canShare && navigator.canShare({ files: [c.file] })) await navigator.share({ files: [c.file], title: 'My OAT Trades deal' }); else { const a = document.createElement('a'); a.href = c.url; a.download = 'oat-deal-' + c.id + '.png'; document.body.appendChild(a); a.click(); a.remove(); toast('Saved'); } } catch(e){}
+    try{
+      if(window.OATNative && OATNative.shareReceipt && c.dataUrl){ OATNative.shareReceipt(c.dataUrl); return; }
+    }catch(e){}
+    try{
+      if(navigator.canShare && navigator.canShare({ files: [c.file] })){ await navigator.share({ files: [c.file], title: 'My OAT Trades deal' }); return; }
+    }catch(e){ if(e && e.name === 'AbortError') return; }
+    bxCardBrowserSave();
   };
 }
 
