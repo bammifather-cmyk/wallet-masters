@@ -794,6 +794,31 @@ body.ui-new .row{border-bottom-color:rgba(35,51,79,.75)}
 body.ui-new .row .k{color:#eef4ff}
 body.ui-new .row .v{color:#ffffff}
 body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.34)}
+
+/* currency picker (Bammi 2026-12-19): every country's currency, searchable, scrollable */
+.cur-search{width:100%;margin:2px 0 10px;padding:12px 14px;font-size:14px}
+.cur-list{max-height:52vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px;display:flex;flex-direction:column;gap:6px}
+.cur-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card2);border:1px solid var(--border);border-radius:11px;padding:11px 12px;color:var(--text);cursor:pointer;font-family:inherit}
+.cur-row .cc{font-size:13px;font-weight:800;min-width:46px;letter-spacing:.3px}
+.cur-row .cn{flex:1;min-width:0;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cur-row .cs{font-size:12.5px;font-weight:700;color:var(--muted);min-width:22px;text-align:right}
+.cur-row .ck{font-size:13px;font-weight:800;color:#60a5fa}
+.cur-row.act{background:rgba(37,99,235,.18);border-color:var(--blue)}
+.cur-row.act .cc{color:#60a5fa}
+
+/* layout switch (Bammi 2026-12-19): trade-first hides the Home tab, classic shows it exactly as before */
+body.lay-tradefirst #tabHome{display:none}
+body.lay-tradefirst .tabbar{min-height:var(--tabbar-fixed,66px);box-sizing:border-box}
+body.lay-tradefirst .tabbar .tab{flex:1}
+/* the balance text may get smaller to fit a long amount, but the box it sits in keeps the classic height (20px font at
+   1.1 line-height = 22px), so the top bar and therefore the chart never change size, whatever the currency */
+body.lay-tradefirst .bx-accL b{height:22px;line-height:22px;font-size:clamp(14px,5.4vw,20px)}
+body.lay-tradefirst .bx-accL b.long{font-size:clamp(12px,4.4vw,16px)}
+body.lay-tradefirst .legacy-only{display:none}
+.layout-switch-row .ui-switch-pill{background:rgba(37,99,235,.16);color:#60a5fa}
+
+.ctmine{margin-top:14px}
+body.lay-classic .ctmine{display:none}
 </style>
 </head>
 <body>
@@ -1065,7 +1090,7 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
       </div>
     </div>
     <div class="bx-mine" id="bxMine"></div>
-    <div class="bx-algo" id="bxAlgoRow"><button class="bx-algob" onclick="bxAlgo()"><span class="ico">&#9889;</span><span><b>AlgoPilot</b><small id="bxAlgoSub">Smart trade, always in profit</small></span><em id="bxAlgoPct">86%</em></button></div>
+    <div class="bx-algo" id="bxAlgoRow"><button class="bx-algob" onclick="bxAlgo()"><span class="ico">&#9889;</span><span><b>AlgoPilot</b><small id="bxAlgoSub" data-classic="Smart trade, always in profit" data-new="Smart trade">Smart trade, always in profit</small></span><em id="bxAlgoPct">86%</em></button></div>
     <div class="bx-go">
       <button class="bx-sell" onclick="bxTrade('down')">
         <svg viewBox="0 0 80 58" preserveAspectRatio="none"><path d="M0 14 L40 58 L0 58Z" fill="#ff5d5d"/></svg>
@@ -1118,7 +1143,7 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
     <!-- recent deals / trends / social -->
     <div class="bx-sheet hidden" id="bxDeals" onclick="if(event.target===this)bxClose('bxDeals')">
       <div class="bx-panel full">
-        <div class="bx-ph"><b id="bxDealTitle">Recent deals</b><button onclick="bxClose('bxDeals')">&times;</button></div>
+        <div class="bx-ph"><b id="bxDealTitle" data-classic="Recent deals" data-new="My Trades">Recent deals</b><button onclick="bxClose('bxDeals')">&times;</button></div>
         <div class="bx-tabs" id="bxDealTabs">
           <button class="act" onclick="bxDealTab('deals')">Deals</button>
           <button onclick="bxDealTab('trends')">Trends</button>
@@ -1136,7 +1161,7 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
           <button class="bx-fbtn dep" onclick="bxClose('bxFin');go('deposit')"><span class="ico">&#8595;</span><b>Deposit</b><small>USDT, BTC, ETH and bank</small></button>
           <button class="bx-fbtn wd" onclick="bxClose('bxFin');go('withdraw')"><span class="ico">&#8593;</span><b>Withdraw</b><small>Cash out your balance</small></button>
         </div>
-        <div class="bx-opt" onclick="bxClose('bxFin');go('home')"><span>View payment history</span><span>&rsaquo;</span></div>
+        <div class="bx-opt" onclick="bxClose('bxFin');if(layoutMode()==='trade-first'){bxOpen('bxDeals')}else{go('home')}"><span>View payment history</span><span>&rsaquo;</span></div>
         <div class="bx-fnote">Easily deposit, trade, and withdraw using various payment options.</div>
       </div>
     </div>
@@ -1162,7 +1187,7 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
     <div class="bx-sheet hidden" id="bxMenu" onclick="if(event.target===this)bxClose('bxMenu')">
       <div class="bx-panel">
         <div class="bx-ph"><b>Menu</b><button onclick="bxClose('bxMenu')">&times;</button></div>
-        <div class="bx-opt" onclick="bxClose('bxMenu');go('home')"><span>Home</span><span>&rsaquo;</span></div>
+        <div class="bx-opt" onclick="bxClose('bxMenu');go(layoutMode()==='trade-first'?'profile':'home')"><span id="bxMenuHomeLbl">Home</span><span>&rsaquo;</span></div>
         <div class="bx-opt" onclick="bxClose('bxMenu');go('deposit')"><span>Deposit</span><span>&rsaquo;</span></div>
         <div class="bx-opt" onclick="bxClose('bxMenu');go('withdraw')"><span>Withdraw</span><span>&rsaquo;</span></div>
         <div class="bx-opt" onclick="bxClose('bxMenu');go('traders')"><span>Ranks</span><span>&rsaquo;</span></div>
@@ -1318,6 +1343,12 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
       <button class="ct-cashout" id="ctLiveClose" onclick="ctLiveClose()">Close position</button>
     </div>
 
+    <!-- My Trades (Bammi, 2026-12-19): the crypto trades belong under the crypto screen, binary trades under Binary -->
+    <div class="ctmine">
+      <h2>My Trades</h2>
+      <div class="card" id="ctMineList" style="min-height:40px;padding:6px 18px"></div>
+    </div>
+
   </div>
 
   <!-- WITHDRAW -->
@@ -1408,6 +1439,7 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
       <div class="settings-item"><span class="sl">Team earnings</span><span class="sv" id="pfTeamEarn"></span></div>
       <div class="settings-item" onclick="openCurrencyModal()"><span class="sl">Display currency</span><span class="sv" id="pfCur">USDT ›</span></div>
       <div class="settings-item ui-switch-row" onclick="toggleUi()"><span class="sl">Interface</span><span class="ui-switch-pill" id="pfUiPill">New</span></div>
+      <div class="settings-item ui-switch-row layout-switch-row" onclick="toggleLayout()"><span class="sl">Layout</span><span class="ui-switch-pill" id="pfLayoutPill">Classic</span></div>
       <div class="settings-item hidden" id="pfTradeUiRow" onclick="toggleTradeUi()"><span class="sl">Trading interface</span><span class="sv" id="pfTradeUi">Crypto ›</span></div>
       <div class="settings-item" id="pfSideRow" onclick="toggleSide()"><span class="sl">Trading mode</span><span class="sv" id="pfSide">Crypto &#8250;</span></div>
       <div class="settings-item" onclick="go('terms')"><span class="sl">Terms &amp; Conditions</span><span class="sv">View ›</span></div>
@@ -1473,7 +1505,7 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
 
 <!-- TABBAR -->
 <div class="tabbar hidden" id="tabbar">
-  <div class="tab act" data-p="home" onclick="go('home')">
+  <div class="tab act" data-p="home" onclick="go('home')" id="tabHome">
     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V10z"/></svg>
     <div class="tl">Home</div>
   </div>
@@ -1499,8 +1531,9 @@ body.ui-new .tb-badge-sub .bdg.vip,body.ui-new .tb-badge-name .bdg.vip{backgroun
 <div id="curModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('curModal')">
   <div class="modal">
     <h3>Show Balance In</h3>
-    <div class="cur-grid" id="curGrid"></div>
-    <p class="copyhint" style="margin-top:14px">Crypto uses live market prices. Fiat uses standard exchange rates.</p>
+    <input id="curSearch" class="cur-search" type="search" placeholder="Search your country or currency" autocomplete="off" oninput="paintCurList()">
+    <div class="cur-list" id="curList"></div>
+    <p class="copyhint" style="margin-top:10px">Crypto uses live market prices. Fiat uses live exchange rates.</p>
   </div>
 </div>
 
@@ -1964,6 +1997,30 @@ function selWdBankPick(n, c){
   checkWdHolder();
 }
 const FX_RATES = {USD:1, EUR:0.92, GBP:0.79, NGN:1650, GHS:15.3, KES:129, ZAR:18.1, INR:83.4};
+/* Bammi, 2026-12-19: "any person feel charge for their own currency, make them select... scroll, search".
+   The server already holds live rates for 166 currencies (/api/oat-app/fx). They are merged over the table above
+   once at start, in place, so the balance, Withdraw and every converter use the same live numbers and a country
+   we never hard-coded still converts correctly. If the fetch fails, the built-in table keeps working. */
+let FX_LIVE = false;
+async function loadFxRates(){
+  try{
+    const j = await fetch('/api/oat-app/fx').then(r => r.json());
+    if(j && j.rates && j.rates.USD){
+      Object.keys(j.rates).forEach(function(k){ const v = Number(j.rates[k]); if(v > 0) FX_RATES[k] = v; });
+      FX_LIVE = true;
+      try{ if(typeof paintBalance === 'function' && U) paintBalance(); }catch(e){}
+      try{ if(typeof bxPaintCtl === 'function' && U && !$('page-binary').classList.contains('hidden')) bxPaintCtl(); }catch(e){}
+    }
+  }catch(e){}
+}
+const CUR_NAMES = {USD:'US Dollar',EUR:'Euro',GBP:'British Pound',NGN:'Nigerian Naira',GHS:'Ghanaian Cedi',KES:'Kenyan Shilling',ZAR:'South African Rand',INR:'Indian Rupee',CAD:'Canadian Dollar',AUD:'Australian Dollar',NZD:'New Zealand Dollar',JPY:'Japanese Yen',CNY:'Chinese Yuan',HKD:'Hong Kong Dollar',SGD:'Singapore Dollar',MYR:'Malaysian Ringgit',THB:'Thai Baht',IDR:'Indonesian Rupiah',PHP:'Philippine Peso',VND:'Vietnamese Dong',KRW:'South Korean Won',TWD:'New Taiwan Dollar',PKR:'Pakistani Rupee',BDT:'Bangladeshi Taka',LKR:'Sri Lankan Rupee',NPR:'Nepalese Rupee',AED:'UAE Dirham',SAR:'Saudi Riyal',QAR:'Qatari Riyal',KWD:'Kuwaiti Dinar',BHD:'Bahraini Dinar',OMR:'Omani Rial',JOD:'Jordanian Dinar',ILS:'Israeli Shekel',TRY:'Turkish Lira',EGP:'Egyptian Pound',MAD:'Moroccan Dirham',DZD:'Algerian Dinar',TND:'Tunisian Dinar',ETB:'Ethiopian Birr',TZS:'Tanzanian Shilling',UGX:'Ugandan Shilling',RWF:'Rwandan Franc',ZMW:'Zambian Kwacha',XOF:'West African CFA Franc',XAF:'Central African CFA Franc',MUR:'Mauritian Rupee',BWP:'Botswana Pula',NAD:'Namibian Dollar',MZN:'Mozambican Metical',AOA:'Angolan Kwanza',CDF:'Congolese Franc',SLE:'Sierra Leonean Leone',LRD:'Liberian Dollar',GMD:'Gambian Dalasi',GNF:'Guinean Franc',CHF:'Swiss Franc',SEK:'Swedish Krona',NOK:'Norwegian Krone',DKK:'Danish Krone',PLN:'Polish Zloty',CZK:'Czech Koruna',HUF:'Hungarian Forint',RON:'Romanian Leu',BGN:'Bulgarian Lev',ISK:'Icelandic Krona',UAH:'Ukrainian Hryvnia',RUB:'Russian Ruble',KZT:'Kazakhstani Tenge',UZS:'Uzbekistani Som',GEL:'Georgian Lari',AMD:'Armenian Dram',AZN:'Azerbaijani Manat',BRL:'Brazilian Real',MXN:'Mexican Peso',ARS:'Argentine Peso',COP:'Colombian Peso',CLP:'Chilean Peso',PEN:'Peruvian Sol',UYU:'Uruguayan Peso',BOB:'Bolivian Boliviano',PYG:'Paraguayan Guarani',DOP:'Dominican Peso',JMD:'Jamaican Dollar',TTD:'Trinidad Dollar',BBD:'Barbados Dollar',BSD:'Bahamian Dollar',XCD:'East Caribbean Dollar',GTQ:'Guatemalan Quetzal',CRC:'Costa Rican Colon',PAB:'Panamanian Balboa',HNL:'Honduran Lempira',NIO:'Nicaraguan Cordoba',MMK:'Myanmar Kyat',KHR:'Cambodian Riel',LAK:'Lao Kip',MNT:'Mongolian Tugrik',AFN:'Afghan Afghani',IQD:'Iraqi Dinar',IRR:'Iranian Rial',LBP:'Lebanese Pound',SYP:'Syrian Pound',YER:'Yemeni Rial',FJD:'Fijian Dollar',PGK:'Papua New Guinean Kina',WST:'Samoan Tala',TOP:'Tongan Paanga'};
+function curName(c){
+  if(CUR_NAMES[c]) return CUR_NAMES[c];
+  if(c === 'USDT') return 'Tether (USDT)';
+  if(c === 'BTC') return 'Bitcoin';
+  if(c === 'ETH') return 'Ethereum';
+  return c;
+}
 const CRYPTO_SYM = ['BTC','ETH','SOL','BNB','XRP'];
 
 const fmt = (n, dec) => { const d = dec!=null ? dec : 2; return Number(n||0).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); };
@@ -2075,11 +2132,14 @@ function signOut(){
   localStorage.removeItem('oat_uid'); location.reload();
 }
 
-function enterApp(){
+async function enterApp(){
   $('authScreen').classList.add('hidden');
   $('app').classList.remove('hidden');
   $('tabbar').classList.remove('hidden');
-  go('home'); refreshState();
+  await layoutKnown();
+  // Bammi, 2026-12-19: "the minute you enter the trading app, you dey on the trading page". In the trade-first layout the
+  // app opens straight onto Trade (and go('trade') already lands a new user on Binary). The classic layout opens on Home.
+  go(layoutMode() === 'trade-first' ? 'trade' : 'home'); refreshState();
   ctWarm();
 }
 // Warm the chart the moment the app opens, not when he taps Trade. Bammi, 2026-12-17: entering Trade
@@ -2933,13 +2993,15 @@ function go(p){
   if(p === 'trade' && tradeUiMode() === 'crypto' && !window.__ctForceClassic) p = (tradeSide() === 'binary') ? 'binary' : 'trade-crypto';
   document.querySelectorAll('#app .screen').forEach(s=>s.classList.add('hidden'));
   $('page-'+p).classList.remove('hidden');
-  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('act', t.dataset.p===p));
+  // binary and crypto are both the Trade tab, so it stays lit on either screen
+  const _tabP = (p==='binary' || p==='trade-crypto') ? 'trade' : p;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('act', t.dataset.p===_tabP));
   if(timer){clearInterval(timer); timer=null;}
   if(chartTimer){clearInterval(chartTimer); chartTimer=null;}
   if(typeof ctActTimer !== 'undefined' && ctActTimer){clearInterval(ctActTimer); ctActTimer=null;}
   if(ctTimer){clearInterval(ctTimer); ctTimer=null;}
   if(p==='trade') paintTrade();
-  if(p==='trade-crypto') ctBoot();
+  if(p==='trade-crypto'){ ctBoot(); ctPaintMine(); }
   if(p==='binary') bxBoot(); else if(typeof bxLeave === 'function') bxLeave();
   if(p==='support') loadThread();
   if(p==='traders') loadTraders('week');
@@ -3025,10 +3087,37 @@ function updateWdEquiv(){
   eq.textContent = '≈ '+fmt(usdtFromCur(v, cur))+' USDT';
 }
 
+// every currency the live table can convert, popular ones first, then A to Z
+const CUR_TOP = ['USDT','USD','NGN','GHS','KES','ZAR','EUR','GBP','INR','CAD','AUD','AED','BRL','PKR','PHP','BDT','EGP','TRY'];
+const CUR_CRYPTO = ['BTC','ETH','SOL','BNB','XRP'];
+function curAll(){
+  const set = {};
+  CUR_TOP.concat(CUR_CRYPTO).forEach(function(c){ set[c] = 1; });
+  Object.keys(FX_RATES).forEach(function(c){ if(/^[A-Z]{3}$/.test(c)) set[c] = 1; });
+  const mine = userCur(); if(mine) set[mine] = 1;
+  const top = CUR_TOP.concat(CUR_CRYPTO).filter(function(c){ return set[c]; });
+  const rest = Object.keys(set).filter(function(c){ return top.indexOf(c) < 0; }).sort();
+  return top.concat(rest);
+}
+function paintCurList(){
+  const box = $('curList'); if(!box) return;
+  const q = (($('curSearch') || {}).value || '').trim().toLowerCase();
+  const mine = userCur();
+  const rows = curAll().filter(function(c){ return !q || c.toLowerCase().indexOf(q) > -1 || curName(c).toLowerCase().indexOf(q) > -1; });
+  box.innerHTML = rows.map(function(c){
+    const sym = CUR_SYMBOL[c] ? CUR_SYMBOL[c].trim() : '';
+    return '<button class="cur-row'+(c===mine?' act':'')+'" onclick="pickCurrency(\''+c+'\')">'
+      + '<span class="cc">'+c+'</span><span class="cn">'+esc(curName(c))+'</span>'
+      + (sym ? '<span class="cs">'+esc(sym)+'</span>' : '<span class="cs"></span>')
+      + (c===mine ? '<span class="ck">\u2713</span>' : '')
+      + '</button>';
+  }).join('') || '<p class="copyhint" style="padding:18px 4px;text-align:center">No currency matches \u201c'+esc(q)+'\u201d.</p>';
+}
 function openCurrencyModal(){
-  const grid = $('curGrid');
-  grid.innerHTML = CURRENCIES.map(c => '<button class="cur-btn'+(c===userCur()?' act':'')+'" onclick="pickCurrency(\''+c+'\')">'+c+'</button>').join('');
+  const s = $('curSearch'); if(s) s.value = '';
+  paintCurList();
   $('curModal').classList.remove('hidden');
+  if(!FX_LIVE) loadFxRates().then(paintCurList);
 }
 async function pickCurrency(cur){
   localStorage.setItem('oat_currency_'+U.uid, cur);
@@ -3046,6 +3135,7 @@ function toggleBal(){
   paintBalance();
 }
 function paintBalance(){
+  applyLayout();
   applyUi();
   paintHome();
 }
@@ -3152,6 +3242,50 @@ function hmOpenMarket(sym){
 /* ── THE SWITCH BACK (Bammi 2026-12-18): the interface he has today is never thrown away. 'new' is the
    home-screen language, 'classic' is every screen exactly as it was before today. One tap in Profile
    moves between them and the choice is remembered on the device. ── */
+/* ── THE LAYOUT SWITCH (Bammi, 2026-12-19: "keep the way it was before this so if I don't like it we can recover") ──
+   'trade-first' = the app opens straight on Trade, no Home tab, My Trades under each trading screen, balance in the
+   display currency. 'classic' = exactly the layout live before today: opens on Home, Home tab in the bar. The mode
+   comes from the server (OAT_LAYOUT in bot.js), so recovering the old layout for everyone is one constant, and the
+   Profile switch below lets one phone go back by itself. The Home screen, its markup and its code are all still here. */
+let LAYOUT_SERVER = (function(){ try{ return localStorage.getItem('oat_layout_srv') === 'trade-first' ? 'trade-first' : 'classic'; }catch(e){ return 'classic'; } })();
+let LAYOUT_READY = null;
+function layoutMode(){
+  try{ const own = localStorage.getItem('oat_layout'); if(own === 'classic' || own === 'trade-first') return own; }catch(e){}
+  return LAYOUT_SERVER === 'trade-first' ? 'trade-first' : 'classic';
+}
+function applyLayout(){
+  const m = layoutMode();
+  document.body.classList.toggle('lay-tradefirst', m === 'trade-first');
+  document.body.classList.toggle('lay-classic', m !== 'trade-first');
+  const pill = $('pfLayoutPill'); if(pill) pill.textContent = (m === 'trade-first' ? 'Trade first' : 'Classic');
+  // the Layout row only appears once the trade-first layout is on for the app, or this phone chose it, so the classic
+  // app is byte-for-byte the screens it always was until then
+  const sub = $('bxAlgoSub'); if(sub) sub.textContent = (m === 'trade-first') ? sub.dataset.new : sub.dataset.classic;
+  const dt = $('bxDealTitle'); if(dt) dt.textContent = (m === 'trade-first') ? dt.dataset.new : dt.dataset.classic;
+  const row = document.querySelector('.layout-switch-row');
+  if(row) row.style.display = (LAYOUT_SERVER === 'trade-first' || m === 'trade-first') ? '' : 'none';
+}
+async function loadLayoutMode(){
+  try{
+    const j = await fetch('/api/oat-app/layout').then(r => r.json());
+    if(j && j.mode){ LAYOUT_SERVER = j.mode; try{ localStorage.setItem('oat_layout_srv', j.mode); }catch(e){} }
+  }catch(e){}
+  applyLayout();
+}
+// the very first open on a new phone has no saved answer, so enterApp waits (at most 1.2s) for the server's reply
+// instead of guessing; every later open reads the saved answer and does not wait at all
+function layoutKnown(){
+  try{ if(localStorage.getItem('oat_layout') || localStorage.getItem('oat_layout_srv')) return Promise.resolve(); }catch(e){}
+  return Promise.race([LAYOUT_READY || Promise.resolve(), new Promise(function(r){ setTimeout(r, 1200); })]);
+}
+function toggleLayout(){
+  const next = layoutMode() === 'trade-first' ? 'classic' : 'trade-first';
+  try{ localStorage.setItem('oat_layout', next); }catch(e){}
+  applyLayout();
+  try{ toast(next === 'trade-first' ? 'Layout: Trade first' : 'Layout: Classic (Home page)'); }catch(e){}
+  // land on the right first screen for the layout that was just chosen
+  go(next === 'trade-first' ? 'trade' : 'home');
+}
 let UI_SERVER_MODE = 'classic';
 function uiMode(){
   // Bammi, 2026-12-18 22:46: "please bring back our normal interface back we don't need this anymore".
@@ -3188,6 +3322,9 @@ function toggleUi(){
 let HM_SHOW_ALL = false;
 try{ applyUi(); }catch(e){}
 try{ loadUiMode(); }catch(e){}
+try{ applyLayout(); }catch(e){}
+try{ LAYOUT_READY = loadLayoutMode(); }catch(e){}
+try{ loadFxRates(); }catch(e){}
 function hmToggleAll(){ HM_SHOW_ALL = !HM_SHOW_ALL; renderHomeTrades(); const b=$('hmSeeAll'); if(b) b.textContent = HM_SHOW_ALL ? 'Show Less' : 'View All'; }
 function paintHome(){
   applyUi();
@@ -3261,6 +3398,15 @@ async function refreshState(){
   paintHome();
   if(!$('page-trade').classList.contains('hidden')) paintTrade();
   if(!$('page-profile').classList.contains('hidden')) paintProfile();
+  if(!$('page-trade-crypto').classList.contains('hidden')) ctPaintMine();
+  // Bammi, 2026-12-19: the app can now open straight on Trade. go('trade') then runs BEFORE this data exists, so bxBoot()
+  // found no user and returned, leaving the chart 0x0. Once the data is here, boot the binary screen if it is the one on
+  // screen and has not started yet. A screen that already booted is never booted twice, so the chart is not disturbed.
+  try{
+    const bp = $('page-binary');
+    if(bp && !bp.classList.contains('hidden') && !window.__bxBooted){ window.__bxBooted = true; bxBoot(); }
+    else if(bp && !bp.classList.contains('hidden')) bxPaintCtl();
+  }catch(e){}
 }
 function renderHomeTrades(){
   const el = $('hmActivity'); if(!el) return;
@@ -3728,6 +3874,20 @@ function updateTradeEquiv(){
   const v = parseFloat($('trAmount').value);
   if(!v || cur==='USDT'){ eq.textContent=''; return; }
   eq.textContent = '≈ '+fmt(usdtFromCur(v, cur))+' USDT';
+}
+// My Trades under the crypto screen: only crypto trades, newest first, in the user's display currency.
+// Bammi, 2026-12-19: "if I dey crypto now, all those trades... make them dey for here down".
+function ctPaintMine(){
+  const box = $('ctMineList'); if(!box) return;
+  const rows = (STATE.trades || []).filter(function(t){ return t.kind === 'crypto'; }).slice(0, 12);
+  if(!rows.length){ box.innerHTML = '<p class="copyhint" style="padding:14px 0">No trades yet.</p>'; return; }
+  box.innerHTML = rows.map(function(t){
+    const win = t.result === 'win';
+    const p = Number(t.payout_amount) - Number(t.amount);
+    const when = new Date(Number(t.started_at)).toLocaleDateString() + ' ' + new Date(Number(t.started_at)).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+    return '<div class="row"><span class="k">' + esc(t.asset) + '<br>' + when + '</span>'
+      + '<span class="v" style="color:' + (win ? '#26c281' : '#ff5d5d') + '">' + (p >= 0 ? '+' : '-') + showMoney(Math.abs(p)) + '</span></div>';
+  }).join('');
 }
 function paintTrade(){
   selTradeAsset(selAsset);
@@ -4677,6 +4837,22 @@ try { const m = localStorage.getItem('oat_bx_mode'); if(m) bxMode = m; /* the op
   const t = localStorage.getItem('oat_bx_tf'); if(t) bxTf = t; bxAuto = localStorage.getItem('oat_bx_auto') === '1'; bxTimerOn = localStorage.getItem('oat_bx_timer') !== '0';
   const d = parseFloat(localStorage.getItem('oat_bx_demo')); if(d >= 0) bxDemoBal = d; if(localStorage.getItem('oat_bx_acct') === 'demo') bxAcctMode = 'demo'; } catch(e){}
 try { const ij = JSON.parse(localStorage.getItem('oat_bx_inds') || 'null'); if(ij) bxInds = Object.assign(bxInds, ij); } catch(e){}
+// Bammi, 2026-12-19: the balance and display currency are chosen in Profile, and the trading screens follow it.
+// Display only: stakes, payouts and the chart stay in dollars, so the chart, its zoom and its sounds are untouched.
+function showMoney(usd){
+  // symbol where there is a well known one ($ \u20a6 \u20ac), otherwise the code after the number; BTC/ETH/USDT keep their code
+  const cur = userCur();
+  const c = convertFromUsdt(Number(usd) || 0, cur);
+  const v = Number(c.val) || 0, a = Math.abs(v);
+  const dec = (cur === 'BTC') ? 6 : (cur === 'ETH') ? 5 : 2;
+  let txt;
+  if(a >= 1e12) txt = (Math.round(v / 1e11) / 10).toFixed(1).replace(/\.0$/, '') + 'T';
+  else if(a >= 1e9) txt = (Math.round(v / 1e8) / 10).toFixed(1).replace(/\.0$/, '') + 'B';
+  else txt = isLakhCur(cur) ? lakhGroup(v, dec) : fmt(v, dec);
+  const sym = CUR_SYMBOL[cur];
+  return sym ? (v < 0 ? '-' : '') + sym + txt.replace(/^-/, '') : txt + ' ' + (cur === 'USD' ? 'USD' : cur);
+}
+const CUR_SYMBOL = {USD:'$',EUR:'\u20ac',GBP:'\u00a3',NGN:'\u20a6',GHS:'GH\u20b5',KES:'KSh ',ZAR:'R',INR:'\u20b9',CAD:'C$',AUD:'A$',JPY:'\u00a5',CNY:'\u00a5',AED:'AED ',BRL:'R$',TRY:'\u20ba',PHP:'\u20b1',KRW:'\u20a9',VND:'\u20ab',EGP:'E\u00a3',PKR:'Rs ',BDT:'\u09f3',IDR:'Rp ',MXN:'MX$',CHF:'CHF ',RUB:'\u20bd',UAH:'\u20b4'};
 function bxFmt(n){ return Number(n).toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
 function bxDurLabel(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60; return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0'); }
 function bxMeta(sym){ return bxMkBy[sym] || null; }
@@ -4685,7 +4861,7 @@ function bxCatOf(sym){ const m = bxMeta(sym); return m ? m.cat : 'fx'; }
 function bxPct(){ return bxPay[bxSym] || 82; }
 function bxPrice(v){ v = Number(v); return v >= 1000 ? v.toFixed(2) : (v >= 10 ? v.toFixed(3) : (v >= 1 ? v.toFixed(5) : v.toFixed(6))); }
 function bxErr(m){ const e = $('bxErr'); if(e){ e.textContent = m || ''; clearTimeout(bxErr._t); if(m) bxErr._t = setTimeout(function(){ e.textContent = ''; }, 3500); } }
-function bxOpen(id){ const e = $(id); if(!e) return; e.classList.remove('hidden'); if(id === 'bxFin'){ const b = $('bxFinBal'); if(b) b.textContent = '$' + bxFmt(Number(U.balance)); } if(id === 'bxDeals') bxPaintDeals(); if(id === 'bxStyle') bxPaintStyles(); if(id === 'bxInd') bxPaintInds(); }
+function bxOpen(id){ const e = $(id); if(!e) return; e.classList.remove('hidden'); if(id === 'bxFin'){ const b = $('bxFinBal'); if(b) b.textContent = (layoutMode() === 'trade-first') ? showMoney(Number(U.balance)) : ('$' + bxFmt(Number(U.balance))); } if(id === 'bxDeals') bxPaintDeals(); if(id === 'bxStyle') bxPaintStyles(); if(id === 'bxInd') bxPaintInds(); }
 function bxClose(id){ const e = $(id); if(e) e.classList.add('hidden'); if(id === 'bxDeals' && bxDealTimer){ clearInterval(bxDealTimer); bxDealTimer = null; } }
 // ---- account: REAL and DEMO ----
 function bxBalance(){ return bxAcctMode === 'demo' ? bxDemoBal : Number(U.balance); }
@@ -4718,7 +4894,9 @@ function bxPaintCtl(){ bxPaintMine();
   const p = bxPct(); const a = $('bxSellPct'), b = $('bxBuyPct'); if(a) a.textContent = p + '%'; if(b) b.textContent = p + '%';
   const ap = $('bxAssetPct'); if(ap) ap.textContent = p + '%';
   const alp = $('bxAlgoPct'); if(alp) alp.textContent = '+' + p + '%';
-  const bal = $('bxBal'); if(bal && U){ bal.textContent = '$' + bxFmt(bxBalance()); bal.classList.toggle('demo', bxAcctMode === 'demo'); }
+  const als = $('bxAlgoSub'); if(als) als.textContent = (layoutMode() === 'trade-first') ? als.dataset.new : als.dataset.classic;
+  const mhl = $('bxMenuHomeLbl'); if(mhl) mhl.textContent = (layoutMode() === 'trade-first') ? 'Profile' : 'Home';
+  const bal = $('bxBal'); if(bal && U){ bal.textContent = (bxAcctMode === 'demo' || layoutMode() !== 'trade-first') ? ('$' + bxFmt(bxBalance())) : showMoney(bxBalance()); bal.classList.toggle('demo', bxAcctMode === 'demo'); bal.classList.toggle('long', bal.textContent.length > 11); }
   const r = $('bxSegReal'), d = $('bxSegDemo'); if(r) r.className = bxAcctMode === 'real' ? 'on' : ''; if(d) d.className = bxAcctMode === 'demo' ? 'on d' : '';
   const fb = $('bxFavBtn'); if(fb){ const on = bxFavs.indexOf(bxSym) > -1; fb.classList.toggle('off', !on); fb.innerHTML = on ? '&#9829;' : '&#9825;'; }
   const ic = $('bxIndCount'); if(ic){ const n = Object.keys(bxInds).filter(function(k){ return bxInds[k]; }).length; ic.style.display = n ? 'flex' : 'none'; ic.textContent = n; }
@@ -6414,6 +6592,7 @@ async function bxPollTraders(){
 // ---- boot ----
 async function bxBoot(){
   if(!U) return;
+  window.__bxBooted = true;
   document.body.classList.add('bx-on');
   const tb = document.querySelector('.tabbar'); if(tb) document.documentElement.style.setProperty('--tabh', tb.offsetHeight + 'px');
   bxApplyMinSec(); bxPaintHeader(); bxBindChart(); bxPaintCtl(); bxPreloadFaces();
@@ -6431,6 +6610,7 @@ async function bxBoot(){
   bxPollTraders();
 }
 function bxLeave(){
+  window.__bxBooted = false;
   document.body.classList.remove('bx-on'); bxStopLoop();
   if(bxLiveTimer){ clearInterval(bxLiveTimer); bxLiveTimer = null; }
   if(bxTimer){ clearInterval(bxTimer); bxTimer = null; } if(bxPriceTimer){ clearInterval(bxPriceTimer); bxPriceTimer = null; } if(bxFeedTimer){ clearInterval(bxFeedTimer); bxFeedTimer = null; }

@@ -5284,6 +5284,11 @@ const OAT_APK_LATEST = { code: 12, name: '11.02' };
 // back". 'new' is the home-screen language across the app, 'classic' is the interface as it was before.
 // A trader can override it for their own device from Profile; this constant moves everyone else.
 const OAT_UI_MODE = 'classic'; // Bammi 2026-12-18 22:46: back to the normal interface for everyone
+// Bammi, 2026-12-19: "keep the way it was before this so if I don't like it we can recover". 'trade-first' opens the app
+// on Trade with no Home tab; 'classic' is the layout that was live before (opens on Home, Home tab in the bar). One word
+// moves everyone. It starts as 'classic' until he has seen and approved the new one, so nothing changes by itself.
+const OAT_LAYOUT = 'trade-first';
+app.get('/api/oat-app/layout', (_, res) => res.json({ success: true, mode: OAT_LAYOUT }));
 app.get('/api/oat-app/ui', (_, res) => res.json({ success: true, mode: OAT_UI_MODE }));
 app.get('/api/oat-app/app-version', (_, res) => res.json({
   success: true,
