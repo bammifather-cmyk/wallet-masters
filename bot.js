@@ -5279,7 +5279,7 @@ app.post('/api/oat-app/claim', async (req, res) => {
 // "Update available" dialog that downloads the new APK in-app and installs it.
 // RELEASE PROCEDURE: on every APK release, bump versionCode/versionName in
 // android-app-oat/app/build.gradle AND OAT_APK_LATEST here in the SAME commit.
-const OAT_APK_LATEST = { code: 12, name: '11.02' };
+const OAT_APK_LATEST = { code: 13, name: '11.03' };
 // Bammi, 2026-12-18: "don't remove the way our interface is so that if I don't like it we will switch
 // back". 'new' is the home-screen language across the app, 'classic' is the interface as it was before.
 // A trader can override it for their own device from Profile; this constant moves everyone else.
