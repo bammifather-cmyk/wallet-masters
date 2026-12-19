@@ -2955,7 +2955,7 @@ async function notifyUserEmail(tid, subject, title, lines, note) {
 function emailOK(res) { return res !== false; }
 
 // ─── OAT Trades email (oattradessupport@gmail.com) ────────────────────────
-const OAT_LOGO_URL = 'https://base44.app/api/apps/6a03aad127bf06d0acb6b6fe/files/mp/public/6a03aad127bf06d0acb6b6fe/c60fe9e63_logo_candidate.png';
+const OAT_LOGO_URL = 'https://wallet-masters.onrender.com/oat-app/brand/oat-mark-512.png';
 function oatBadgeHtml(badge) {
   if (badge === 'trophy') return '<span style="font-size:22px;margin-right:8px;vertical-align:middle;line-height:1">🏆</span>';
   if (badge === 'approved') return '<span style="display:inline-block;padding:3px 12px;border-radius:20px;background:#22c55e;color:#ffffff;font-size:11px;font-weight:800;letter-spacing:.03em;vertical-align:middle;margin-right:8px">✓ APPROVED</span>';

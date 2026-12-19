@@ -839,6 +839,8 @@ body.lay-tradefirst .bx-prof{display:flex}
 .bx-prof .avatar-wrap{display:inline-flex}
 .bx-prof .avatar{width:38px;height:38px;font-size:15px;cursor:pointer}
 .bx-prof .avatar-wrap.is-vip .avatar,.bx-prof .avatar-wrap.is-elite .avatar{width:36px;height:36px}
+
+.brand-mark{display:block;width:86px;height:auto;margin:0 auto 10px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
 </style>
 </head>
 <body>
@@ -847,6 +849,7 @@ body.lay-tradefirst .bx-prof{display:flex}
 <div id="authScreen" class="hidden">
   <div class="logo">
     <svg width="38" height="38" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3" fill="#0f1628" stroke="#f5a623" stroke-width="1.4"/><path d="M6 16l4-5 3 3 5-7" stroke="#f5a623" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <img class="brand-mark" src="/oat-app/brand/oat-mark.png" alt="OAT Trades">
     <h1>OAT Trades</h1>
   </div>
   <p class="tagline">Optimization Algorithm Trades · 2x in 24 hours</p>
@@ -6070,6 +6073,14 @@ function bxCardHex(g, x, y, h, col){
   });
 }
 // The asset mark is a circle, as on his reference, not a rounded tile.
+var bxBrandImg = null;
+var bxBrandP = null;
+try{ setTimeout(bxBrandPreload, 300); }catch(e){}
+function bxBrandPreload(){
+  if(bxBrandP) return bxBrandP;
+  bxBrandP = bxCardIconImg('/oat-app/brand/oat-mark-512.png').then(function(im){ bxBrandImg = im; return im; });
+  return bxBrandP;
+}
 function bxCardIconImg(url){
   return new Promise(function(res){
     if(!url) return res(null);
@@ -6205,7 +6216,8 @@ async function bxDealReceipt(tradeId){
     });
     // footer band: OUR mark and OUR name on the left, the referral promo-code on the right
     g.fillStyle = '#1e2537'; g.fillRect(0, 796, W, 140);
-    bxCardHex(g, 34, 845, 42, '#e8f0ff');
+    if(bxBrandImg){ const bh=46, bw=bh*(bxBrandImg.width/bxBrandImg.height); g.drawImage(bxBrandImg, 34, 843, bw, bh); }
+    else { bxCardHex(g, 34, 845, 42, '#e8f0ff'); }
     g.textAlign = 'left'; g.fillStyle = '#e8f0ff'; g.font = 'bold 30px sans-serif'; g.fillText('OAT Trades', 92, 878);
     const refUid = (function(){ try { return localStorage.getItem('oat_uid') || ''; } catch(e){ return ''; } })();
     g.textAlign = 'right'; g.fillStyle = '#9db2d4'; g.font = '21px sans-serif';
