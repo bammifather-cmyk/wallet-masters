@@ -5299,13 +5299,33 @@ app.get('/api/oat-app/public-limits', async (_, res) => {
   }catch(e){ res.json({ success: true, minWithdraw: OATAPP_MIN_WITHDRAW, minDeposit: OATAPP_MIN_DEPOSIT }); }
 });
 app.get('/api/oat-app/ui', (_, res) => res.json({ success: true, mode: OAT_UI_MODE }));
-app.get('/api/oat-app/app-version', (_, res) => res.json({
-  success: true,
-  latestCode: OAT_APK_LATEST.code,
-  latestName: OAT_APK_LATEST.name,
-  apkUrl: 'https://github.com/bammifather-cmyk/wallet-masters/releases/download/oat-latest/app-release.apk',
-  force: true
-}));
+// Size of the current APK, so the public download page can print it without ever printing an old number.
+// The browser cannot read it (the release host sends no CORS header), so the server measures it and caches for 5 min.
+const OAT_APK_URL = 'https://github.com/bammifather-cmyk/wallet-masters/releases/download/oat-latest/app-release.apk';
+let oatApkSize = { bytes: 0, at: 0 };
+async function oatApkBytes(url){
+  const now = Date.now();
+  if (oatApkSize.bytes && now - oatApkSize.at < 5 * 60 * 1000) return oatApkSize.bytes;
+  try{
+    const r = await fetch(url, { method: 'HEAD', redirect: 'follow' });
+    const n = Number(r.headers.get('content-length'));
+    if (n > 0){ oatApkSize = { bytes: n, at: now }; return n; }
+  }catch(e){}
+  return oatApkSize.bytes || 0;
+}
+
+app.get('/api/oat-app/app-version', async (_, res) => {
+  const bytes = await oatApkBytes(OAT_APK_URL);
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({
+    success: true,
+    latestCode: OAT_APK_LATEST.code,
+    latestName: OAT_APK_LATEST.name,
+    apkUrl: OAT_APK_URL,
+    apkSize: bytes,
+    force: true
+  });
+});
 
 
 // ─── Auto-approve withdrawals (Bammi, 2026-11-26) ─────────────────────────────
