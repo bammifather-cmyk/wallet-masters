@@ -850,13 +850,11 @@ body.lay-tradefirst .bx-prof{display:flex}
 #pubTerms .pt-body h2{margin:18px 2px 8px}
 #pubTerms .pt-foot{padding:10px 14px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #1d2c47}
 
-  /* Registered business: the certificate, inside About (Bammi, 2026-12-21) */
-  .certcard{margin-top:14px}
-  .certcard h3{font-size:16px;margin:0 0 8px}
-  .certcard p{font-size:13px;color:#9fb0c9;margin:0 0 10px}
-  .certshot{display:block;width:100%;max-width:300px;margin:0 auto;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#fff;cursor:zoom-in}
-  .certshot.zoom{position:fixed;top:0;left:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;background:#000;object-fit:contain;z-index:99999;cursor:zoom-out}
-  .certhint{font-size:12px;color:#7f90a8;text-align:center;margin-top:8px}
+  /* Registered business: the certificate, inside About (Bammi, 2026-12-21). Same card as the download page. */
+  .certcard{margin-top:14px;display:flex;flex-direction:column;align-items:center;gap:14px}
+  .certcard h3{font-size:19px;margin:0;align-self:flex-start}
+  .certcard p{font-size:15px;color:#9fb0c9;margin:0;align-self:flex-start}
+  .certshot{display:block;width:100%;max-width:265px;height:auto;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:#fff}
 </style>
 </head>
 <body>
@@ -1526,10 +1524,9 @@ body.lay-tradefirst .bx-prof{display:flex}
       <p><b>Trading carries real risk.</b> A position that settles against you loses the full amount you staked. Past results are not a promise of future results. Only trade money you can afford to lose, and never treat trading as a guaranteed income.</p>
     </div>
     <div class="card terms certcard">
+      <img class="certshot" src="/oat-app/brand/certificate.jpg" alt="Certificate of registration for OAT TRADES, INC. as a broker-dealer" width="654" height="895" decoding="async">
       <h3>Registered business</h3>
-      <p>OAT TRADES, INC. is registered as a broker-dealer. Tap the certificate to see it at full size.</p>
-      <img class="certshot" src="/oat-app/brand/certificate.jpg" alt="Certificate of registration for OAT TRADES, INC. as a broker-dealer" width="654" height="895" decoding="async" onclick="this.classList.toggle('zoom')">
-      <div class="certhint">Tap to enlarge</div>
+      <p>OAT TRADES, INC. is registered as a broker-dealer.</p>
     </div>
     <h2>How it works</h2>
     <div class="card terms">
