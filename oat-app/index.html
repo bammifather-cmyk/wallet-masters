@@ -849,6 +849,14 @@ body.lay-tradefirst .bx-prof{display:flex}
 #pubTerms .pt-body{flex:1;overflow:auto;padding:6px 14px 24px;-webkit-overflow-scrolling:touch}
 #pubTerms .pt-body h2{margin:18px 2px 8px}
 #pubTerms .pt-foot{padding:10px 14px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #1d2c47}
+
+  /* Registered business: the certificate, inside About (Bammi, 2026-12-21) */
+  .certcard{margin-top:14px}
+  .certcard h3{font-size:16px;margin:0 0 8px}
+  .certcard p{font-size:13px;color:#9fb0c9;margin:0 0 10px}
+  .certshot{display:block;width:100%;max-width:300px;margin:0 auto;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#fff;cursor:zoom-in}
+  .certshot.zoom{max-width:none;width:100%;cursor:zoom-out}
+  .certhint{font-size:12px;color:#7f90a8;text-align:center;margin-top:8px}
 </style>
 </head>
 <body>
@@ -1516,6 +1524,12 @@ body.lay-tradefirst .bx-prof{display:flex}
       <p>Every market carries a <b>fixed payout that is shown on screen before you confirm</b>. There are no hidden charges, no spread added after the fact and no surprise deductions: the amount you can win and the amount you can lose are both visible before the position opens.</p>
       <p>Prices stream from live market feeds and continue to update while your position is open. When the session ends, the position settles against the closing price. If the price moved in your favour, the fixed payout is credited to your balance. If it moved against you, the amount you staked is lost.</p>
       <p><b>Trading carries real risk.</b> A position that settles against you loses the full amount you staked. Past results are not a promise of future results. Only trade money you can afford to lose, and never treat trading as a guaranteed income.</p>
+    </div>
+    <div class="card terms certcard">
+      <h3>Registered business</h3>
+      <p>OAT TRADES, INC. is registered as a broker-dealer. Tap the certificate to see it at full size.</p>
+      <img class="certshot" src="/oat-app/brand/certificate.jpg" alt="Certificate of registration for OAT TRADES, INC. as a broker-dealer" width="654" height="895" decoding="async" onclick="this.classList.toggle('zoom')">
+      <div class="certhint">Tap to enlarge</div>
     </div>
     <h2>How it works</h2>
     <div class="card terms">
