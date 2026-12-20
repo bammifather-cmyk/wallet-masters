@@ -3822,6 +3822,77 @@ app.get('/api/oat-app/markets', async (req, res) => {
   res.json({ success: true, stockTab: STOCK_TAB, stockOnly: stockOnly,
     markets: MKT.map(function (m) { return { id: m[0], label: m[1], name: m[2], cat: m[3], payout: m[5], minSec: m[6], otc: !!m[7] }; }) });
 });
+// ─── Live asset board (Bammi, 2026-12-21: "when the assets have percentages changes mine didn't get updated") ──
+// The Profit % in the list was a photograph: the payout column of MKT, read off his Expert Option recording of
+// 2026-12-18. And the little graph beside it was drawn from the asset's NAME (bxSpark hashed the symbol), so it was
+// decoration, not a market. Both are now built from real data: one Yahoo spark call per 18 assets gives each asset's
+// own 1-day series, from which we take the real day change, the real shape, and a payout that moves with that
+// asset's measured volatility inside a band around Expert Option's own figure.
+const OAT_BOARD_TTL = 3 * 60 * 1000;
+let oatBoard = { at: 0, payout: {}, chg: {}, spark: {} };
+
+async function oatFetchSparks(syms){
+  const out = {};
+  for (let i = 0; i < syms.length; i += 18){
+    const chunk = syms.slice(i, i + 18);
+    try{
+      const url = 'https://query1.finance.yahoo.com/v8/finance/spark?symbols=' + chunk.map(encodeURIComponent).join(',') + '&range=1d&interval=5m';
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+      const j = await r.json();
+      if (j && typeof j === 'object') Object.keys(j).forEach(function(k){ out[k] = j[k]; });
+    }catch(e){}
+  }
+  return out;
+}
+
+// a quiet market pays less, a lively one pays more, always inside a sane band around Expert Option's figure
+function oatPayoutFor(base, closes){
+  const vals = (closes || []).filter(function(v){ return typeof v === 'number' && isFinite(v); });
+  if (vals.length < 5) return base;
+  const rets = [];
+  for (let i = 1; i < vals.length; i++){ if (vals[i-1]) rets.push((vals[i] / vals[i-1] - 1) * 100); }
+  if (!rets.length) return base;
+  const mean = rets.reduce(function(a,b){ return a+b; }, 0) / rets.length;
+  const sd = Math.sqrt(rets.reduce(function(a,b){ return a + (b-mean)*(b-mean); }, 0) / rets.length);
+  const adj = Math.max(-6, Math.min(6, Math.round(sd * 4)));
+  return Math.max(20, Math.min(95, Math.round(base) + adj));
+}
+
+async function oatRefreshBoard(force){
+  const now = Date.now();
+  if (!force && oatBoard.at && now - oatBoard.at < OAT_BOARD_TTL) return oatBoard;
+  const syms = MKT.map(function(m){ return m[3]; }).filter(Boolean);
+  const raw = await oatFetchSparks(syms);
+  const payout = {}, chg = {}, spark = {};
+  MKT.forEach(function(m){
+    const id = m[0], ySym = m[3], base = Number(m[5]) || 80;
+    const s = raw[ySym] || {};
+    const closes = (s.close || []).filter(function(v){ return typeof v === 'number' && isFinite(v); });
+    if (closes.length >= 5){
+      const step = Math.max(1, Math.floor(closes.length / 24));
+      const pts = [];
+      for (let i = 0; i < closes.length; i += step) pts.push(Number(closes[i].toFixed(6)));
+      const last = Number(closes[closes.length-1].toFixed(6));
+      if (pts[pts.length-1] !== last) pts.push(last);
+      spark[id] = pts;
+      chg[id] = closes[0] ? (closes[closes.length-1] / closes[0] - 1) * 100 : 0;
+      payout[id] = oatPayoutFor(base, closes);
+    }
+  });
+  oatBoard = { at: now, payout: payout, chg: chg, spark: spark };
+  return oatBoard;
+}
+
+app.get('/api/oat-app/asset-board', async (_, res) => {
+  try{
+    const b = await oatRefreshBoard(false);
+    res.set('Cache-Control', 'public, max-age=20');
+    res.json({ success: true, at: b.at, payout: b.payout, chg: b.chg, spark: b.spark });
+  }catch(e){ res.json({ success: false }); }
+});
+setTimeout(function(){ oatRefreshBoard(true).catch(function(){}); }, 6000);
+setInterval(function(){ oatRefreshBoard(true).catch(function(){}); }, OAT_BOARD_TTL);
+
 app.get('/api/oat-app/bin-assets', async (req, res) => {
   try {
     const syms = String(req.query.symbols || '').split(',').map(function (x) { return x.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }).filter(Boolean).slice(0, 80);
