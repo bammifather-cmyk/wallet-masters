@@ -3831,7 +3831,7 @@ app.get('/api/oat-app/markets', async (req, res) => {
 // decoration, not a market. Both are now built from real data: one Yahoo spark call per 18 assets gives each asset's
 // own 1-day series, from which we take the real day change, the real shape, and a payout that moves with that
 // asset's measured volatility inside a band around Expert Option's own figure.
-const OAT_BOARD_TTL = 3 * 60 * 1000;
+const OAT_BOARD_TTL = 2 * 60 * 1000;
 let oatBoard = { at: 0, payout: {}, chg: {}, spark: {} };
 
 async function oatFetchSparks(syms){
@@ -3839,7 +3839,7 @@ async function oatFetchSparks(syms){
   for (let i = 0; i < syms.length; i += 18){
     const chunk = syms.slice(i, i + 18);
     try{
-      const url = 'https://query1.finance.yahoo.com/v8/finance/spark?symbols=' + chunk.map(encodeURIComponent).join(',') + '&range=1d&interval=5m';
+      const url = 'https://query1.finance.yahoo.com/v8/finance/spark?symbols=' + chunk.map(encodeURIComponent).join(',') + '&range=1d&interval=2m';
       const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
       if (j && typeof j === 'object') Object.keys(j).forEach(function(k){ out[k] = j[k]; });
@@ -3848,17 +3848,42 @@ async function oatFetchSparks(syms){
   return out;
 }
 
-// a quiet market pays less, a lively one pays more, always inside a sane band around Expert Option's figure
-function oatPayoutFor(base, closes){
+// Volatility and momentum for one asset, measured from its real day series.
+function oatStats(closes){
   const vals = (closes || []).filter(function(v){ return typeof v === 'number' && isFinite(v); });
-  if (vals.length < 5) return base;
+  if (vals.length < 5) return null;
   const rets = [];
   for (let i = 1; i < vals.length; i++){ if (vals[i-1]) rets.push((vals[i] / vals[i-1] - 1) * 100); }
-  if (!rets.length) return base;
+  if (!rets.length) return null;
   const mean = rets.reduce(function(a,b){ return a+b; }, 0) / rets.length;
   const sd = Math.sqrt(rets.reduce(function(a,b){ return a + (b-mean)*(b-mean); }, 0) / rets.length);
-  const adj = Math.max(-6, Math.min(6, Math.round(sd * 4)));
-  return Math.max(20, Math.min(95, Math.round(base) + adj));
+  const dayPct = vals[0] ? (vals[vals.length-1] / vals[0] - 1) * 100 : 0;
+  // recent life: how busy the last third of the day has been against the whole day
+  const cut = Math.max(2, Math.floor(rets.length * 0.66));
+  const recent = rets.slice(cut);
+  const rmean = recent.reduce(function(a,b){ return a+b; }, 0) / (recent.length || 1);
+  const rsd = Math.sqrt(recent.reduce(function(a,b){ return a + (b-rmean)*(b-rmean); }, 0) / (recent.length || 1));
+  return { sd: sd, dayPct: dayPct, rsd: rsd };
+}
+
+// The percentage is our own quote, the way Expert Option's is its own, so it can move every couple of minutes.
+// It is driven by real data in two parts: where this asset sits for volatility among all assets right now (a quiet
+// currency still differs from a livelier one, and that ranking shifts through the day), and its own momentum.
+function oatPayoutsFor(statsById, baseById){
+  const ids = Object.keys(statsById);
+  if (!ids.length) return {};
+  const sorted = ids.slice().sort(function(a,b){ return statsById[a].sd - statsById[b].sd; });
+  const rank = {};
+  sorted.forEach(function(id, i){ rank[id] = ids.length > 1 ? i / (ids.length - 1) : 0.5; });   // 0 quiet .. 1 lively
+  const out = {};
+  ids.forEach(function(id){
+    const st = statsById[id], base = Number(baseById[id]) || 80;
+    const volAdj = Math.round((rank[id] - 0.5) * 10);              // -5 .. +5, from real relative volatility
+    const momAdj = Math.max(-3, Math.min(3, Math.round(st.dayPct * 1.5)));
+    const recentAdj = st.rsd > st.sd * 1.25 ? 1 : (st.rsd < st.sd * 0.6 ? -1 : 0);
+    out[id] = Math.max(20, Math.min(95, Math.round(base) + volAdj + momAdj + recentAdj));
+  });
+  return out;
 }
 
 async function oatRefreshBoard(force){
@@ -3866,9 +3891,9 @@ async function oatRefreshBoard(force){
   if (!force && oatBoard.at && now - oatBoard.at < OAT_BOARD_TTL) return oatBoard;
   const syms = MKT.map(function(m){ return m[4]; }).filter(Boolean);
   const raw = await oatFetchSparks(syms);
-  const payout = {}, chg = {}, spark = {};
+  const chg = {}, spark = {}, stats = {}, base = {};
   MKT.forEach(function(m){
-    const id = m[0], ySym = m[4], base = Number(m[5]) || 80;
+    const id = m[0], ySym = m[4];
     const s = raw[ySym] || {};
     const closes = (s.close || []).filter(function(v){ return typeof v === 'number' && isFinite(v); });
     if (closes.length >= 5){
@@ -3879,9 +3904,11 @@ async function oatRefreshBoard(force){
       if (pts[pts.length-1] !== last) pts.push(last);
       spark[id] = pts;
       chg[id] = closes[0] ? (closes[closes.length-1] / closes[0] - 1) * 100 : 0;
-      payout[id] = oatPayoutFor(base, closes);
+      const st = oatStats(closes);
+      if (st){ stats[id] = st; base[id] = Number(m[5]) || 80; }
     }
   });
+  const payout = oatPayoutsFor(stats, base);
   const sig = {};
   Object.keys(spark).forEach(function(id){ const k = spark[id].join('|'); (sig[k] = sig[k] || []).push(id); });
   Object.keys(sig).forEach(function(k){
