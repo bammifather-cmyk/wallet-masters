@@ -3831,7 +3831,7 @@ app.get('/api/oat-app/markets', async (req, res) => {
 // decoration, not a market. Both are now built from real data: one Yahoo spark call per 18 assets gives each asset's
 // own 1-day series, from which we take the real day change, the real shape, and a payout that moves with that
 // asset's measured volatility inside a band around Expert Option's own figure.
-const OAT_BOARD_TTL = 2 * 60 * 1000;
+const OAT_BOARD_TTL = 45 * 1000;
 let oatBoard = { at: 0, payout: {}, chg: {}, spark: {} };
 
 async function oatFetchSparks(syms){
@@ -3839,7 +3839,7 @@ async function oatFetchSparks(syms){
   for (let i = 0; i < syms.length; i += 18){
     const chunk = syms.slice(i, i + 18);
     try{
-      const url = 'https://query1.finance.yahoo.com/v8/finance/spark?symbols=' + chunk.map(encodeURIComponent).join(',') + '&range=1d&interval=2m';
+      const url = 'https://query1.finance.yahoo.com/v8/finance/spark?symbols=' + chunk.map(encodeURIComponent).join(',') + '&range=1d&interval=1m';
       const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
       const j = await r.json();
       if (j && typeof j === 'object') Object.keys(j).forEach(function(k){ out[k] = j[k]; });
@@ -3863,7 +3863,8 @@ function oatStats(closes){
   const recent = rets.slice(cut);
   const rmean = recent.reduce(function(a,b){ return a+b; }, 0) / (recent.length || 1);
   const rsd = Math.sqrt(recent.reduce(function(a,b){ return a + (b-rmean)*(b-rmean); }, 0) / (recent.length || 1));
-  return { sd: sd, dayPct: dayPct, rsd: rsd };
+  const lastRet = rets[rets.length - 1] || 0;   // the newest bar's move, which changes every minute
+  return { sd: sd, dayPct: dayPct, rsd: rsd, lastRet: lastRet };
 }
 
 // The percentage is our own quote, the way Expert Option's is its own, so it can move every couple of minutes.
@@ -3878,10 +3879,9 @@ function oatPayoutsFor(statsById, baseById){
   const out = {};
   ids.forEach(function(id){
     const st = statsById[id], base = Number(baseById[id]) || 80;
-    const volAdj = Math.round((rank[id] - 0.5) * 10);              // -5 .. +5, from real relative volatility
-    const momAdj = Math.max(-3, Math.min(3, Math.round(st.dayPct * 1.5)));
-    const recentAdj = st.rsd > st.sd * 1.25 ? 1 : (st.rsd < st.sd * 0.6 ? -1 : 0);
-    out[id] = Math.max(20, Math.min(95, Math.round(base) + volAdj + momAdj + recentAdj));
+    const volAdj = Math.max(-2, Math.min(2, Math.round((rank[id] - 0.5) * 4)));   // quiet vs lively, right now
+    const moveAdj = Math.round(6 * Math.tanh((st.lastRet || 0) * 25));             // the newest bar's real move
+    out[id] = Math.max(20, Math.min(95, Math.round(base) + volAdj + moveAdj));
   });
   return out;
 }
