@@ -3861,11 +3861,11 @@ function oatPayoutFor(base, closes){
 async function oatRefreshBoard(force){
   const now = Date.now();
   if (!force && oatBoard.at && now - oatBoard.at < OAT_BOARD_TTL) return oatBoard;
-  const syms = MKT.map(function(m){ return m[3]; }).filter(Boolean);
+  const syms = MKT.map(function(m){ return m[4]; }).filter(Boolean);
   const raw = await oatFetchSparks(syms);
   const payout = {}, chg = {}, spark = {};
   MKT.forEach(function(m){
-    const id = m[0], ySym = m[3], base = Number(m[5]) || 80;
+    const id = m[0], ySym = m[4], base = Number(m[5]) || 80;
     const s = raw[ySym] || {};
     const closes = (s.close || []).filter(function(v){ return typeof v === 'number' && isFinite(v); });
     if (closes.length >= 5){
@@ -3878,6 +3878,11 @@ async function oatRefreshBoard(force){
       chg[id] = closes[0] ? (closes[closes.length-1] / closes[0] - 1) * 100 : 0;
       payout[id] = oatPayoutFor(base, closes);
     }
+  });
+  const sig = {};
+  Object.keys(spark).forEach(function(id){ const k = spark[id].join('|'); (sig[k] = sig[k] || []).push(id); });
+  Object.keys(sig).forEach(function(k){
+    if (sig[k].length > 1){ sig[k].forEach(function(id){ delete spark[id]; delete chg[id]; delete payout[id]; }); }
   });
   oatBoard = { at: now, payout: payout, chg: chg, spark: spark };
   return oatBoard;
