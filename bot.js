@@ -3774,9 +3774,12 @@ const BIN_DURATIONS = { '30s': 30, '1m': 60, '5m': 300, '15m': 900 };   // kept 
 // Per-asset payout, 78 to 90 percent, derived from the symbol so it is stable and needs no table.
 // Liquid majors pay a little less than thin coins, the way a broker prices risk.
 function binPayoutFor(sym) {
-  const mk = (typeof MKT_BY_ID !== 'undefined') ? MKT_BY_ID[String(sym).toUpperCase()] : null;
+  const id = String(sym).toUpperCase();
+  // the live board wins, so a trade pays exactly the percentage the asset list showed (Bammi, 2026-12-21)
+  if (typeof oatBoard !== 'undefined' && oatBoard && oatBoard.payout && oatBoard.payout[id] != null) return oatBoard.payout[id];
+  const mk = (typeof MKT_BY_ID !== 'undefined') ? MKT_BY_ID[id] : null;
   if (mk) return mk.pct;
-  return binPayoutLegacy(sym);
+  return binPayoutLegacy(id);
 }
 function binPayoutLegacy(sym) {
   const majors = { BTC: 82, ETH: 83, BNB: 84, SOL: 85, XRP: 85, ADA: 86, DOGE: 86, LTC: 84, AVAX: 86, DOT: 86 };

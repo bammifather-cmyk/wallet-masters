@@ -4944,7 +4944,9 @@ function bxDurLabel(sec){ const h = Math.floor(sec/3600), m = Math.floor((sec%36
 function bxMeta(sym){ return bxMkBy[sym] || null; }
 function bxLabel(sym){ const m = bxMeta(sym); return m ? m.label : (sym + ' / USD'); }
 function bxCatOf(sym){ const m = bxMeta(sym); return m ? m.cat : 'fx'; }
-function bxPct(){ return bxPay[bxSym] || 82; }
+// the percentage the list shows, the header shows and the server pays are one number
+function bxPayOf(id){ return (bxBoard && bxBoard.payout && bxBoard.payout[id] != null) ? bxBoard.payout[id] : (bxPay[id] || 0); }
+function bxPct(){ return bxPayOf(bxSym) || 82; }
 function bxPrice(v){ v = Number(v); return v >= 1000 ? v.toFixed(2) : (v >= 10 ? v.toFixed(3) : (v >= 1 ? v.toFixed(5) : v.toFixed(6))); }
 function bxErr(m){ const e = $('bxErr'); if(e){ e.textContent = m || ''; clearTimeout(bxErr._t); if(m) bxErr._t = setTimeout(function(){ e.textContent = ''; }, 3500); } }
 function bxOpen(id){ const e = $(id); if(!e) return; e.classList.remove('hidden'); if(id === 'bxFin'){ const b = $('bxFinBal'); if(b) b.textContent = (layoutMode() === 'trade-first') ? showMoney(Number(U.balance)) : ('$' + bxFmt(Number(U.balance))); } if(id === 'bxDeals') bxPaintDeals(); if(id === 'bxStyle') bxPaintStyles(); if(id === 'bxInd') bxPaintInds(); }
@@ -5013,7 +5015,7 @@ function bxDur(d){ let i = bxDurIx + d; while(i >= 0 && i < BX_DUR_STEPS.length 
 function bxBuildCatalogue(){
   const list = [];
   bxMk.forEach(function(m){ list.push({ id: m.id, label: m.label, name: m.name, cat: m.cat, payout: m.payout, minSec: m.minSec || 15, otc: !!m.otc }); });
-  bxMkBy = {}; list.forEach(function(m){ bxMkBy[m.id] = m; bxPay[m.id] = m.payout; });
+  bxMkBy = {}; list.forEach(function(m){ bxMkBy[m.id] = m; if (bxPay[m.id] === undefined) bxPay[m.id] = m.payout; });
   return list;
 }
 async function bxLoadMarkets(){
@@ -5147,7 +5149,7 @@ function bxPaintAssets(){
   }
   // Expert Option lists the Trading tab highest payout first, and re-sorts as the payouts move.
   if(!isStocks && bxBoard && Object.keys(bxBoard.payout).length){
-    list.sort(function(a,b){ const pa = bxPay[a.id] || a.payout, pb = bxPay[b.id] || b.payout; return pb - pa; });
+    list.sort(function(a,b){ const pa = bxPayOf(a.id) || a.payout, pb = bxPayOf(b.id) || b.payout; return pb - pa; });
   }
   if(q) list = list.filter(function(m){ return m.id.indexOf(q) > -1 || m.label.toUpperCase().indexOf(q) > -1 || String(m.name).toUpperCase().indexOf(q) > -1; });
   else if(bxCat === 'Favorites') list = list.filter(function(m){ return bxFavs.indexOf(m.id) > -1; });
@@ -5156,7 +5158,7 @@ function bxPaintAssets(){
   const keepScroll = box.scrollTop;
   box.innerHTML = list.length ? list.map(function(m){
     const fav = bxFavs.indexOf(m.id) > -1;
-    let col = '<span class="pc">' + (bxPay[m.id] || m.payout) + '%</span>';
+    let col = '<span class="pc">' + (bxPayOf(m.id) || m.payout) + '%</span>';
     if(isStocks){
       const c = bxStockChg[m.id];
       if(c){
