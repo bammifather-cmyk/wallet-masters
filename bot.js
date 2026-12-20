@@ -5289,6 +5289,15 @@ const OAT_UI_MODE = 'classic'; // Bammi 2026-12-18 22:46: back to the normal int
 // moves everyone. It starts as 'classic' until he has seen and approved the new one, so nothing changes by itself.
 const OAT_LAYOUT = 'trade-first';
 app.get('/api/oat-app/layout', (_, res) => res.json({ success: true, mode: OAT_LAYOUT }));
+// Public, read-only: the two GLOBAL minimums, so the Terms & Conditions can be read before login with the real figures.
+// Returns nothing about any user (no uid, no per-user override).
+app.get('/api/oat-app/public-limits', async (_, res) => {
+  try{
+    const l = await getOatLimits(null);
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ success: true, minWithdraw: l.globalMinWithdraw, minDeposit: l.globalMinDeposit });
+  }catch(e){ res.json({ success: true, minWithdraw: OATAPP_MIN_WITHDRAW, minDeposit: OATAPP_MIN_DEPOSIT }); }
+});
 app.get('/api/oat-app/ui', (_, res) => res.json({ success: true, mode: OAT_UI_MODE }));
 app.get('/api/oat-app/app-version', (_, res) => res.json({
   success: true,

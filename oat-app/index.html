@@ -840,7 +840,15 @@ body.lay-tradefirst .bx-prof{display:flex}
 .bx-prof .avatar{width:38px;height:38px;font-size:15px;cursor:pointer}
 .bx-prof .avatar-wrap.is-vip .avatar,.bx-prof .avatar-wrap.is-elite .avatar{width:36px;height:36px}
 
-.brand-mark{display:block;width:86px;height:auto;margin:0 auto 10px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
+.brand-mark{display:block;width:96px;height:auto;margin:0 auto 4px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.45))}
+
+.tc-link{color:#60a5fa;font-weight:700;text-decoration:underline;text-underline-offset:2px}
+#pubTerms{position:fixed;inset:0;z-index:10000;background:#0b1220;display:flex;flex-direction:column}
+#pubTerms .pt-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;color:#fff;font-weight:800;font-size:17px;border-bottom:1px solid #1d2c47}
+#pubTerms .pt-head button{background:none;border:0;color:#9fb3d1;font-size:30px;line-height:1;padding:0 4px}
+#pubTerms .pt-body{flex:1;overflow:auto;padding:6px 14px 24px;-webkit-overflow-scrolling:touch}
+#pubTerms .pt-body h2{margin:18px 2px 8px}
+#pubTerms .pt-foot{padding:10px 14px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #1d2c47}
 </style>
 </head>
 <body>
@@ -848,11 +856,9 @@ body.lay-tradefirst .bx-prof{display:flex}
 <!-- ============ AUTH ============ -->
 <div id="authScreen" class="hidden">
   <div class="logo">
-    <svg width="38" height="38" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3" fill="#0f1628" stroke="#f5a623" stroke-width="1.4"/><path d="M6 16l4-5 3 3 5-7" stroke="#f5a623" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <img class="brand-mark" src="/oat-app/brand/oat-mark.png" alt="OAT Trades">
-    <h1>OAT Trades</h1>
   </div>
-  <p class="tagline">Optimization Algorithm Trades · 2x in 24 hours</p>
+  <p class="tagline">Optimization Algorithm Trades</p>
 
   <div class="auth-switch">
     <button id="swRegister" class="act" onclick="switchAuth('reg')">Register</button>
@@ -888,7 +894,7 @@ body.lay-tradefirst .bx-prof{display:flex}
       <button class="btn" onclick="loginWithNew()">Enter OAT Trades</button>
     </div>
   </div>
-  <p class="copyhint" style="margin-top:18px">By registering you agree to the Terms &amp; Conditions (visible inside the app).</p>
+  <p class="copyhint" style="margin-top:18px">By registering you agree to the <a href="#" class="tc-link" onclick="openPublicTerms();return false">Terms &amp; Conditions</a>.</p>
 </div>
 
 <!-- ============ APP ============ -->
@@ -3036,6 +3042,28 @@ async function ctTrade(side){
   ctBoot();
 }
 
+// Terms & Conditions before login (Bammi, 2026-12-20): "set the terms and condition as available ... users who want to
+// register or login can read it". The text is the same About / How it works / Terms already in #page-terms, cloned at
+// open time so the two can never drift apart.
+function openPublicTerms(){
+  const src = $('page-terms'); if(!src) return;
+  let ov = $('pubTerms');
+  if(!ov){ ov = document.createElement('div'); ov.id = 'pubTerms'; document.body.appendChild(ov); }
+  const cards = [...src.children].filter(function(n){ return n.tagName === 'H2' || (n.classList && n.classList.contains('card') && n.classList.contains('terms')); });
+  ov.innerHTML = '<div class="pt-head"><span>Terms &amp; Conditions</span><button aria-label="Close" onclick="closePublicTerms()">&times;</button></div>'
+    + '<div class="pt-body">' + cards.map(function(n){ return n.outerHTML; }).join('') + '</div>'
+    + '<div class="pt-foot"><button class="btn" onclick="closePublicTerms()">Close</button></div>';
+  ov.classList.remove('hidden');
+  // the real global minimums, even though nobody is logged in yet
+  const fill = function(d){
+    const wd = Number(d.minWithdraw) || 100, dp = Number(d.minDeposit) || 100;
+    ov.querySelectorAll('.tcMinDep').forEach(function(el){ el.textContent = fmt(dp, Number.isInteger(dp)?0:2) + ' USDT'; });
+    ov.querySelectorAll('.tcMinWd').forEach(function(el){ el.textContent = fmt(wd, Number.isInteger(wd)?0:2) + ' USDT'; });
+  };
+  fill({});
+  fetch('/api/oat-app/public-limits').then(function(r){ return r.json(); }).then(function(d){ if(d && d.success) fill(d); }).catch(function(){});
+}
+function closePublicTerms(){ const ov = $('pubTerms'); if(ov) ov.remove(); }
 function go(p){
   if(p === 'trade' && tradeUiMode() === 'crypto' && !window.__ctForceClassic) p = (tradeSide() === 'binary') ? 'binary' : 'trade-crypto';
   document.querySelectorAll('#app .screen').forEach(s=>s.classList.add('hidden'));
