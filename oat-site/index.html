@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<title>OAT Trades · Download the App</title>
+<meta name="description" content="OAT Trades: crypto, forex, stocks, indices and commodities in one app. Fixed payout shown before you confirm, sessions from 15 seconds to 4 hours. Download for Android or open in your browser.">
+<meta property="og:title" content="OAT Trades · Download the App">
+<meta property="og:description" content="Crypto, forex, stocks, indices and commodities in one app. Fixed payout shown before you confirm. Sessions from 15 seconds to 4 hours.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<style>
+  :root{
+    --bg:#05070d; --bg2:#0a1020; --card:#0e1626; --card2:#111c30;
+    --line:#1e2b42; --gold:#e0a040; --gold2:#f7c85c; --green:#2f9e6f; --text:#eef2f9; --muted:#93a3bc;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.6;overflow-x:hidden}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 20px}
+  a{color:inherit;text-decoration:none}
+
+  /* ---------- top bar ---------- */
+  .top{position:sticky;top:0;z-index:50;background:rgba(5,7,13,.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  .top .wrap{display:flex;align-items:center;justify-content:space-between;height:64px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.3px}
+  .brand img{width:30px;height:auto;border-radius:0;border:0}
+  .top .dl{background:var(--gold);color:#0a0f1a;font-weight:800;font-size:13px;padding:9px 16px;border-radius:10px}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;padding:56px 0 44px;overflow:hidden}
+  .hero::before{content:"";position:absolute;inset:-30% 20% auto;height:520px;background:radial-gradient(ellipse at center,rgba(245,193,7,.16),transparent 66%);filter:blur(10px);pointer-events:none}
+  .hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;position:relative}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:2px;color:var(--gold);text-transform:uppercase;border:1px solid rgba(245,193,7,.35);border-radius:999px;padding:6px 13px;margin-bottom:18px}
+  h1{font-size:clamp(32px,5.2vw,54px);line-height:1.08;font-weight:900;letter-spacing:-1px}
+  h1 span{color:var(--gold2)}
+  .lede{color:var(--muted);font-size:16.5px;margin:18px 0 26px;max-width:52ch}
+  .cta{display:flex;flex-wrap:wrap;gap:12px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-weight:800;font-size:15px;padding:15px 24px;border-radius:13px;border:1px solid transparent;cursor:pointer;transition:transform .16s,box-shadow .16s}
+  .btn:active{transform:scale(.985)}
+  .btn-gold{background:linear-gradient(180deg,#ffd964,#f5c107);color:#0a0f1a;box-shadow:0 8px 26px rgba(245,193,7,.28)}
+  .btn-ghost{background:transparent;border-color:var(--line);color:var(--text)}
+  .small{font-size:12.5px;color:var(--muted);margin-top:14px}
+  .phone{position:relative;display:flex;justify-content:center}
+  .phone img{width:100%;max-width:250px;height:auto;border-radius:24px;border:1px solid #24314a;box-shadow:0 26px 60px rgba(0,0,0,.66)}
+
+  /* ---------- stats ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:8px 0 8px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 12px;text-align:center}
+  .stat b{display:block;font-size:21px;color:var(--gold2);font-weight:900}
+  .stat span{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+
+  /* ---------- sections ---------- */
+  section{padding:52px 0}
+  .sec-head{text-align:center;margin-bottom:34px}
+  .sec-head .k{font-size:11px;font-weight:800;letter-spacing:2.4px;color:var(--gold);text-transform:uppercase}
+  .sec-head h2{font-size:clamp(24px,3.6vw,34px);font-weight:900;margin-top:10px;letter-spacing:-.6px}
+  .sec-head p{color:var(--muted);margin-top:10px;font-size:15px;max-width:60ch;margin-left:auto;margin-right:auto}
+
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .step{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:16px;padding:20px 16px;position:relative}
+  .step i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:rgba(245,193,7,.13);border:1px solid rgba(245,193,7,.4);color:var(--gold2);font-weight:900;font-size:13px;margin-bottom:12px}
+  .step h3{font-size:15px;font-weight:800;margin-bottom:6px}
+  .step p{font-size:13.5px;color:var(--muted)}
+
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
+  .card h3{font-size:17px;font-weight:800;margin-bottom:10px;display:flex;align-items:center;gap:9px}
+  .card h3 .dot{width:8px;height:8px;border-radius:50%;background:var(--gold)}
+  .card p{color:var(--muted);font-size:14px}
+  .tick{list-style:none;margin-top:14px}
+  .tick li{position:relative;padding-left:26px;margin-bottom:9px;font-size:14px;color:#cdd8e8}
+  .tick li::before{content:"✓";position:absolute;left:0;top:0;color:var(--gold);font-weight:900}
+
+  .markets{display:flex;flex-wrap:wrap;gap:9px;justify-content:center}
+  .chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:12.5px;font-weight:700;color:#cdd8e8}
+  .chip b{color:var(--gold2)}
+
+  .shots{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .shots figure{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .shots img{width:100%;height:auto;display:block;aspect-ratio:720/1612}
+  .shots figcaption{font-size:12px;color:var(--muted);text-align:center;padding:10px 6px}
+
+  .install{counter-reset:ins}
+  .install li{list-style:none;position:relative;padding:16px 0 16px 52px;border-bottom:1px solid var(--line)}
+  .install li:last-child{border-bottom:0}
+  .install li::before{counter-increment:ins;content:counter(ins);position:absolute;left:0;top:14px;width:34px;height:34px;border-radius:50%;background:rgba(245,193,7,.12);border:1px solid rgba(245,193,7,.42);color:var(--gold2);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px}
+  .install b{display:block;font-size:14.5px;margin-bottom:3px}
+  .install span{font-size:13.5px;color:var(--muted)}
+
+  details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:10px}
+  details summary{cursor:pointer;font-weight:800;font-size:14.5px;list-style:none;display:flex;justify-content:space-between;gap:12px}
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:"+";color:var(--gold);font-weight:900}
+  details[open] summary::after{content:"–"}
+  details p{color:var(--muted);font-size:13.5px;margin-top:10px}
+
+  .final{text-align:center;background:linear-gradient(180deg,rgba(245,193,7,.09),transparent);border:1px solid rgba(245,193,7,.22);border-radius:22px;padding:44px 22px}
+  .final h2{font-size:clamp(23px,3.4vw,32px);font-weight:900;margin-bottom:10px}
+  .final p{color:var(--muted);margin-bottom:24px;font-size:15px}
+  footer{border-top:1px solid var(--line);padding:30px 0 46px;text-align:center;color:#6d7d95;font-size:12.5px}
+  footer .fbrand{display:flex;align-items:center;justify-content:center;gap:9px;margin-bottom:12px;color:var(--text);font-weight:800}
+  footer .fbrand img{width:26px;height:26px;border-radius:50%;border:1px solid var(--gold)}
+  .fine{max-width:70ch;margin:12px auto 0;font-size:11.5px;color:#5b6a80;line-height:1.65}
+
+  @media(max-width:860px){
+    .hero-grid{grid-template-columns:1fr;gap:26px}
+    .phone{order:-1}
+    .phone img{max-width:250px}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .steps{grid-template-columns:1fr 1fr}
+    .split{grid-template-columns:1fr}
+    .shots{grid-template-columns:1fr 1fr}
+    section{padding:42px 0}
+    .hero{padding:36px 0 30px}
+    .top .dl{display:none}
+  }
+
+  .brand img{filter:drop-shadow(0 2px 8px rgba(224,160,64,.35))}
+  .fbrand img{width:28px;height:auto;border-radius:0;border:0;vertical-align:middle;margin-right:8px}
+  .stat b.g{color:var(--green)}
+  .risk{border:1px solid rgba(224,160,64,.32);background:linear-gradient(180deg,rgba(224,160,64,.07),rgba(224,160,64,.02));border-radius:16px;padding:22px}
+  .risk h3{font-size:17px;margin-bottom:10px}
+  .risk p{color:var(--muted);font-size:14px;margin-bottom:10px}
+  .risk b{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="img/logo.png" alt="OAT Trades"> OAT Trades</a>
+    <a class="dl" href="https://github.com/bammifather-cmyk/wallet-masters/releases/download/oat-latest/app-release.apk">Download</a>
+  </div>
+</div>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="eyebrow">Crypto &middot; Forex &middot; Stocks &middot; Indices &middot; Commodities</div>
+      <h1>The world&rsquo;s markets, <span>one tap away</span>.</h1>
+      <p class="lede">OAT Trades puts crypto, forex, company stocks, indices and commodities in one app. Pick a market, say whether the price will rise or fall, and choose how long the position runs. The payout is fixed and shown on screen before you confirm, so you know exactly what you can win and exactly what you can lose.</p>
+      <div class="cta">
+        <a class="btn btn-gold" href="https://github.com/bammifather-cmyk/wallet-masters/releases/download/oat-latest/app-release.apk" id="download">&#11015; Download the App</a>
+        <a class="btn btn-ghost" href="https://wallet-masters.onrender.com/oat-app/">Open in browser</a>
+      </div>
+      <p class="small">Android APK &middot; version 11.03 &middot; 2.7 MB &middot; free to download. On iPhone or a computer, use &ldquo;Open in browser&rdquo;: the whole platform runs there too.</p>
+    </div>
+    <div class="phone">
+      <img src="img/screen-hero.jpg" alt="The OAT Trades trading screen" width="720" height="1612">
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="stats">
+    <div class="stat"><b>90+</b><span>Markets</span></div>
+    <div class="stat"><b>15s&ndash;4h</b><span>Session length</span></div>
+    <div class="stat"><b>100</b><span>USDT minimum</span></div>
+    <div class="stat"><b class="g">5</b><span>Market types</span></div>
+  </div>
+</div>
+
+<section>
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="k">How it works</div>
+      <h2>Four steps from signup to your first trade</h2>
+      <p>Everything happens inside the app, and every number you see before you confirm is the number that applies.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><i>1</i><h3>Register</h3><p>Enter your full name and the UID of the member who invited you. You get your own OAT Trades UID straight away, and you sign back in with it any time.</p></div>
+      <div class="step"><i>2</i><h3>Fund your account</h3><p>Deposit USDT, BTC or ETH, or use Express Deposit to pay in your local currency. Minimum is 100 USDT. Every deposit is checked against its receipt before your balance is credited.</p></div>
+      <div class="step"><i>3</i><h3>Verify once</h3><p>Complete KYC with a valid ID and a photo of yourself. It is required once, before your first withdrawal, and it protects your account.</p></div>
+      <div class="step"><i>4</i><h3>Trade, then withdraw</h3><p>Choose a market, a direction and a session from 15 seconds to 4 hours. Payouts run from 20% to 86% and are shown before you confirm. Withdraw free to crypto or your bank.</p></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="k">The markets</div>
+      <h2>Five markets, one wallet</h2>
+      <p>Forex pairs, company stocks, ETFs, global indices, commodities and crypto. Search any name or swipe through the list and tap what you want.</p>
+    </div>
+    <div class="markets">
+      <div class="chip"><b>Forex</b> &middot; 25 pairs</div>
+      <div class="chip"><b>Stocks</b> &middot; 33 companies</div>
+      <div class="chip"><b>ETFs</b> &middot; 13 funds</div>
+      <div class="chip"><b>Indices</b> &middot; 7 markets</div>
+      <div class="chip"><b>Commodities</b> &middot; 12 markets</div>
+      <div class="chip"><b>Crypto</b> &middot; BTC, ETH, SOL</div>
+      <div class="chip">EUR/USD</div>
+      <div class="chip">GBP/USD</div>
+      <div class="chip">GBP/CAD</div>
+      <div class="chip">USD/CHF</div>
+      <div class="chip">EUR/GBP</div>
+      <div class="chip">SMARTY</div>
+      <div class="chip">AI Index</div>
+      <div class="chip">Coffee</div>
+      <div class="chip">Bitcoin</div>
+      <div class="chip">Ethereum</div>
+      <div class="chip">Solana</div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="split">
+      <div class="card">
+        <h3><span class="dot"></span> Deposit the way that suits you</h3>
+        <p>Two ways in, both built for people who are not crypto experts.</p>
+        <ul class="tick">
+          <li><b>Crypto deposit:</b> send USDT, BTC or ETH and attach your receipt. It is credited after a quick review.</li>
+          <li><b>Express Deposit:</b> choose your country, type the amount in USDT, and the app shows the exact amount to pay in your own currency. The team sends the account details inside the app.</li>
+          <li>Live exchange rates for 160+ currencies, so your balance can be shown in the money you think in.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="dot"></span> Withdraw when you decide</h3>
+        <p>No countdown and no &ldquo;pending week&rdquo; holding your money.</p>
+        <ul class="tick">
+          <li>Withdraw to USDT, BTC or ETH, or straight to your bank account.</li>
+          <li>Free of platform fees. Any network or bank charge comes from the receiving side.</li>
+          <li>Every request is reviewed by a real person, and you are notified when it is approved.</li>
+          <li>KYC and one approved deposit are required before your first withdrawal.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="k">Inside the app</div>
+      <h2>Clean, fast, and built for a phone</h2>
+      <p>Live prices, one clear chart, your trades on record, and your numbers in the currency you choose.</p>
+    </div>
+    <div class="shots">
+      <figure><img src="img/screen-trade.jpg" alt="Trading screen" width="720" height="1612"><figcaption>Pick a market and a session</figcaption></figure>
+      <figure><img src="img/screen-crypto.jpg" alt="Crypto screen" width="720" height="1612"><figcaption>Crypto, with your own trade list</figcaption></figure>
+      <figure><img src="img/screen-ranks.jpg" alt="Rank list" width="720" height="1612"><figcaption>Live trader rankings</figcaption></figure>
+      <figure><img src="img/screen-deposit.jpg" alt="Deposit" width="720" height="1612"><figcaption>Deposit and withdraw in the app</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="split">
+      <div class="card">
+        <h3><span class="dot"></span> Why traders stay</h3>
+        <ul class="tick">
+          <li><b>You are never guessing.</b> The payout is fixed and on screen before you confirm, and every closed trade keeps a record of its entry price, exit price and time.</li>
+          <li><b>One position at a time.</b> The app will not let you stack trades you cannot follow.</li>
+          <li><b>Small can start.</b> From 100 USDT, so learning does not require a fortune.</li>
+          <li><b>Nothing is hidden.</b> Deposits, withdrawals, your trade history and support threads all live in the app.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3><span class="dot"></span> Support that answers</h3>
+        <p>A real support thread inside the app, not an email that disappears into a void.</p>
+        <ul class="tick">
+          <li>Message the team without leaving the app.</li>
+          <li>Deposit, withdrawal and KYC questions answered directly.</li>
+          <li>Every account action confirmed in writing.</li>
+        </ul>
+        <p style="margin-top:14px;font-size:13px">Not ready to register? Open the app in your browser, read the Terms &amp; Conditions, and look around first.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="risk">
+      <h3>Know the risk before you trade</h3>
+      <p>Trading short-term price movements is high risk. <b>A position that settles against you loses the whole amount you staked</b>, and repeated losses can take your balance to zero. Nothing in this app is a guarantee of profit or a promise of returns.</p>
+      <p>You must be 18 or older, you may hold one account, and you must register with the UID of the member who invited you. Deposits are reviewed against their receipt, and identity verification is required before your first withdrawal.</p>
+      <p style="margin-bottom:0">The full Terms &amp; Conditions (21 clauses, including the risk disclosure) are inside the app and can be read before you register, without an account. <a href="https://wallet-masters.onrender.com/oat-app/" style="color:var(--gold2);font-weight:700;text-decoration:underline">Read the Terms &amp; Conditions &rsaquo;</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="install" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="k">Install in one minute</div>
+      <h2>Getting the app on your phone</h2>
+      <p>Android installs in under a minute. The app loads the live platform, and when a new version is needed it offers it to you inside the app.</p>
+    </div>
+    <div class="card">
+      <ul class="install">
+        <li><b>Tap &ldquo;Download the App&rdquo;</b><span>Your browser saves the OAT Trades file: APK, version 11.03, 2.7 MB.</span></li>
+        <li><b>Open the downloaded file</b><span>Find it in your notifications or your Downloads folder.</span></li>
+        <li><b>Allow install from this source if asked</b><span>Android shows this for any app installed outside the Play Store. Tap Settings, allow, then go back and tap Install.</span></li>
+        <li><b>Open OAT Trades and register or sign in</b><span>You will need the UID of the member who invited you.</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head"><div class="k">Questions</div><h2>The things people ask first</h2></div>
+    <details><summary>How long does a position last?</summary><p>Anywhere from 15 seconds to 4 hours. You choose the length before you open it, and the position settles at the market price when that time is up.</p></details>
+    <details><summary>How much can I win or lose?</summary><p>Each market has a fixed payout between 20% and 86%, shown on screen before you confirm. If the price moves your way you receive that payout. If it moves against you, the amount you staked is lost in full.</p></details>
+    <details><summary>What is the smallest amount I can start with?</summary><p>The minimum deposit is 100 USDT, or the exact equivalent in BTC or ETH at the live rate. Express deposits show their own minimum before you send anything.</p></details>
+    <details><summary>Do I need to own crypto already?</summary><p>No. You can pay by bank transfer in your local currency using Express Deposit, and the app handles the conversion.</p></details>
+    <details><summary>How do withdrawals work?</summary><p>Request one in the app, choose crypto or bank transfer, and the team reviews and approves it. Identity verification and one approved deposit are required first. Withdrawals are free of platform fees.</p></details>
+    <details><summary>Can I use it on iPhone?</summary><p>Yes. Tap &ldquo;Open in browser&rdquo;. The full platform runs there, and you can add it to your home screen.</p></details>
+    <details><summary>Do I need an invite?</summary><p>Yes. OAT Trades grows by reference, so you register with the UID of the member who invited you. Ask them for it before you sign up.</p></details>
+    <details><summary>Will I have to download it again for updates?</summary><p>No. The app loads the live platform, so new markets and fixes appear on their own. When a new version is required, the app offers it to you in a pop-up and installs it for you.</p></details>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="final">
+      <h2>Start with what you have. Grow with what you learn.</h2>
+      <p>Download OAT Trades and open your first position in minutes.</p>
+      <div class="cta" style="justify-content:center">
+        <a class="btn btn-gold" href="https://github.com/bammifather-cmyk/wallet-masters/releases/download/oat-latest/app-release.apk">&#11015; Download for Android</a>
+        <a class="btn btn-ghost" href="https://wallet-masters.onrender.com/oat-app/">Open in browser</a>
+      </div>
+      <p class="small" style="text-align:center">Version 11.03 &middot; Android 6.0 and above &middot; 2.7 MB</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="fbrand"><img src="img/logo.png" alt="OAT Trades"> OAT Trades</div>
+    <div>Crypto &middot; Forex &middot; Stocks &middot; ETFs &middot; Indices &middot; Commodities</div>
+    <p class="fine">Trading involves risk, and you can lose the full amount you stake on a position. Past results, including anything shown on the leaderboard, do not guarantee future results. Only trade with money you can afford to put at risk, and never send funds to any account that was not given to you inside the OAT Trades app. You must be 18 or older.</p>
+  </div>
+</footer>
+</body>
+</html>
