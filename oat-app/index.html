@@ -5558,6 +5558,17 @@ function bxDraw(){
       _dh = Math.max(-_capA, Math.min(_capA, _dh)); _dl = Math.max(-_capA, Math.min(_capA, _dl));
       sm.hi += _dh; sm.lo += _dl;
       hi = sm.hi; lo = sm.lo;
+      // Bammi, 2026-12-21: on a 30 second trade on a fast market (GOLD) the dot still reached 0.6 percent from the edge and was
+      // outside the fitted range for 39 frames, because the 1.5 percent-per-frame smoothing cannot keep up with a price that moves
+      // that fast. This guarantee EXPANDS the range to include the dot, never shifts or shrinks it, so the dot is always inside the
+      // plot and the 16 percent padding below then keeps it clear of the edge. Expanding only means an existing edge never moves
+      // inward, so the line cannot jump, and the frame a trade opens is just another frame of the same glide.
+      if(bxLive){
+        const _m = (hi - lo) * 0.03;
+        if(bxLive + _m > hi) hi = bxLive + _m;
+        if(bxLive - _m < lo) lo = bxLive - _m;
+        sm.hi = hi; sm.lo = lo;   // store the expanded range, so the next frame eases from it and cannot oscillate
+      }
     }
   }
   // the same breathing room whether or not a deal is open, so the span cannot change the moment one opens
