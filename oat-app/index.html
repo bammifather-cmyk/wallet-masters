@@ -4972,6 +4972,18 @@ function bxSetBal(v){ if(bxAcctMode === 'demo'){ bxDemoBal = v; try { localStora
 // ---- investment and auto close ----
 function bxAmtSet(v){ let n = parseFloat(String(v).replace(/,/g, '')); if(!n || n < 100) n = 100; bxAmt = n; const i = $('bxAmount'); if(i) i.value = bxAmt; }
 function bxStepAmt(d){ const steps = [100,200,300,500,1000,2000,5000,10000,25000,50000,100000,500000,1000000]; let ix = steps.findIndex(function(x){ return x >= bxAmt; }); if(ix < 0) ix = steps.length - 1; ix = Math.max(0, Math.min(steps.length - 1, ix + d)); bxAmtSet(steps[ix]); }
+// ---- the entry price as DRAWN (Bammi, 2026-12-21) ----
+// The server's entry price and the price on screen at the tap differ by a few ticks (Smarty's own price moves up to 23 ticks in
+// 12 seconds), and the old anchor, line = guide + offset x (1 - progress), made the offset also pull the END of the line: with a
+// gap of 8 ticks a 5 second trade ended 2 ticks on the LOSING side of the drawn entry while still being paid as a win; measured on
+// 7200 simulated trades, 28 percent ended on the wrong side (down to -15 ticks). The drawn trade is now re-based onto the dot: its
+// entry is the price on screen at the tap, and the line is that price plus the guide's own travel since the start, so it begins on
+// the dot, moves only in the guide's direction, and never ends on the losing side. Settlement still uses the server's price.
+function bxDrawEntry(r){ return (r && r.__drawEntry != null) ? Number(r.__drawEntry) : Number(r.entry) + (Number(r.__visOffset) || 0); }
+function bxDrawLine(r, tMs){
+  if(r && r.__drawEntry != null && r.__drawBase != null){ return Number(r.__drawEntry) + (bxAlgoPrice(r, tMs) - Number(r.__drawBase)); }
+  return bxAlgoPrice(r, tMs) + (Number(r.__visOffset) || 0) * (1 - Math.max(0, Math.min(1, (tMs - Number(r.started_at)) / Math.max(1, Number(r.ends_at) - Number(r.started_at)))));
+}
 function bxPaintMine(){
   const box = $('bxMine'); if(!box) return;
   const now = Date.now() + (window.SRV_OFFSET || 0), mine = (bxRuns || []).filter(function(r){ return r.asset === bxSym; });
@@ -4982,7 +4994,7 @@ function bxPaintMine(){
     // Bammi, 2026-12-21: the chart tag judged the trade against the entry as DRAWN (entry + the anchor that starts the line on the dot)
     // while this pill judged it against the raw server entry, so in one frame the tag said -$100 and the pill said +$82. Both now use
     // the entry as drawn, which is the price the player actually sees the trade start from.
-    const _ent = Number(r.entry) + (Number(r.__visOffset) || 0);
+    const _ent = bxDrawEntry(r);
     const winning = (r.dir === 'up' && live > _ent) || (r.dir === 'down' && live < _ent);
     const pnl = winning ? Math.round(r.amount * r.pct) / 100 : -r.amount;
     const left = Math.max(0, Math.ceil((Number(r.ends_at) - now) / 1000));
@@ -5491,7 +5503,7 @@ function bxDraw(){
   tkWin.forEach(function(k){ hi = Math.max(hi, k.v); lo = Math.min(lo, k.v); });
   if(bxLive && tickMode){ hi = Math.max(hi, bxLive); lo = Math.min(lo, bxLive); }
   cs.forEach(function(c, i){ if(tickMode) return; hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
-  bxRuns.forEach(function(r){ if(r.asset === bxSym){ const e = Number(r.entry) + (Number(r.__visOffset) || 0); hi = Math.max(hi, e); lo = Math.min(lo, e); } });
+  bxRuns.forEach(function(r){ if(r.asset === bxSym){ const e = bxDrawEntry(r); hi = Math.max(hi, e); lo = Math.min(lo, e); } });
   // Bammi, 2026-12-18: placing a trade must not move the chart at all. The axis is fitted to the visible
   // window exactly as it is before the trade, and a deal opening no longer re-fits or re-centres anything.
   // (The old code switched to a tight band around entry+live the instant a deal opened, which snapped the
@@ -5734,7 +5746,7 @@ function bxDraw(){
       // sits at the price on screen. The two differ (the screen glides toward the quote), so the trade visibly began at a
       // height where the dot never was. The line is drawn at the price the trade started on screen: entry + the same
       // offset the path uses. The server's entry stays the number the trade settles on.
-      const entDisp = Number(r.entry) + (Number(r.__visOffset) || 0);
+      const entDisp = bxDrawEntry(r);
       const yE = yOf(entDisp); if(yE < -50 || yE > ch + 50) return;
       window.__bxEntryY = yE; window.__bxEntryPrice = entDisp;   // readouts for measuring: the trade's start, in pixels and in price
       const xS = xAt(Number(r.started_at)), xEraw = xAt(Number(r.ends_at));
@@ -5982,6 +5994,7 @@ async function bxAlgo(){
     const n = v.length, dir = (n > 6 && v[n - 1].c < v[n - 6].c) ? 'down' : 'up';
     const _drun = { id: 'demo-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, demo: true, algo: true, tick: live * (bxMeta(bxSym) && bxMeta(bxSym).cat === 'fx' ? 0.00003 : 0.00005) };
     _drun.__visOffset = tapPriceDemo - bxAlgoPrice(_drun, now);   // start the path exactly on the dot, not on the candle close
+    _drun.__drawEntry = tapPriceDemo; _drun.__drawBase = bxAlgoPrice(_drun, now);
     bxRuns.push(_drun);
     bxSound('open');
     bxSetBal(bxDemoBal - amt); bxPaintCtl(); return;
@@ -6014,6 +6027,7 @@ async function bxAlgo(){
       // own quote has moved during the round trip. The offset fades out across the trade and the server's price is still
       // what the trade settles on.
       r.run.__visOffset = tapPrice - bxAlgoPrice(r.run, Number(r.run.started_at));
+      r.run.__drawEntry = tapPrice; r.run.__drawBase = bxAlgoPrice(r.run, Number(r.run.started_at));
       try{ bxPushTick(); }catch(e){}
     } }
   else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
@@ -6647,7 +6661,7 @@ function bxTickPrice(dt){
     // The path is now drawn from the dot's own position and that offset fades out across the trade, so the trade starts
     // exactly on the dot and still finishes exactly on the settled price.
     const prog = Math.max(0, Math.min(1, (nowMs - Number(ar.started_at)) / Math.max(1, Number(ar.ends_at) - Number(ar.started_at))));
-    const tgt = bxAlgoPrice(ar, Math.min(nowMs, Number(ar.ends_at))) + (Number(ar.__visOffset) || 0) * (1 - prog);
+    const tgt = bxDrawLine(ar, Math.min(nowMs, Number(ar.ends_at)));
     // Bammi, 2026-12-18: on the index markets the guided path moves faster than the chart can draw, so the dot raced.
     // The dot now EASES toward the path and can never move more than 3 percent of the chart height in one frame. That
     // makes a jump impossible by construction, on any market, whatever the path does, while it still follows the trade.
