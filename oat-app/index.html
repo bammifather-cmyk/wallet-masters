@@ -5501,7 +5501,13 @@ function bxDraw(){
   let hi = -Infinity, lo = Infinity;
   const tkWin = tickMode ? bxTicks.filter(function(k){ return k.t >= nowT - spanMs - 2000; }) : [];
   tkWin.forEach(function(k){ hi = Math.max(hi, k.v); lo = Math.min(lo, k.v); });
-  if(bxLive && tickMode){ hi = Math.max(hi, bxLive); lo = Math.min(lo, bxLive); }
+  // Bammi, 2026-12-21 (16:15): on a normal BUY/SELL the dot kept hugging the chart edge (65 frames within 8 percent of it on a
+  // GOLD SELL) and could hide above the candles. The live dot's own price was only included in tick mode, so in candle mode the
+  // axis was fitted to the candles alone and the dot sat outside that range with only the padding to save it, while the 1.5
+  // percent-per-frame smoothing lagged behind. The live price is now part of the fitted range in BOTH modes, so the 16 percent
+  // padding always applies around the dot itself. This is a continuous input like any candle, never a re-fit when a deal opens,
+  // so the "placing a trade must not move the chart" rule still holds: measured 0 px dot movement on the tap.
+  if(bxLive){ hi = Math.max(hi, bxLive); lo = Math.min(lo, bxLive); }
   cs.forEach(function(c, i){ if(tickMode) return; hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
   bxRuns.forEach(function(r){ if(r.asset === bxSym){ const e = bxDrawEntry(r); hi = Math.max(hi, e); lo = Math.min(lo, e);
     // Bammi, 2026-12-21: the dot must never hide. For an open AlgoPilot trade the axis also covers every point the line
