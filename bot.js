@@ -4585,6 +4585,12 @@ app.get('/api/oat-app/price', async (req, res) => {
       const ageMs = ts ? Math.max(0, Date.now() - ts) : 0;
       // a quote older than five minutes means that exchange is not trading right now (a slow OTC feed can be a couple of minutes behind)
       body = { success: true, symbol: sym, price: price, ts: ts, ageMs: ageMs, stale: ageMs > 300000, prevClose: Number(meta.previousClose) || 0 };
+      // Bammi, 2026-12-21 (recording 14:41): on a normal BUY/SELL the dot sat above the entry and the trade still lost. The dot was
+      // drawn from this quote (regularMarketPrice) while a trade is entered and settled on the one-minute candle close, two different
+      // numbers: measured up to 3.3 ticks apart (GOLD +3.3, GBPUSD -2.1, EURUSD +1.2) while a normal trade moves under 1 tick in
+      // 5 seconds, so the gap was larger than the whole trade. The price returned here is now the very number the server enters and
+      // settles on (oatLivePrice), so the dot, the entry and the result are one source. The quote's own age and stale flag are kept.
+      try { const sp = Number(await oatLivePrice(sym)); if (sp > 0 && !body.stale) body.price = sp; } catch (e) {}
     }
     _liveQuote.set(sym, { at: Date.now(), body: body });
     res.json(body);

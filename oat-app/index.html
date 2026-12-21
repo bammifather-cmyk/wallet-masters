@@ -6685,8 +6685,14 @@ function bxTickPrice(dt){
   // left the line frozen in between and it read as a straight line. The screen now GLIDES toward each real quote
   // over about twelve seconds, so the line moves continuously and is always between the last two real prices. The
   // random shimmer is gone: with the glide it is no longer needed, and it only added noise.
+  // Bammi, 2026-12-21 (recording 14:41): on a normal 5 or 15 second trade the dot crawled toward each new price over twelve seconds,
+  // so a price that had already changed (and that the trade would be judged on) was still on its way when the trade closed, and the
+  // line looked flat or even pointed the wrong way. While one of MY normal trades is open the dot now follows the price within about
+  // a second, so what is drawn is what the trade is being judged on. The server's price is unchanged; only how fast the dot follows it.
   const gap = bxLiveTarget - bxLive;
-  bxLive += gap * Math.min(1, dt / (bxGlideTau || 12));
+  const _myOpen = (bxRuns || []).some(function(r){ return r.asset === bxSym && !r.algo && !r.tmp; });
+  const _tau = _myOpen ? Math.min(bxGlideTau || 12, 0.9) : (bxGlideTau || 12);
+  bxLive += gap * Math.min(1, dt / _tau);
 }
 // ─── Keep the page on the newest build (Bammi, 2026-12-21) ───────────────────────────────────────────────────────────
 // An Android WebView that stays alive keeps running the page it loaded, so a fix deployed minutes ago did not reach his phone
