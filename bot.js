@@ -3541,6 +3541,22 @@ async function oatLivePrice(sym) {
   if (p > 0) _livePriceCache.set(k, { ts: Date.now(), p: p });
   return p;
 }
+// Bammi, 2026-12-21 (recording 10:54): when a trade closed, the win sound and the balance came late. Part of that wait is
+// the server fetching a fresh price from the market feed at the exact moment of settlement (0.1 to 0.5 s) before it can
+// answer. While any trade is open, its asset's price is now refreshed every 600 ms in the background, so the settle finds
+// a price younger than the 700 ms freshness rule and replies at once. The freshness rule itself is unchanged, so the price
+// a trade settles on is never older than before; only the waiting is removed.
+const _warmAssets = new Map();            // asset -> last time a trade on it was seen open
+function oatWarmNote(sym) { if (sym) _warmAssets.set(String(sym).toUpperCase(), Date.now()); }
+setInterval(function () {
+  const now = Date.now();
+  _warmAssets.forEach(function (seen, sym) {
+    if (now - seen > 6 * 3600 * 1000) { _warmAssets.delete(sym); return; }
+    const hit = _livePriceCache.get(sym);
+    if (!hit || now - hit.ts > 550) { oatLivePrice(sym).catch(function () {}); }
+  });
+}, 600);
+
 async function oatPosGet(uid) {
   const { data } = await getSupabase().from('app_settings').select('value').eq('key', 'oat_pos_' + uid).maybeSingle();
   try { return data && data.value ? JSON.parse(data.value) : null; } catch (e) { return null; }
@@ -3813,6 +3829,7 @@ app.get('/api/oat-app/bin', async (req, res) => {
     const u = await oatAppFindUser(String(req.query.uid || ''));
     if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
     const st = await binGet(u.uid);
+    try { (st.runs || []).forEach(function (r) { oatWarmNote(r.asset); }); } catch (e) {}
     res.json({ success: true, runs: st.runs, run: st.run, durations: Object.keys(BIN_DURATIONS).map(function (k) { return { key: k, sec: BIN_DURATIONS[k] }; }),
       min: BIN_MIN, minSec: BIN_MIN_SEC, maxSec: BIN_MAX_SEC, maxOpen: BIN_MAX_OPEN, payoutPct: BIN_PAYOUT_PCT, now: Date.now() });
   } catch (e) { console.error('[BIN] get:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
@@ -4035,6 +4052,7 @@ app.post('/api/oat-app/bin', async (req, res) => {
       const won = await binSwap(u.uid, st.id, st.raw, { runs: st.runs.concat([run]) });
       if (!won) return res.status(400).json({ success: false, error: 'Please try again.' });
       await supa.from('oat_app_users').update({ balance: Number(u.balance) - amt }).eq('uid', u.uid);
+      try { oatWarmNote(sym); } catch (e) {}
       return res.json({ success: true, run: run, runs: st.runs.concat([run]), now: now, balance: Number(u.balance) - amt });
     }
 

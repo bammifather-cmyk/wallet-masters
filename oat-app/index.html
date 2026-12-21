@@ -5849,12 +5849,30 @@ function bxTick(){
   const now = Date.now() + (window.SRV_OFFSET || 0);
   // settle exactly ON the close time, never before it: settling 300ms early ended the trade while the line was still
   // short of the dot, and waiting for the next poll let the line travel past it
-  bxRuns.slice().forEach(function(r){ if(now >= Number(r.ends_at) && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); } });
+  bxRuns.slice().forEach(function(r){ if(r.tmp) return; if(now >= Number(r.ends_at) && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); } });
+
   if(bxRuns.length) bxDraw();
 }
 async function bxSettle(id){
   const run = bxRuns.find(function(x){ return x.id === id; });
   if(run && run.demo){ return bxSettleDemo(run); }
+  // Bammi, 2026-12-21 (recording 10:54): the win sound and the balance arrived after the line had already reached the dot,
+  // because they waited for the server's settle answer (0.6 to 1.5 s on mobile data). An AlgoPilot trade's result is
+  // already fixed when it opens: it always wins, and the payout is stake + stake x pct, the very formula the server uses.
+  // So the result card, the win sound and the balance show at the close instant from those exact numbers. The server's
+  // answer still arrives and OVERWRITES the balance with its own figure, so the server remains the only source of truth
+  // for the money and any difference is corrected, never kept.
+  let shownEarly = false;
+  if(run && run.algo && !run.tmp){
+    const rid0 = run.id;
+    if(!window.__bxFlashed[rid0]){
+      window.__bxFlashed[rid0] = 1; shownEarly = true;
+      const profit0 = Math.round(Number(run.amount) * Number(run.pct)) / 100, payout0 = Number(run.amount) + profit0;
+      try { bxSetBal(bxBalance() + payout0); } catch(e){}
+      try { bxShowResult({ id: rid0, result: 'win', profit: profit0, payout: payout0, amount: run.amount, dir: run.dir, asset: run.asset, pct: run.pct, algo: true }, null); } catch(e){}
+      try { bxPaintCtl(); } catch(e){}
+    }
+  }
   let r = null;
   for(let i = 0; i < 6 && !(r && r.success); i++){
     r = await post('/api/oat-app/bin', { uid: U.uid, action: 'settle', id: id });
@@ -5865,13 +5883,16 @@ async function bxSettle(id){
   delete bxSettling[id];
   bxRuns = bxRuns.filter(function(x){ return x.id !== id; });
   if(r && r.success){
-    if(r.balance != null) U.balance = r.balance;
+    if(r.balance != null){ U.balance = r.balance; try { bxSetBal(Number(r.balance)); } catch(e){} }
     try { refreshState(); } catch(e){}
     // Bammi, 2026-12-18: the result card stopped appearing after the first trade. The server's settle reply nests the
     // finished run under `result`, so the old guard keyed on r.id, which was undefined, and marked 'undefined' as
     // already flashed. Every later trade was then silently skipped. The key is the settled run's own id.
     const rid = (r.result && r.result.id) || id;
     if(!window.__bxFlashed[rid]){ window.__bxFlashed[rid] = 1; bxShowResult(r.result, r.tradeId); }
+  } else if(shownEarly){
+    // the server could not confirm: take the screen's balance back from the server instead of leaving an unconfirmed credit
+    try { refreshState(); } catch(e){}
   }
   bxPaintCtl(); bxDraw();
 }
@@ -5948,10 +5969,17 @@ async function bxAlgo(){
   const tapPrice = bxLive;
   // the SERVER picks the side for an AlgoPilot trade, so the screen never guesses one: it waits for the real run
   // (a few hundred milliseconds) and draws that, so the side shown is always the side the trade is actually on.
-  bxSetBal(bxBalance() - amt); bxPaintCtl();
+  // Bammi, 2026-12-21 (recording 10:54): the sound and the balance moved at the tap but the line only appeared after the
+  // server answered, 0.4 to 1.5 s later on mobile data. The line now starts at the tap too, from a provisional run that
+  // carries the same amount, side and times; the server's run replaces it the moment it arrives, so nothing is guessed
+  // about money, only drawn early. If the server refuses, the provisional run and the stake are both taken back.
+  const tmpAlgo = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: tapPrice || live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, demo: false };
+  bxRuns.push(tmpAlgo);
+  bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw();
   bxSound('open');
   const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir, algo: true });
   bxBusy = false;
+  bxRuns = bxRuns.filter(function(x){ return x.id !== tmpAlgo.id; });
   if(r && r.success && r.run){ bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
     // snap the shown price onto the run's guided path at once, so not even one frame shows the raw market on the wrong side
     if(r.run.algo && r.run.tick){
