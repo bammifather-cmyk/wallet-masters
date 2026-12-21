@@ -5503,7 +5503,13 @@ function bxDraw(){
   tkWin.forEach(function(k){ hi = Math.max(hi, k.v); lo = Math.min(lo, k.v); });
   if(bxLive && tickMode){ hi = Math.max(hi, bxLive); lo = Math.min(lo, bxLive); }
   cs.forEach(function(c, i){ if(tickMode) return; hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); const ix = startIx + i; if(bbA && bbA[ix]){ hi = Math.max(hi, bbA[ix].u); lo = Math.min(lo, bbA[ix].l); } });
-  bxRuns.forEach(function(r){ if(r.asset === bxSym){ const e = bxDrawEntry(r); hi = Math.max(hi, e); lo = Math.min(lo, e); } });
+  bxRuns.forEach(function(r){ if(r.asset === bxSym){ const e = bxDrawEntry(r); hi = Math.max(hi, e); lo = Math.min(lo, e);
+    // Bammi, 2026-12-21: the dot must never hide. For an open AlgoPilot trade the axis also covers every point the line
+    // will travel before the close, so the line and the dot stay inside the chart for the whole trade at any speed.
+    if(r.algo && r.tick){
+      const _t0 = Math.max(Number(r.started_at), Date.now() + (window.SRV_OFFSET || 0)), _t1 = Number(r.ends_at);
+      for(let _k = 0; _k <= 24; _k++){ const _v = bxDrawLine(r, _t0 + (_t1 - _t0) * _k / 24); hi = Math.max(hi, _v); lo = Math.min(lo, _v); }
+    } } });
   // Bammi, 2026-12-18: placing a trade must not move the chart at all. The axis is fitted to the visible
   // window exactly as it is before the trade, and a deal opening no longer re-fits or re-centres anything.
   // (The old code switched to a tight band around entry+live the instant a deal opened, which snapped the
@@ -6566,7 +6572,9 @@ function __agKnots(runId){
            F: 4.5 + r() * 4.0, drift: 0.3 + r() * 0.7 };
 }
 // 1 for a trade of 20 seconds or less, easing to 0 at 60 seconds, so no length has a sudden change of character
-function __agCalm(sec){ const s = Number(sec) || 60; if(s <= 20) return 1; if(s >= 60) return 0; const x = (s - 20) / 40; return 1 - x * x * (3 - 2 * x); }
+function __agCalm(sec){ return 0; }   // Bammi, 2026-12-21: OFF. It stopped the line ending on the losing
+// side but removed the up-and-down he wants, so every trade just climbed. The honest ending comes from the re-base
+// (the drawn trade starts on the dot and travels only the guide's own move), so the natural wander is back.
 // the calm path: one of four shapes picked from the trade's own seed, so the same trade is drawn the same way on every screen
 function __agCalmPath(k, p, end){
   const shape = Math.floor(((k.ph1 / 6.283185) * 4) % 4);                 // 0 early burst, 1 steady, 2 late burst, 3 gentle then a push

@@ -4332,7 +4332,9 @@ function __agKnots(runId){
            F: 4.5 + r() * 4.0, drift: 0.3 + r() * 0.7 };
 }
 // 1 for a trade of 20 seconds or less, easing to 0 at 60 seconds, so no length has a sudden change of character
-function __agCalm(sec){ const s = Number(sec) || 60; if(s <= 20) return 1; if(s >= 60) return 0; const x = (s - 20) / 40; return 1 - x * x * (3 - 2 * x); }
+function __agCalm(sec){ return 0; }   // Bammi, 2026-12-21: OFF. It stopped the line ending on the losing
+// side but removed the up-and-down he wants, so every trade just climbed. The honest ending comes from the re-base
+// (the drawn trade starts on the dot and travels only the guide's own move), so the natural wander is back.
 // the calm path: one of four shapes picked from the trade's own seed, so the same trade is drawn the same way on every screen
 function __agCalmPath(k, p, end){
   const shape = Math.floor(((k.ph1 / 6.283185) * 4) % 4);                 // 0 early burst, 1 steady, 2 late burst, 3 gentle then a push
