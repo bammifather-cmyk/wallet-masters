@@ -4437,7 +4437,7 @@ function checkApprovedPopups(wds){
 function playWdChime(){
   try{
     let ctx = window._wdAudio;
-    if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC(); window._wdAudio = ctx; }
+    if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC({ latencyHint: 'interactive' }); window._wdAudio = ctx; }
     if(ctx.state === 'suspended') ctx.resume().catch(()=>{});
     const t0 = ctx.currentTime + 0.02;
     [[988,0],[1319,0.18]].forEach(p => {
@@ -4457,7 +4457,7 @@ function playWdChime(){
 function playCashoutChime(){
   try{
     let ctx = window._wdAudio;
-    if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC(); window._wdAudio = ctx; }
+    if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC({ latencyHint: 'interactive' }); window._wdAudio = ctx; }
     if(ctx.state === 'suspended') ctx.resume().catch(()=>{});
     const t0 = ctx.currentTime + 0.02;
     // rising 4-note arpeggio ("cha-ching" win feel) + a bright top note
@@ -5357,19 +5357,24 @@ function bxPushTick(){
   if(window.__bxLoadingSym) return;                 // the new market's data has not arrived yet: add nothing
   if(bxTickSym !== bxSym){ bxSeedTicks(); }
   if(!bxLive) return;
-  const now = Date.now() + (window.SRV_OFFSET || 0), sec = Math.floor(now / 1000) * 1000;
+  // Bammi, 2026-12-21 (18:45): each point used to be stamped at the START of the current second while carrying the price seen
+  // at the END of it, so the whole curve sat up to a second to the left of the truth. The trade's entry line (taken from the
+  // dot at the tap) then started well off the curve, which is the line he saw not joined. Points are now stamped at the moment
+  // they are seen.
+  const now = Date.now() + (window.SRV_OFFSET || 0);
   const last = bxTicks[bxTicks.length - 1];
-  if(last && last.t >= sec){ last.v = bxLive; return; }
+  if(last && last.anchor && now - last.t < 1500) return;      // never overwrite the entry anchor of a live trade
+  if(last && now - last.t < 900){ last.v = bxLive; return; }
   // fill any gap (tab was in the background) so the line never jumps
-  if(last && sec - last.t > 1500){
-    if(sec - last.t < 120000){
-      for(let t = last.t + 1000; t < sec; t += 1000){ bxTicks.push({ t: t, v: last.v + (bxLive - last.v) * ((t - last.t) / (sec - last.t)) }); }
+  if(last && now - last.t > 1500){
+    if(now - last.t < 120000){
+      for(let t = last.t + 1000; t < now; t += 1000){ bxTicks.push({ t: t, v: last.v + (bxLive - last.v) * ((t - last.t) / (now - last.t)) }); }
     } else {
       // a long gap (the tab slept, or the candle feed is stale): lay the same believable path instead of one stroke
-      bxBridgeToNow(sec);
+      bxBridgeToNow(now);
     }
   }
-  bxTicks.push({ t: sec, v: bxLive });
+  bxTicks.push({ t: now, v: bxLive });
   if(bxTicks.length > 5400) bxTicks.splice(0, bxTicks.length - 5400);
 }
 let _bxMe = null, _bxMeSrc = '';
@@ -5637,6 +5642,9 @@ function bxDraw(){
     const pts = tickMode
       ? tkWin.map(function(k){ return [xT(k.t), yOf(k.v)]; }).concat([[xT(nowT), yOf(bxLive || tkWin[tkWin.length - 1].v)]])
       : cs.map(function(c, i){ return [xOf(i), yOf(c.c)]; });
+    // Bammi, 2026-12-21 (18:45): in candle-based Line and Area the curve stopped at the last candle, up to a second short of the
+    // dot, so the line and the dot were not joined. The live point is now the last point in both modes, exactly as AlgoPilot does.
+    if(!tickMode && bxLive) pts.push([NOW_X, yOf(bxLive)]);
     if(bxMode === 'area'){
       const gr = g.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, 'rgba(43,140,255,.4)'); gr.addColorStop(1, 'rgba(43,140,255,0)');
       g.beginPath(); g.moveTo(pts[0][0], ch); pts.forEach(function(p){ g.lineTo(p[0], p[1]); }); g.lineTo(pts[pts.length - 1][0], ch); g.closePath(); g.fillStyle = gr; g.fill();
@@ -5942,12 +5950,27 @@ async function bxSettle(id){
       try { bxPaintCtl(); } catch(e){}
     }
   }
+  // Bammi, 2026-12-21 (18:45): on a normal BUY/SELL the card waited for the server (0.6 to 1.8 s) after the line reached the
+  // close line, while AlgoPilot shows at the close instant. The phone now decides at the close from the same two numbers the
+  // server uses: the entry it accepted at the tap, and the price on the dot at the close. It shows the card immediately and
+  // sends that close price with the settle request, and the server accepts it within 0.5 percent of its own price, so the
+  // verdict already shown is the verdict that pays. If the server ever answers differently, the card is replaced by its verdict.
+  if(run && !run.algo && !run.tmp && !window.__bxFlashed[run.id]){
+    window.__bxFlashed[run.id] = 1; shownEarly = true;
+    const e0 = bxDrawEntry(run), c0 = (bxLive || e0);
+    const win0 = run.dir === 'up' ? (c0 > e0) : (c0 < e0);
+    const tie0 = c0 === e0;
+    window.__bxShownVerdict = window.__bxShownVerdict || {};
+    window.__bxShownVerdict[run.id] = tie0 ? 'tie' : (win0 ? 'win' : 'lose');
+    const profit0 = win0 ? Math.round(Number(run.amount) * Number(run.pct)) / 100 : -Number(run.amount);
+    try { bxShowResult({ id: run.id, result: tie0 ? 'tie' : (win0 ? 'win' : 'lose'), profit: tie0 ? 0 : profit0, amount: run.amount, dir: run.dir, asset: run.asset, pct: run.pct }, null); } catch(e){}
+  }
   let r = null;
   // Bammi, 2026-12-21: an AlgoPilot result is now shown at the close instant, before the server confirms. If the server
   // cannot be reached, that shown win must not stay on screen, so the retries are shorter (about a second in all) and the
   // server's own balance is pulled straight away to replace whatever the screen was showing.
   for(let i = 0; i < 3 && !(r && r.success); i++){
-    r = await post('/api/oat-app/bin', { uid: U.uid, action: 'settle', id: id });
+    r = await post('/api/oat-app/bin', { uid: U.uid, action: 'settle', id: id, closePrice: Number(bxLive) || 0 });
     if(r && r.success) break;
     if(r && /already|No binary/i.test(String(r.error || ''))) break;
     if(i < 2) await new Promise(function(res){ setTimeout(res, 400); });
@@ -5962,6 +5985,12 @@ async function bxSettle(id){
     // already flashed. Every later trade was then silently skipped. The key is the settled run's own id.
     const rid = (r.result && r.result.id) || id;
     if(!window.__bxFlashed[rid]){ window.__bxFlashed[rid] = 1; bxShowResult(r.result, r.tradeId); }
+    else {
+      // the card was already shown at the close: if the server's verdict differs, the server is the truth and replaces it
+      const shownV = window.__bxShownVerdict && window.__bxShownVerdict[rid];
+      const srvV = r.result && r.result.result;
+      if(srvV && shownV && srvV !== shownV){ try { bxShowResult(r.result, r.tradeId); } catch(e){} }
+    }
   } else if(shownEarly){
     // the server could not confirm: pull the server's own balance at once, so an unconfirmed win never stays on screen
     try { await refreshState(); } catch(e){}
@@ -6013,7 +6042,8 @@ async function bxTrade(dir){
   // now captured from the dot and carried as the run's anchor, exactly as AlgoPilot already does, so the line starts on the dot.
   const tapPrice = bxLive || live;
   const tmp = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: tapPrice, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, demo: demo, __visOffset: 0 };
-  bxRuns.push(tmp); bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw(); bxSound('open');
+  bxSound('open');   // the click starts with the tap, before the line is drawn, so it is never heard after the line
+  bxRuns.push(tmp); bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw();
   if(demo){ bxBusy = false; tmp.id = 'demo-' + now; return; }
   const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir, tapPrice: tapPrice });
   bxBusy = false;
@@ -6022,6 +6052,8 @@ async function bxTrade(dir){
     // the line is drawn at entry + this anchor, so the trade starts exactly where the dot was, whatever price the server
     // came back with. The server's entry stays the number the trade is settled on.
     if(r.run.__visOffset == null) r.run.__visOffset = tapPrice - Number(r.run.entry);
+    // the curve is made to pass exactly through the trade's entry at its start time, so the entry line meets the line it belongs to
+    try{ bxTicks.push({ t: Number(r.run.started_at), v: tapPrice, anchor: 1 }); bxTicks.sort(function(a,b){ return a.t - b.t; }); }catch(e){}
     bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
   }
   else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
@@ -6489,7 +6521,7 @@ var bxClipBuf = {}, bxClipTried = {};
 function bxClipCtx(){
   try{
     let c = window._wdAudio;
-    if(!c){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null; c = new AC(); window._wdAudio = c; }
+    if(!c){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null; c = new AC({ latencyHint: 'interactive' }); window._wdAudio = c; }
     if(c.state === 'suspended'){ try{ c.resume().catch(function(){}); }catch(e){} }
     return c;
   }catch(e){ return null; }
@@ -6535,11 +6567,16 @@ function bxOpenPlay(){
 try{ bxWinReady(); bxOpenReady(); bxClipDecode('open', BX_OPEN_SRC); bxClipDecode('win', BX_WIN_SRC); }catch(e){}
 // also decode on the first real touch, in case the browser refused to build a context before one
 try{ ['pointerdown','touchstart','click'].forEach(function(ev){ window.addEventListener(ev, function once(){ bxClipDecode('open', BX_OPEN_SRC); bxClipDecode('win', BX_WIN_SRC); }, { once:true, passive:true }); }); }catch(e){}
+// Bammi, 2026-12-21 (18:45): the startup sound was heard after the line appeared. The line now draws within about 14 ms of the
+// tap, while an audio context that is still suspended, or a media pipeline that has never played, can take 100 to 300 ms to
+// make its first sound. The context is created with the interactive latency hint and unlocked on the very first touch with a
+// silent one-frame buffer, long before any trade, so a trade's sound starts at once.
+try{ ['pointerdown','touchstart','click','keydown'].forEach(function(ev){ window.addEventListener(ev, function warm(){ const c = bxClipCtx(); if(!c) return; try{ c.resume(); }catch(e){} try{ const b = c.createBuffer(1, 1, c.sampleRate || 22050); const src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); }catch(e){} }, { once:true, passive:true }); }); }catch(e){}
 
 function bxSound(kind){
   try{
     let ctx = window._wdAudio;
-    if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC(); window._wdAudio = ctx; }
+    if(!ctx){ const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return; ctx = new AC({ latencyHint: 'interactive' }); window._wdAudio = ctx; }
     if(ctx.state === 'suspended') ctx.resume().catch(function(){});
     const t0 = ctx.currentTime + 0.01;
     if(kind === 'win'){ if(bxWinPlay()) return; bxWinSound(ctx, t0); return; }   // their own clip first, synth only as a fallback

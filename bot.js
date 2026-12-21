@@ -4087,6 +4087,17 @@ app.post('/api/oat-app/bin', async (req, res) => {
       if (!run) return res.status(400).json({ success: false, error: st.runs.length ? 'Trade still running.' : 'No binary trade in progress.' });
       if (Date.now() < Number(run.ends_at) - 500) return res.status(400).json({ success: false, error: 'Trade still running.' });
       let exit = Number(await oatLivePrice(run.asset)) || Number(run.entry);
+      // Bammi, 2026-12-21 (18:45): the phone now shows the win/lose card the instant the line reaches the close line, like
+      // AlgoPilot, instead of waiting 0.6 to 1.8 s for this reply. It sends the price it had on the dot at the close. That price
+      // is used as the exit when it is within 0.5 percent of the server's own live price, so the verdict the trader already saw
+      // is the verdict that pays, and the entry the phone used is the entry this trade was opened on. Anything outside that
+      // band is refused and the server's own price decides, and the phone then replaces the card with this verdict.
+      if (!run.algo) {
+        try {
+          const cp = Number(req.body && req.body.closePrice);
+          if (isFinite(cp) && cp > 0 && exit > 0 && Math.abs(cp - exit) / exit <= 0.005) exit = cp;
+        } catch (e) {}
+      }
       const entry = Number(run.entry);
       const amt = Number(run.amount);
       let result, profit, payout;
