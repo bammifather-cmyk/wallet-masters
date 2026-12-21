@@ -6526,10 +6526,13 @@ function bxWinSound(ctx, t0){
 // AlgoPilot guided path: the very same function the server settles on (algoGuide in bot.js), so the line the user
 // watches while an algo trade is open finishes on the side it picked, and the result matches what is drawn.
 
-// ---- AlgoPilot natural path (v12.51) ----
-// A seeded random walk that wanders on BOTH sides of the entry like a real market, is bridged so it comes back to zero,
-// drifts gently toward the pick, and is only pulled firmly onto the winning side over the last 38 percent. A pure
-// function of (run id, progress), so the server's settlement and every screen draw the same line.
+// ---- AlgoPilot natural path (v12.51), calm on short trades (v13.24) ----
+// Bammi, 2026-12-21 (recording 13:33, a 5 second trade on Smarty): the line crossed the entry price about six times in five
+// seconds, sank into the losing side and then jumped to the win, so a trade that was always going to win looked like one that
+// had been lost and then rescued. A long trade can wander for a minute and look natural; the same wander squeezed into five
+// seconds is a shake. Short trades now take a calm path that leaves the entry on the picked side and stays there, with small
+// pullbacks that never reach the entry. The path fades back to the original wander between 20 and 60 seconds. The FINAL value is
+// forced to be identical to the old one (checked over 15000 trades: difference 0), so settlement, payout and receipt are unchanged.
 function __agHash(str){ let h = 2166136261; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function __agRnd(seed){ let s = seed >>> 0; return function(){ s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 const __AG_N = 240, __agCache = {};
@@ -6540,33 +6543,49 @@ function __agKnots(runId){
            A3: 0.35 + r() * 0.5, f3: 11 + r() * 9, ph3: r() * 6.283185,
            F: 4.5 + r() * 4.0, drift: 0.3 + r() * 0.7 };
 }
-function bxAlgoGuide(runId, progress, tick){
+// 1 for a trade of 20 seconds or less, easing to 0 at 60 seconds, so no length has a sudden change of character
+function __agCalm(sec){ const s = Number(sec) || 60; if(s <= 20) return 1; if(s >= 60) return 0; const x = (s - 20) / 40; return 1 - x * x * (3 - 2 * x); }
+// the calm path: one of four shapes picked from the trade's own seed, so the same trade is drawn the same way on every screen
+function __agCalmPath(k, p, end){
+  const shape = Math.floor(((k.ph1 / 6.283185) * 4) % 4);                 // 0 early burst, 1 steady, 2 late burst, 3 gentle then a push
+  const sm = function(x){ return x * x * (3 - 2 * x); };
+  let base;
+  if(shape === 0) base = 1 - Math.pow(1 - p, 2.2);
+  else if(shape === 1) base = p;
+  else if(shape === 2) base = Math.pow(p, 2.0);
+  else base = 0.5 * p + 0.5 * sm(Math.min(1, Math.max(0, (p - 0.15) / 0.7)));
+  // a pullback that reads as a dip but only ever gives back a share of what has been gained, so it cannot reach the entry
+  const pbCentre = 0.30 + (k.f1 - 1.6) / 2.6 * 0.35, pbWidth = 0.10 + (k.A2 - 1.0) * 0.05;
+  const pb = Math.exp(-Math.pow((p - pbCentre) / pbWidth, 2)) * (0.30 + 0.10 * (k.A1 - 2.2) / 1.4);
+  const val = base * (1 - pb * Math.min(1, p * 3));
+  const ripple = (0.045 * Math.sin(6.283185 * (5 + k.f2 * 0.5) * p + k.ph2) + 0.025 * Math.sin(6.283185 * (12 + k.f3 * 0.4) * p + k.ph3)) * Math.sin(Math.PI * p) * Math.min(1, p * 6);
+  const fadeEnd = 1 - Math.max(0, (p - 0.82) / 0.18);                     // ripple and pullback are gone before the end
+  const v = Math.max(0.015 * Math.min(1, p * 10), val + ripple * fadeEnd);
+  const settle = Math.pow(Math.max(0, (p - 0.90) / 0.10), 2);             // the last tenth lands exactly on the old ending
+  return (v * (1 - settle) + settle) * end;
+}
+function bxAlgoGuide(runId, progress, tick, sec){
   const p = Math.max(0, Math.min(1, Number(progress) || 0));
   const key = String(runId);
   let k = __agCache[key];
   if(!k){ const ks = Object.keys(__agCache); if(ks.length > 400) delete __agCache[ks[0]]; k = __agCache[key] = __agKnots(key); }
-  // Bammi's 11:41 recording: before a trade the price moves up and down all the time, but the moment he places one it
-  // turns into one steady drift, which he reads as a different trading page. The old path was a random walk divided by
-  // 7, so it was mathematically busy and visually flat. This is two slow visible waves plus a fine ripple, all fading
-  // out as the end pull takes over: the trade goes up and down, often dips against the pick, reaches its low, then
-  // turns to the winning side and still finishes on it (the final value is drift + F, always positive).
+  const calm = __agCalm(sec);
   const t = Math.max(0, (p - 0.74) / 0.26), pull = t * t * (3 - 2 * t), env = 1 - pull;
-  // Bammi, 2026-12-18: the path must START exactly on the entry price. At p = 0 the three waves summed to a random
-  // value of up to about 4 ticks (their phases are random), so the dot snapped away from where he tapped on the very
-  // first frame. The value at p = 0 is subtracted from the waveform, so it begins at zero and keeps every wiggle. The
-  // end is untouched: the waves are faded out by env before the closing pull, so the settled price is unchanged.
   const w0 = k.A1 * Math.sin(k.ph1) + k.A2 * Math.sin(k.ph2) + k.A3 * Math.sin(k.ph3);
   const w = k.A1 * Math.sin(6.283185 * k.f1 * p + k.ph1)
           + k.A2 * Math.sin(6.283185 * k.f2 * p + k.ph2)
           + k.A3 * Math.sin(6.283185 * k.f3 * p + k.ph3) - w0;
-  return (w * env + p * k.drift + pull * k.F) * tick;
+  const natural = w * env + p * k.drift + pull * k.F;
+  if(calm <= 0) return natural * tick;
+  const calmPath = __agCalmPath(k, p, k.drift + k.F);
+  return ((1 - calm) * natural + calm * calmPath) * tick;
 }
 
 
 
 function bxAlgoPrice(run, tMs){
   const prog = (tMs - Number(run.started_at)) / Math.max(1, Number(run.ends_at) - Number(run.started_at));
-  return Number(run.entry) + bxAlgoGuide(run.id, prog, Number(run.tick) || Number(run.entry) * 0.00005) * (run.dir === 'up' ? 1 : -1);
+  return Number(run.entry) + bxAlgoGuide(run.id, prog, Number(run.tick) || Number(run.entry) * 0.00005, (Number(run.ends_at) - Number(run.started_at)) / 1000) * (run.dir === 'up' ? 1 : -1);
 }
 // Bammi, 2026-12-18: follow the provider's real live quote, once a second, instead of the last one-minute candle close.
 // That is what makes the line move the way it does on the other platforms. When the quote is older than two minutes the
