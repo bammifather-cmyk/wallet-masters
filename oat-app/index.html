@@ -5888,11 +5888,14 @@ async function bxSettle(id){
     }
   }
   let r = null;
-  for(let i = 0; i < 6 && !(r && r.success); i++){
+  // Bammi, 2026-12-21: an AlgoPilot result is now shown at the close instant, before the server confirms. If the server
+  // cannot be reached, that shown win must not stay on screen, so the retries are shorter (about a second in all) and the
+  // server's own balance is pulled straight away to replace whatever the screen was showing.
+  for(let i = 0; i < 3 && !(r && r.success); i++){
     r = await post('/api/oat-app/bin', { uid: U.uid, action: 'settle', id: id });
     if(r && r.success) break;
     if(r && /already|No binary/i.test(String(r.error || ''))) break;
-    await new Promise(function(res){ setTimeout(res, 700); });
+    if(i < 2) await new Promise(function(res){ setTimeout(res, 400); });
   }
   delete bxSettling[id];
   bxRuns = bxRuns.filter(function(x){ return x.id !== id; });
@@ -5905,8 +5908,10 @@ async function bxSettle(id){
     const rid = (r.result && r.result.id) || id;
     if(!window.__bxFlashed[rid]){ window.__bxFlashed[rid] = 1; bxShowResult(r.result, r.tradeId); }
   } else if(shownEarly){
-    // the server could not confirm: take the screen's balance back from the server instead of leaving an unconfirmed credit
-    try { refreshState(); } catch(e){}
+    // the server could not confirm: pull the server's own balance at once, so an unconfirmed win never stays on screen
+    try { await refreshState(); } catch(e){}
+    try { if (U && U.balance != null) bxSetBal(Number(U.balance)); } catch(e){}
+    try { bxErr('Could not reach the server. Your trade will show once it reconnects.'); } catch(e){}
   }
   bxPaintCtl(); bxDraw();
 }
