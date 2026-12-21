@@ -5732,7 +5732,11 @@ function bxDraw(){
   // live price line, tag and the PULSING dot at the newest point, like Expert Option
   const live = view[view.length - 1].c, ly = yOf(live);
   const ownOpen = openMine.length ? openMine[0] : null;
-  const ownWin = ownOpen ? ((ownOpen.dir === 'up' && live > Number(ownOpen.entry)) || (ownOpen.dir === 'down' && live < Number(ownOpen.entry))) : null;
+  // Bammi, 2026-12-21: the band's colour judged the trade against the raw server entry while the tag beside it used the entry as
+  // DRAWN (the dot's price at the tap). With the two a few ticks apart the band could be green while the tag said -$100. Both now
+  // use bxDrawEntry, so the band, the tag, the pill and the line all tell the same story.
+  const _ownE = ownOpen ? bxDrawEntry(ownOpen) : 0;
+  const ownWin = ownOpen ? ((ownOpen.dir === 'up' && live > _ownE) || (ownOpen.dir === 'down' && live < _ownE)) : null;
   if(ly >= 0 && ly <= ch){
     // the live price line is ALWAYS blue; only the deal line carries a colour, so there is never a second coloured line
     g.strokeStyle = 'rgba(43,140,255,.95)';
