@@ -5363,8 +5363,9 @@ function bxPushTick(){
   // they are seen.
   const now = Date.now() + (window.SRV_OFFSET || 0);
   const last = bxTicks[bxTicks.length - 1];
-  if(last && last.anchor && now - last.t < 1500) return;      // never overwrite the entry anchor of a live trade
-  if(last && now - last.t < 900){ last.v = bxLive; return; }
+  // the entry anchor keeps its own value (that is what joins the entry line to the curve) but it never blocks a new point:
+  // after 900 ms a fresh point is added and the wander continues exactly as before
+  if(last && now - last.t < 900){ if(!last.anchor) last.v = bxLive; return; }
   // fill any gap (tab was in the background) so the line never jumps
   if(last && now - last.t > 1500){
     if(now - last.t < 120000){
