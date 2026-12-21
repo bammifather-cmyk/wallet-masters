@@ -5476,7 +5476,7 @@ function bxDraw(){
   // data). AlgoPilot never showed the gap because its card appears on the close frame itself. A trade that is still waiting for
   // its result is now drawn until that result arrives, so the line stays on the chart right up to the card. An AlgoPilot trade
   // is flashed at the close, so it is excluded here and behaves exactly as before.
-  const openMine = allMine.filter(function(r){ return nowT < Number(r.ends_at) || (bxSettling[r.id] && !window.__bxFlashed[r.id]); });
+  const openMine = allMine.filter(function(r){ return nowT < Number(r.ends_at) || (bxSettling[r.id] && !window.__bxFlashed[r.id] && nowT < Number(r.ends_at) + 8000); });
   const farEnd = allMine.reduce(function(m, r){ return Math.max(m, Number(r.ends_at)); }, 0);   // keeps the axis steady for the moment the deal leaves
   const aheadMs = Math.max(farEnd ? farEnd - nowT : 0, bxSelSecs() * 1000);
   const FUT = Math.max(0.10, Math.min(cs.length * 0.9, aheadMs / tfMs));   // candles of empty time ahead
