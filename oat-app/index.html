@@ -5962,13 +5962,13 @@ async function bxSettle(id){
     const win0 = run.dir === 'up' ? (c0 > e0) : (c0 < e0);
     const tie0 = c0 === e0;
     window.__bxShownVerdict = window.__bxShownVerdict || {};
-    window.__bxShownVerdict[run.id] = tie0 ? 'tie' : (win0 ? 'win' : 'lose');
+    window.__bxShownVerdict[run.id] = tie0 ? 'tie' : (win0 ? 'win' : 'lost');
     const profit0 = win0 ? Math.round(Number(run.amount) * Number(run.pct)) / 100 : -Number(run.amount);
     // the balance moves on the same frame as the card, exactly like AlgoPilot: the stake was taken at the tap, so a win returns
     // stake + profit and a loss returns nothing. The server's own figure overwrites this a moment later and stays the authority.
     if(win0){ try { bxSetBal(bxBalance() + Number(run.amount) + profit0); } catch(e){} }
     try { bxPaintCtl(); } catch(e){}
-    try { bxShowResult({ id: run.id, result: tie0 ? 'tie' : (win0 ? 'win' : 'lose'), profit: tie0 ? 0 : profit0, amount: run.amount, dir: run.dir, asset: run.asset, pct: run.pct }, null); } catch(e){}
+    try { bxShowResult({ id: run.id, result: tie0 ? 'tie' : (win0 ? 'win' : 'lost'), profit: tie0 ? 0 : profit0, amount: run.amount, dir: run.dir, asset: run.asset, pct: run.pct }, null); } catch(e){}
   }
   let r = null;
   // Bammi, 2026-12-21: an AlgoPilot result is now shown at the close instant, before the server confirms. If the server
@@ -5992,9 +5992,14 @@ async function bxSettle(id){
     if(!window.__bxFlashed[rid]){ window.__bxFlashed[rid] = 1; bxShowResult(r.result, r.tradeId); }
     else {
       // the card was already shown at the close: if the server's verdict differs, the server is the truth and replaces it
+      // Bammi, 2026-12-21 (19:24): the win/lose card popped TWICE on every losing normal trade. The server calls a loss
+      // 'lost' while the card that had just been shown called it 'lose', so this comparison saw a difference that was not
+      // there and popped the same card again about 300 ms later. Verdicts are now compared by meaning, and a real
+      // disagreement corrects the card that is already on screen instead of popping a second one.
+      const normV = function(v){ return v === 'lost' ? 'lose' : v; };
       const shownV = window.__bxShownVerdict && window.__bxShownVerdict[rid];
       const srvV = r.result && r.result.result;
-      if(srvV && shownV && srvV !== shownV){ try { bxShowResult(r.result, r.tradeId); } catch(e){} }
+      if(srvV && shownV && normV(srvV) !== normV(shownV)){ try { bxShowResult(r.result, r.tradeId, true); } catch(e){} }
     }
   } else if(shownEarly){
     // the server could not confirm: pull the server's own balance at once, so an unconfirmed win never stays on screen
@@ -6020,13 +6025,16 @@ async function bxSettleDemo(run){
   bxPaintCtl(); bxDraw();
 }
 window.__bxFlashed = window.__bxFlashed || {};
-function bxShowResult(res, tradeId){
+function bxShowResult(res, tradeId, quiet){
   const f = $('bxFlash'); if(!f) return;
   const w = res.result === 'win', t = res.result === 'tie';
-  f.className = 'bx-flash ' + (w ? 'w' : t ? 't' : 'l');
+  const wasShown = f.classList.contains('show');
+  const inPlace = !!quiet && wasShown;   // correcting a card that is already on screen: update it, never pop a second one
+  f.className = 'bx-flash ' + (w ? 'w' : t ? 't' : 'l') + (inPlace ? ' show' : '');
   $('bxFlashT').textContent = w ? '+$' + bxFmt(res.profit) : t ? 'TIE' : '-$' + bxFmt(Math.abs(res.profit));
   $('bxFlashS').textContent = (w ? 'You won' : t ? 'Stake returned' : 'You lost') + ' \u00B7 ' + bxLabel(res.asset) + ' ' + (res.dir === 'up' ? 'BUY' : 'SELL');
-  void f.offsetWidth; f.classList.add('show'); clearTimeout(bxFlashT); bxFlashT = setTimeout(function(){ f.classList.remove('show'); }, 2700);
+  if(!inPlace){ void f.offsetWidth; f.classList.add('show'); }
+  clearTimeout(bxFlashT); bxFlashT = setTimeout(function(){ f.classList.remove('show'); }, 2700);
   // Bammi: the purple 'Successfully cashed out' card does not belong on the binary side. Only the original deal flash shows.
   try { bxSound(w ? 'win' : (t ? 'tie' : 'lose')); } catch(e){}
 }
