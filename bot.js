@@ -75,6 +75,21 @@ app.use((req, res, next) => {
   }
   next();
 });
+// Bammi, 2026-12-21 (recording 13:55): a fix deployed at 13:45 was not on his phone at 13:55, because an open WebView keeps
+// running the page it already loaded; the no-store header only matters when the page is fetched again. The server now writes
+// the commit it is running into the app page it serves (window.__OAT_BUILD), and the page compares it with /api/version.
+const _oatBuildId = String(process.env.RENDER_GIT_COMMIT || '').slice(0, 12) || ('boot' + Date.now());
+app.use(function (req, res, next) {
+  if (req.method !== 'GET') return next();
+  if (!(req.path === '/oat-app' || req.path === '/oat-app/' || req.path === '/oat-app/index.html')) return next();
+  try {
+    const fs = require('fs');
+    let html = fs.readFileSync(path.join(__dirname, 'oat-app', 'index.html'), 'utf8');
+    html = html.replace('<head>', '<head><script>window.__OAT_BUILD=' + JSON.stringify(_oatBuildId) + ';</script>');
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    return res.send(html);
+  } catch (e) { return next(); }
+});
 app.use(express.static(path.join(__dirname, '.')));
 
 // ── OAT Trades download page (Bammi, 2026-11-17) ──────────────────────────────
@@ -5000,8 +5015,10 @@ async function getFxRates() {
   return _fxCache.data || FX_FALLBACK;
 }
 app.get('/api/version', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.json({
     success: true,
+    build: _oatBuildId,
     commit: process.env.RENDER_GIT_COMMIT || 'unknown',
     branch: process.env.RENDER_GIT_BRANCH || 'unknown',
     booted_at: new Date(Date.now() - Math.round(process.uptime() * 1000)).toISOString(),
