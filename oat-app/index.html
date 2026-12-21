@@ -5850,6 +5850,20 @@ function bxTick(){
   // settle exactly ON the close time, never before it: settling 300ms early ended the trade while the line was still
   // short of the dot, and waiting for the next poll let the line travel past it
   bxRuns.slice().forEach(function(r){ if(r.tmp) return; if(now >= Number(r.ends_at) && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); } });
+  // Bammi, 2026-12-21: this loop runs every 500 ms, so a close could be noticed up to half a second late, on top of the
+  // server round trip. Each open trade now gets a one-shot timer for its exact close moment, so settlement starts on the
+  // close instant and the only wait left is the server's own answer. The 500 ms loop stays as the safety net.
+  bxRuns.forEach(function(r){
+    if(r.tmp || r.demo || r.__closeTimer) return;
+    const left = Number(r.ends_at) - now;
+    if(left > 0 && left < 2000){
+      r.__closeTimer = setTimeout(function(){
+        r.__closeTimer = null;
+        const t = Date.now() + (window.SRV_OFFSET || 0);
+        if(t >= Number(r.ends_at) - 15 && !bxSettling[r.id]){ bxSettling[r.id] = true; bxSettle(r.id); }
+      }, Math.max(0, left));
+    }
+  });
 
   if(bxRuns.length) bxDraw();
 }
