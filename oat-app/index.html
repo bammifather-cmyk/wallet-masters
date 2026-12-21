@@ -5964,6 +5964,10 @@ async function bxSettle(id){
     window.__bxShownVerdict = window.__bxShownVerdict || {};
     window.__bxShownVerdict[run.id] = tie0 ? 'tie' : (win0 ? 'win' : 'lose');
     const profit0 = win0 ? Math.round(Number(run.amount) * Number(run.pct)) / 100 : -Number(run.amount);
+    // the balance moves on the same frame as the card, exactly like AlgoPilot: the stake was taken at the tap, so a win returns
+    // stake + profit and a loss returns nothing. The server's own figure overwrites this a moment later and stays the authority.
+    if(win0){ try { bxSetBal(bxBalance() + Number(run.amount) + profit0); } catch(e){} }
+    try { bxPaintCtl(); } catch(e){}
     try { bxShowResult({ id: run.id, result: tie0 ? 'tie' : (win0 ? 'win' : 'lose'), profit: tie0 ? 0 : profit0, amount: run.amount, dir: run.dir, asset: run.asset, pct: run.pct }, null); } catch(e){}
   }
   let r = null;
