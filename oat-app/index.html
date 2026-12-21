@@ -5451,6 +5451,7 @@ function bxAvatar(g, x, y, r, seed, ring){
   g.beginPath(); g.ellipse(x, y + r * 0.62, r * 0.62, r * 0.42, 0, Math.PI, 0); g.fill();
 }
 function bxDraw(){
+  window.__bxDrawAt = performance.now();   // measurement readout: stamps each frame, so a trade's last drawn frame can be timed
   const cv = $('bxChart'); const view = bxView(); if(!cv || !view.length) return;
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth || 360, H = cv.clientHeight || 360;
   if(cv.width !== Math.floor(W * dpr) || cv.height !== Math.floor(H * dpr)){ cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr); }
@@ -5469,7 +5470,13 @@ function bxDraw(){
   const allMine = (bxRuns || []).filter(function(r){ return r.asset === bxSym; });
   // a deal that has reached its close time is no longer drawn: it ends on the frame the line meets the dot, instead of
   // hanging on the chart while the settle request is in flight (Bammi: the trade must end where the line is)
-  const openMine = allMine.filter(function(r){ return nowT < Number(r.ends_at); });
+  // Bammi, 2026-12-21 (18:32): on a normal BUY/SELL the trade's line vanished the instant it reached the close line, then a
+  // fraction of a second later the win/lose card appeared. Cause: the chart drew a trade only while nowT was BEFORE its close
+  // time, so at the close the line was dropped, while the card has to wait for the server's answer (0.6 to 1.5 s on mobile
+  // data). AlgoPilot never showed the gap because its card appears on the close frame itself. A trade that is still waiting for
+  // its result is now drawn until that result arrives, so the line stays on the chart right up to the card. An AlgoPilot trade
+  // is flashed at the close, so it is excluded here and behaves exactly as before.
+  const openMine = allMine.filter(function(r){ return nowT < Number(r.ends_at) || (bxSettling[r.id] && !window.__bxFlashed[r.id]); });
   const farEnd = allMine.reduce(function(m, r){ return Math.max(m, Number(r.ends_at)); }, 0);   // keeps the axis steady for the moment the deal leaves
   const aheadMs = Math.max(farEnd ? farEnd - nowT : 0, bxSelSecs() * 1000);
   const FUT = Math.max(0.10, Math.min(cs.length * 0.9, aheadMs / tfMs));   // candles of empty time ahead
@@ -5775,6 +5782,7 @@ function bxDraw(){
       // offset the path uses. The server's entry stays the number the trade settles on.
       const entDisp = bxDrawEntry(r);
       const yE = yOf(entDisp); if(yE < -50 || yE > ch + 50) return;
+      window.__bxDealAt = window.__bxDrawAt || 0;   // measurement readout: the last frame in which a trade was actually drawn
       window.__bxEntryY = yE; window.__bxEntryPrice = entDisp;   // readouts for measuring: the trade's start, in pixels and in price
       const xS = xAt(Number(r.started_at)), xEraw = xAt(Number(r.ends_at));
       const xE = Math.min(xEraw, ORANGE_X);            // never past the orange line, whatever the zoom
