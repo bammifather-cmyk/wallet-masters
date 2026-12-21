@@ -4975,10 +4975,10 @@ function bxStepAmt(d){ const steps = [100,200,300,500,1000,2000,5000,10000,25000
 function bxPaintMine(){
   const box = $('bxMine'); if(!box) return;
   const now = Date.now() + (window.SRV_OFFSET || 0), mine = (bxRuns || []).filter(function(r){ return r.asset === bxSym; });
-  if(!mine.length){ box.classList.remove('on'); box.innerHTML = ''; return; }
+  if(!mine.length){ box.classList.remove('on'); if(box.__html !== ''){ box.__html = ''; box.innerHTML = ''; } return; }
   const v = bxView(), live = bxLive || (v.length ? v[v.length - 1].c : 0);
   box.classList.add('on');
-  box.innerHTML = mine.map(function(r){
+  const html = mine.map(function(r){
     // Bammi, 2026-12-21: the chart tag judged the trade against the entry as DRAWN (entry + the anchor that starts the line on the dot)
     // while this pill judged it against the raw server entry, so in one frame the tag said -$100 and the pill said +$82. Both now use
     // the entry as drawn, which is the price the player actually sees the trade start from.
@@ -4990,6 +4990,10 @@ function bxPaintMine(){
       + '<b>' + bxFmt(r.amount) + '</b><span class="' + (pnl >= 0 ? 'w' : 'l') + '">' + (pnl >= 0 ? '+' : '-') + '$' + bxFmt(Math.abs(pnl)) + '</span>'
       + '<span class="t">' + bxDurLabel(left).replace(/^00:/, '') + '</span></span>';
   }).join('');
+  // Bammi, 2026-12-21: this pill was repainted only in the first 60 ms of each second, so it lagged the chart tag (repainted every
+  // frame) by up to a second: on a 5 second trade the two disagreed for a fifth of the trade. It now repaints in the same frame as
+  // the tag, but only touches the page when what it shows has changed.
+  if(box.__html !== html){ box.__html = html; box.innerHTML = html; }
 }
 function bxPaintCtl(){ bxPaintMine();
   const t = $('bxDurTxt'); if(t) t.textContent = bxDurLabel(BX_DUR_STEPS[bxDurIx]);
@@ -6709,7 +6713,7 @@ function bxFrame(ts){
       if(r.algo && !r.demo && !window.__bxFlashed[r.id]){ window.__bxFlashed[r.id] = 1;
         try { bxShowResult({ result: 'win', profit: Math.round(r.amount * r.pct) / 100, asset: r.asset, dir: r.dir }); } catch(e){} }
       bxSettle(r.id); } }); })();
-  if(!bxTouch){ bxDraw(); if((Date.now() % 1000) < 60) bxPaintMine(); }
+  if(!bxTouch){ bxDraw(); bxPaintMine(); }
 }
 function bxStartLoop(){ if(!bxRaf) bxRaf = requestAnimationFrame(bxFrame); }
 function bxStopLoop(){ if(bxRaf){ cancelAnimationFrame(bxRaf); bxRaf = 0; } }
