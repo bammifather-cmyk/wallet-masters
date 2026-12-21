@@ -4053,9 +4053,17 @@ app.post('/api/oat-app/bin', async (req, res) => {
       if (!amt || amt < BIN_MIN) return res.status(400).json({ success: false, error: 'Minimum is ' + BIN_MIN + ' USDT.' });
       if (Number(u.balance) < amt) return res.status(400).json({ success: false, error: 'Insufficient balance.' });
       const sym = String(asset || 'BTC').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const entry = await oatLivePrice(sym);
+      let entry = await oatLivePrice(sym);
       if (!entry) return res.status(400).json({ success: false, error: 'Price unavailable, try again.' });
       const isAlgo = !!(req.body && req.body.algo);
+      // Bammi, 2026-12-21 (16:48): the phone shows the dot at the price it last received, and the server enters the trade on its
+      // own price, so the two could be a few ticks apart and the trade's line started away from the dot. The price the phone
+      // reports at the tap is now used as the entry, so the line, the entry and the result are one number. It is only accepted
+      // when it is within 0.5 percent of the server's own live price, so a tampered client can never choose its own entry.
+      try {
+        const tapIn = Number(req.body && req.body.tapPrice);
+        if (isFinite(tapIn) && tapIn > 0 && Math.abs(tapIn - Number(entry)) / Number(entry) <= 0.005) entry = tapIn;
+      } catch (e) {}
       // the algorithm chooses its own side from the last few real candles (momentum), the user never picks
       let dir = String(direction || 'up').toLowerCase() === 'down' ? 'down' : 'up';
       if (isAlgo) { try { const cc = await fetchCandles(sym, '1m', 12); if (cc && cc.length > 3) dir = cc[cc.length - 1].c >= cc[Math.max(0, cc.length - 6)].c ? 'up' : 'down'; } catch (e) {} }

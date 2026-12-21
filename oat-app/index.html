@@ -5993,13 +5993,25 @@ async function bxTrade(dir){
   if(bxRuns.length >= 5) return bxErr('You can have up to 5 open trades.');
   bxBusy = true;
   const now = Date.now() + (window.SRV_OFFSET || 0), v = bxView(), live = v.length ? v[v.length - 1].c : 0;
-  const tmp = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, demo: demo };
+  // Bammi, 2026-12-21 (16:48): on a normal BUY/SELL the line jumped the moment the trade was placed, and sometimes vanished
+  // mid-trade. Two causes, both here. (a) The provisional trade was drawn at the last CANDLE CLOSE while the dot sits at the
+  // gliding live price, so the first frame already started at a different height. (b) The server's run was pushed with no
+  // on-screen anchor, so the line was drawn at the server's entry price, which can be ticks away from the dot, and when that
+  // price fell more than 50px outside the plot bxDraw skipped the whole deal, which is the line disappearing. The tap price is
+  // now captured from the dot and carried as the run's anchor, exactly as AlgoPilot already does, so the line starts on the dot.
+  const tapPrice = bxLive || live;
+  const tmp = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: tapPrice, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, demo: demo, __visOffset: 0 };
   bxRuns.push(tmp); bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw(); bxSound('open');
   if(demo){ bxBusy = false; tmp.id = 'demo-' + now; return; }
-  const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir });
+  const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir, tapPrice: tapPrice });
   bxBusy = false;
   bxRuns = bxRuns.filter(function(x){ return x.id !== tmp.id; });
-  if(r && r.success && r.run){ bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance; }
+  if(r && r.success && r.run){
+    // the line is drawn at entry + this anchor, so the trade starts exactly where the dot was, whatever price the server
+    // came back with. The server's entry stays the number the trade is settled on.
+    if(r.run.__visOffset == null) r.run.__visOffset = tapPrice - Number(r.run.entry);
+    bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
+  }
   else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
   bxPaintCtl(); bxDraw();
 }
