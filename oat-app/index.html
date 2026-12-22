@@ -4729,49 +4729,74 @@ async function submitWithdraw(){
 
 /* ── traders (WM podium style) ── */
 
-async function loadTraders(period){
-  $('ttW').classList.toggle('active', period==='week');
-  $('ttM').classList.toggle('active', period==='month');
+let ttState = { period: 'week', offset: 0, total: 0 };
+function ccFlag(cc){
+  if(!cc || String(cc).length !== 2) return '';
+  const A = 0x1F1E6, up = String(cc).toUpperCase();
+  try { return String.fromCodePoint(A + up.charCodeAt(0) - 65, A + up.charCodeAt(1) - 65) + ' '; } catch(e){ return ''; }
+}
+async function loadTraders(period, more){
+  if(!more) ttState = { period: period || 'week', offset: 0, total: 0 };
+  const p = ttState.period;
+  $('ttW').classList.toggle('active', p==='week');
+  $('ttM').classList.toggle('active', p==='month');
   const pod=$('ttPodium'), list=$('ttList');
-  pod.innerHTML=''; list.innerHTML='<p class="copyhint" style="margin-top:14px">Loading top traders...</p>';
+  if(!more){ pod.innerHTML=''; list.innerHTML='<p class="copyhint" style="margin-top:14px">Loading top traders...</p>'; }
   let d;
   try{
     const ctl = new AbortController(); const to = setTimeout(function(){ ctl.abort(); }, 25000);
-    d = await fetch(API+'/api/oat-app/leaderboard?period='+period, {signal: ctl.signal}).then(function(r){ return r.json(); });
+    d = await fetch(API+'/api/oat-app/leaderboard?period='+p+'&limit=100&offset='+ttState.offset, {signal: ctl.signal}).then(function(r){ return r.json(); });
     clearTimeout(to);
   }catch(e){
-    list.innerHTML='<p class="copyhint" style="margin-top:14px">Could not load the rank list. Check your connection and <a href="#" onclick="loadTraders(\''+period+'\');return false" style="color:var(--gold2)">tap to retry</a>.</p>';
+    if(!more) list.innerHTML='<p class="copyhint" style="margin-top:14px">Could not load the rank list. Check your connection and <a href="#" onclick="loadTraders(\''+p+'\');return false" style="color:var(--accent)">try again</a>.</p>';
     return;
   }
   if(!d.leaderboard || !d.leaderboard.length){
-    pod.innerHTML=''; list.innerHTML='<p class="copyhint" style="margin-top:14px">No completed trades yet this '+period+'. Start an OAT trade to claim the top spot.</p>';
+    if(!more){ pod.innerHTML=''; list.innerHTML='<p class="copyhint" style="margin-top:14px">No completed trades yet this '+p+'. Start an OAT trade to claim the top spot.</p>'; }
     return;
   }
-  const trophySVG = function(s){ return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" style="display:block"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="rgba(245,158,11,.12)"/><path d="M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/></svg>'; };
-  const vBadge = function(t){ return t.verified ? '<svg width="12" height="12" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="11" fill="#1d4ed8"/><path d="M7 12.5l3.5 3.5L17 9.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''; };
+  ttState.offset += d.leaderboard.length;
+  ttState.total = d.total || ttState.offset;
+  const trophySVG = function(sz){ return '<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 24 24" fill="none" style="display:block"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'; };
+  const vBadge = function(t){ return t.verified ? '<svg width="12" height="12" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="11" fill="#1d4ed8"/><path d="M7 12.5l3.5 3.5L17 8.5" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''; };
   const nBadge = function(t){ return t.badge ? '<span class="name-badge '+(t.badge==='🏆'?'rank':'vip')+'">'+esc(t.badge)+'</span>' : ''; };
   const avaHTML = function(t){ return t.avatar
-    ? '<img src="'+(String(t.avatar).charAt(0)==='/' ? API+t.avatar : t.avatar)+'" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;border-radius:50%;object-fit:cover" onerror="this.remove()">'
+    ? '<img src="'+(String(t.avatar).charAt(0)==='/' ? API+t.avatar : t.avatar)+'" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;border-radius:50%;object-fit:cover" onerror="this.style.display=\'none\';this.parentNode.textContent=\''+esc((t.name||'T').charAt(0).toUpperCase())+'\';">'
     : '<span style="font-weight:800;color:#f0f4ff;font-size:16px">'+esc((t.name||'T').charAt(0).toUpperCase())+'</span>'; };
-  const top = d.leaderboard.slice(0,3);
-  const order = top.length>=3 ? [top[1],top[0],top[2]] : top;
-  pod.innerHTML = order.map(function(t){
-    const first = t.rank===1;
-    return '<div class="tt-card'+(first?' tt-first':'')+'">'+
-      (first?'<div class="tt-trophy">'+trophySVG(26)+'</div>':'')+
-      '<div class="tt-ava">'+avaHTML(t)+'</div>'+
-      '<div class="tt-name">'+esc(t.name)+'</div>'+
-      '<span class="tt-badge">'+vBadge(t)+nBadge(t)+'</span>'+
-      '<div class="tt-amt">'+fmtRank(t.amount)+'</div>'+
-      '<div class="tt-rank">#'+t.rank+(period==='week'?' this week':' this month')+'</div></div>';
-  }).join('');
-  const rest = d.leaderboard.slice(3);
-  list.innerHTML = rest.map(function(t){
-    return '<div class="tt-row"><div class="tt-ava">'+avaHTML(t)+'</div>'+
-    '<div style="flex:1;min-width:0"><div class="tt-name" style="font-size:13px">'+esc(t.name)+' '+vBadge(t)+nBadge(t)+'</div>'+
-    '<div style="font-size:11px;color:var(--muted);margin-top:2px">#'+t.rank+'</div></div>'+
-    '<div class="tt-amt" style="margin:0">'+fmtRank(t.amount)+'</div></div>';
-  }).join('');
+  const moreBtn = d.hasMore
+    ? '<div style="text-align:center;margin:16px 0 4px"><button onclick="loadTraders(null,true)" style="background:rgba(43,140,255,.14);border:1px solid rgba(43,140,255,.45);color:#8fc4ff;font-weight:700;font-size:12.5px;padding:10px 18px;border-radius:11px">Show more traders</button><div style="font-size:11px;color:var(--muted);margin-top:7px">'+ttState.offset+' of '+ttState.total+' traders</div></div>'
+    : '<div style="text-align:center;font-size:11px;color:var(--muted);margin:14px 0 4px">That is all '+ttState.total+' traders.</div>';
+  if(!more){
+    const top = d.leaderboard.slice(0,3);
+    const order = top.length>=3 ? [top[1],top[0],top[2]] : top;
+    pod.innerHTML = order.map(function(t){
+      const first = t.rank===1;
+      return '<div class="tt-card'+(first?' tt-first':'')+'">'+
+        (first?'<div class="tt-trophy">'+trophySVG(26)+'</div>':'')+
+        '<div class="tt-ava">'+avaHTML(t)+'</div>'+
+        '<div class="tt-name">'+ccFlag(t.cc)+esc(t.name)+'</div>'+
+        '<span class="tt-badge">'+vBadge(t)+nBadge(t)+'</span>'+
+        '<div class="tt-amt">'+fmtRank(t.amount)+'</div>'+
+        '<div class="tt-rank">#'+t.rank+(p==='week'?' this week':' this month')+'</div></div>';
+    }).join('');
+    const rest = d.leaderboard.slice(3);
+    list.innerHTML = rest.map(function(t){
+      return '<div class="tt-row"><div class="tt-ava">'+avaHTML(t)+'</div>'+
+      '<div style="flex:1;min-width:0"><div class="tt-name" style="font-size:13px">'+ccFlag(t.cc)+esc(t.name)+' '+vBadge(t)+nBadge(t)+'</div>'+
+      '<div style="font-size:11px;color:var(--muted);margin-top:2px">#'+t.rank+'</div></div>'+
+      '<div class="tt-amt" style="margin:0">'+fmtRank(t.amount)+'</div></div>';
+    }).join('') + moreBtn;
+  } else {
+    const old = list.querySelector('div[style*="text-align:center"]');
+    const html = d.leaderboard.map(function(t){
+      return '<div class="tt-row"><div class="tt-ava">'+avaHTML(t)+'</div>'+
+      '<div style="flex:1;min-width:0"><div class="tt-name" style="font-size:13px">'+ccFlag(t.cc)+esc(t.name)+' '+vBadge(t)+nBadge(t)+'</div>'+
+      '<div style="font-size:11px;color:var(--muted);margin-top:2px">#'+t.rank+'</div></div>'+
+      '<div class="tt-amt" style="margin:0">'+fmtRank(t.amount)+'</div></div>';
+    }).join('');
+    if(old) old.remove();
+    list.insertAdjacentHTML('beforeend', html + moreBtn);
+  }
 }
 
 /* ── support (WM style) ── */

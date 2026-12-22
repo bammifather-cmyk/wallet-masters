@@ -6,6 +6,9 @@
 require('dotenv').config();
 const TelegramBot = require('node-telegram-bot-api');
 const express     = require('express');
+// the fictional global trading community behind the Ranks board (Bammi, 2026-12-22)
+let SIM = null;
+try { SIM = require('./sim_traders'); } catch (e) { console.error('[OATAPP] sim traders not loaded:', e.message); }
 const cors        = require('cors');
 const path        = require('path');
 const crypto      = require('crypto');
@@ -5881,6 +5884,33 @@ app.get('/api/oat-app/lb-photo/:kind/:key', async (req, res) => {
   } catch (e) { res.status(500).end(); }
 });
 
+// Ranks profile pictures for the simulated community (Bammi, 2026-12-22): the phone asks
+// us, we fetch the free placeholder portrait once and keep it in memory, so a hundred
+// phones scrolling the board never hammer the photo libraries and every row always loads.
+const _simPhoto = new Map();
+app.get('/api/oat-app/sim-photo/:g/:n', async (req, res) => {
+  try {
+    if (!SIM) return res.status(404).end();
+    const g = req.params.g === 'w' ? 'w' : 'm';
+    const n = Math.max(0, Math.min(2000, parseInt(req.params.n, 10) || 0));
+    const key = g + ':' + n;
+    let hit = _simPhoto.get(key);
+    if (!hit) {
+      const pool = g === 'w' ? SIM.PHOTO_WOMEN : SIM.PHOTO_MEN;
+      const url = pool[n % pool.length];
+      const r = await fetch(url, { signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+      if (!r.ok) return res.status(404).end();
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!buf.length) return res.status(404).end();
+      hit = { buf: buf, type: r.headers.get('content-type') || 'image/jpeg' };
+      if (_simPhoto.size < 500) _simPhoto.set(key, hit);
+    }
+    res.set('Content-Type', hit.type);
+    res.set('Cache-Control', 'public, max-age=604800, immutable');
+    return res.send(hit.buf);
+  } catch (e) { return res.status(404).end(); }
+});
+
 app.get('/api/oat-app/leaderboard', async (req, res) => {
   try {
     const days = req.query.period === 'month' ? 30 : 7;
@@ -5947,8 +5977,37 @@ app.get('/api/oat-app/leaderboard', async (req, res) => {
     } catch (e) { console.error('[OATAPP] manual merge error:', e.message); }
     // Rank strictly by amount across curated + real traders (Bammi, 2026-09-24) - a manual
     // entry must never outrank a real trader with a higher profit just by being curated.
-    const merged = manualList.concat(leaderboard).sort((a, b) => b.amount - a.amount).slice(0, 60).map((x, i) => Object.assign({}, x, { rank: i + 1 }));
-    res.json({ success: true, period: days === 30 ? 'month' : 'week', leaderboard: merged });
+    // The global community (Bammi, 2026-12-22): 2,400 fictional traders from 43 countries, each
+    // with a profile picture, a balance that grows a little every day and a reshuffle every month.
+    // They rank on the profit they made inside this period, exactly like a real trader, so the
+    // board is a genuine mix and never the same names in the same order.
+    let simList = [];
+    if (SIM) {
+      try {
+        const nowSim = Date.now();
+        // one computation a minute: the whole board is stable across the podium and list
+        // fetches, and a thousand phones scrolling cost one pass, not a thousand
+        const ck = 'sim:' + days + ':' + Math.floor(nowSim / 60000);
+        if (!global.__oatSimCache) global.__oatSimCache = {};
+        if (global.__oatSimCache[ck]) simList = global.__oatSimCache[ck];
+        else simList = SIM.TRADERS.map(function (t) {
+          const periodProfit = Math.round(SIM.simPeriodProfit(t, days, nowSim) * 100) / 100;
+          const bal = SIM.simProfit(t, nowSim);
+          const bdg = oatBadge(bal);
+          return {
+            name: t.name, avatar: '/api/oat-app/sim-photo/' + t.photoKind + '/' + t.photoNo,
+            verified: true, amount: periodProfit, sim: true, cc: t.cc,
+            badge: bdg ? bdg.emoji : null, badgeLabel: bdg ? bdg.label : null
+          };
+        });
+        if (!global.__oatSimCache[ck]) global.__oatSimCache = { [ck]: simList };
+      } catch (e) { console.error('[OATAPP] sim merge error:', e.message); }
+    }
+    const all = manualList.concat(leaderboard).concat(simList).sort((a, b) => b.amount - a.amount);
+    const limit = Math.max(20, Math.min(500, parseInt(req.query.limit, 10) || 120));
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const merged = all.slice(offset, offset + limit).map((x, i) => Object.assign({}, x, { rank: offset + i + 1 }));
+    res.json({ success: true, period: days === 30 ? 'month' : 'week', total: all.length, offset: offset, hasMore: offset + merged.length < all.length, leaderboard: merged });
   } catch (e) { console.error('[OATAPP] leaderboard error:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
