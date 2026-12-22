@@ -5917,6 +5917,17 @@ async function warmSimPhotos(){
 }
 setTimeout(function () { warmSimPhotos().catch(function () {}); }, 8000);
 
+// the harvested portraits, served straight off disk
+app.get('/api/oat-app/sim-face/:file', (req, res) => {
+  const f = String(req.params.file || '');
+  if (!/^[mf]_(dark|medium|light)_\d{4}\.jpg$/.test(f)) return res.status(400).end();
+  const p = require('path').join(__dirname, 'sim_faces', f);
+  if (!require('fs').existsSync(p)) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=604800, immutable');
+  res.set('Content-Type', 'image/jpeg');
+  res.sendFile(p);
+});
+
 app.get('/api/oat-app/sim-photo/:g/:n', async (req, res) => {
   try {
     if (!SIM) return res.status(404).end();

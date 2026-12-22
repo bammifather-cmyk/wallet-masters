@@ -224,6 +224,21 @@ const TONE_OF_COUNTRY = {
   BR: 'medium', MX: 'medium', AR: 'light', CO: 'medium'
 };
 
+// ── the portrait set ───────────────────────────────────────────────────────────
+// 2,614 portraits generated one by one, each asked for as a man or a woman, then
+// measured the same way as before: the face is found, the cheek tone is read, and the
+// picture is filed as dark, medium or light. A trader's country picks the group and the
+// trader's gender picks the sex, so the face always belongs to the name.
+const FACE_DIR = require('path').join(__dirname, 'sim_faces');
+const FACE_POOL = {};
+try {
+  for (const f of require('fs').readdirSync(FACE_DIR)) {
+    const m = /^([mf])_(dark|medium|light)_(\d+)\.jpg$/.exec(f);
+    if (m) { const gk = m[1] === 'm' ? 'm' : 'w'; (FACE_POOL[gk + '_' + m[2]] = FACE_POOL[gk + '_' + m[2]] || []).push(f); }
+  }
+  Object.keys(FACE_POOL).forEach(k => FACE_POOL[k].sort());
+} catch (e) { /* no face folder: the board falls back to initials */ }
+
 // ── deterministic noise ───────────────────────────────────────────────────────
 function h(a, b, c){
   let x = (2166136261 ^ (a | 0)) >>> 0;
@@ -256,13 +271,14 @@ const TRADERS = [];
     const tier = tierR < 0.03 ? 0 : tierR < 0.15 ? 1 : tierR < 0.60 ? 2 : 3;
     const rate = [0.040 + h(i,5,1) * 0.015, 0.030 + h(i,5,1) * 0.010, 0.022 + h(i,5,1) * 0.008, 0.015 + h(i,5,1) * 0.007][tier];
     const base = 300 * Math.pow(400000 / 300, h(i, 17, 9));      // log-uniform 300 .. 400k
-    // the face follows the country and the gender, and faces are handed out in turn
+    // the face follows the country and the gender, and every trader gets his own
     const g = female ? 'w' : 'm';
     const tone = TONE_OF_COUNTRY[c[0]] || 'light';
-    const group = (TONE[g][tone] && TONE[g][tone].length) ? TONE[g][tone] : TONE[g].light;
-    const turn = (toneTurn[g + tone] = (toneTurn[g + tone] || 0));
-    toneTurn[g + tone] = turn + 1;
-    const photoNo = group[turn % group.length];
+    const key = g + '_' + tone;
+    const pool = (FACE_POOL[key] && FACE_POOL[key].length) ? FACE_POOL[key] : (FACE_POOL[g + '_light'] || []);
+    const turn = (toneTurn[key] = (toneTurn[key] || 0));
+    toneTurn[key] = turn + 1;
+    const faceFile = pool.length ? pool[turn % pool.length] : null;
     // every trader joined on a different day, between mid 2022 and last month
     const joinedMs = Date.UTC(2022, 5, 1) + Math.floor(h(i, 31, 4) * 1290) * 86400000;
     TRADERS.push({
@@ -271,9 +287,9 @@ const TRADERS = [];
       cc: c[0], country: c[1], region: c[2],
       female: female,
       tier: tier, rate: rate, base: base,
-      photo: (female ? PHOTO_WOMEN : PHOTO_MEN)[photoNo],
+      photo: faceFile ? ('/api/oat-app/sim-face/' + faceFile) : null,
       photoKind: g,
-      photoNo: photoNo,
+      photoNo: faceFile,
       tone: tone,
       joinedMs: joinedMs
     });
