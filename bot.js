@@ -6036,7 +6036,7 @@ app.get('/api/oat-app/leaderboard', async (req, res) => {
           const bdg = oatBadge(bal);
           const jn = SIM.simJoined(t);
           return {
-            name: t.name, avatar: '/api/oat-app/sim-photo/' + t.photoKind + '/' + t.photoNo,
+            name: t.name, avatar: t.photo,
             verified: true, amount: periodProfit, sim: true, cc: t.cc, country: t.country,
             since: jn.since, mo: jn.months,
             badge: bdg ? bdg.emoji : null, badgeLabel: bdg ? bdg.label : null
