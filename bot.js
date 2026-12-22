@@ -6023,9 +6023,11 @@ app.get('/api/oat-app/leaderboard', async (req, res) => {
           const periodProfit = Math.round(SIM.simPeriodProfit(t, days, nowSim) * 100) / 100;
           const bal = SIM.simProfit(t, nowSim);
           const bdg = oatBadge(bal);
+          const jn = SIM.simJoined(t);
           return {
             name: t.name, avatar: '/api/oat-app/sim-photo/' + t.photoKind + '/' + t.photoNo,
-            verified: true, amount: periodProfit, sim: true, cc: t.cc,
+            verified: true, amount: periodProfit, sim: true, cc: t.cc, country: t.country,
+            since: jn.since, mo: jn.months,
             badge: bdg ? bdg.emoji : null, badgeLabel: bdg ? bdg.label : null
           };
         });

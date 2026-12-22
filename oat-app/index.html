@@ -202,7 +202,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
 .tt-ava{width:46px;height:46px;margin:0 auto 8px;border-radius:50%;background:#0d1629;border:2px solid rgba(245,158,11,.4);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
 .tt-first .tt-ava{width:56px;height:56px;border-width:3px}
 .tt-name{font-size:11px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tt-amt{font-size:13px;font-weight:800;color:var(--gold);margin-top:3px}
+.tt-amt{font-size:13px;font-weight:800;color:#22c55e;margin-top:3px}
 .tt-rank{font-size:10px;color:#64748b;margin-top:3px}
 .tt-badge{margin-top:2px;display:block}
 .tt-row{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:10px 14px;margin:10px 16px 0}
@@ -4730,13 +4730,50 @@ async function submitWithdraw(){
 /* ── traders (WM podium style) ── */
 
 let ttState = { period: 'week', offset: 0, total: 0 };
+// tapping a trader opens who they are: their face, country, profit, the month they started
+// trading and how long they have been at it. Every trader joined on a different day.
+function ttKeep(t){ window.__ttRows = window.__ttRows || []; window.__ttRows.push(t); return window.__ttRows.length - 1; }
+function bxTraderSheet(t){
+  const old = document.getElementById('bxTS'); if(old) old.remove();
+  const months = Number(t.mo) || 0;
+  const exp = months >= 24 ? (Math.floor(months / 12) + ' years') : months >= 12 ? '1 year' : (months + ' month' + (months === 1 ? '' : 's'));
+  let since = '';
+  if(t.since){ const q = String(t.since).split('-'); const d = new Date(Date.UTC(Number(q[0]), Number(q[1]) - 1, 1)); since = d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }); }
+  const img = t.avatar
+    ? '<img src="' + (String(t.avatar).charAt(0) === '/' ? API + t.avatar : t.avatar) + '" style="width:64px;height:64px;border-radius:50%;object-fit:cover">'
+    : '<div style="width:64px;height:64px;border-radius:50%;background:#22314d;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px">' + esc((t.name || 'T').charAt(0)) + '</div>';
+  const d = document.createElement('div');
+  d.id = 'bxTS';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(3,7,15,.74);display:flex;align-items:center;justify-content:center;padding:18px';
+  d.innerHTML = '<div style="width:100%;max-width:340px;background:linear-gradient(160deg,#1b2740,#101a2c);border:1px solid #24334f;border-radius:20px;padding:22px 20px 18px;color:#e8eefc">'
+    + '<div style="display:flex;align-items:center;gap:14px">' + img
+    + '<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + ccFlag(t.cc) + esc(t.name) + '</div>'
+    + '<div style="font-size:12px;color:#93a4c2;margin-top:3px">' + (t.country ? esc(t.country) : '') + ' &middot; Rank #' + t.rank + '</div></div></div>'
+    + '<div style="margin-top:18px;padding:14px;border-radius:14px;background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.28)">'
+    + '<div style="font-size:11px;letter-spacing:.06em;color:#8fb59f;font-weight:700">PROFIT THIS ' + (ttState.period === 'month' ? 'MONTH' : 'WEEK') + '</div>'
+    + '<div style="font-size:24px;font-weight:800;color:#22c55e;margin-top:4px">+' + fmtRank(t.amount) + '</div></div>'
+    + '<div style="margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+    + '<div><div style="font-size:11px;color:#93a4c2">Trading since</div><div style="font-size:13.5px;font-weight:700;margin-top:2px">' + (since || '&mdash;') + '</div></div>'
+    + '<div><div style="font-size:11px;color:#93a4c2">Experience</div><div style="font-size:13.5px;font-weight:700;margin-top:2px">' + exp + '</div></div>'
+    + '</div>'
+    + '<button onclick="document.getElementById(\'bxTS\').remove()" style="margin-top:18px;width:100%;padding:12px;border-radius:12px;border:1px solid #2b3b58;background:#1d2b45;color:#dbe6fa;font-weight:700;font-size:13px">Close</button>'
+    + '</div>';
+  d.addEventListener('click', function(e){ if(e.target === d) d.remove(); });
+  document.body.appendChild(d);
+}
+document.addEventListener('click', function(e){
+  const el = e.target && e.target.closest ? e.target.closest('[data-tt]') : null;
+  if(!el) return;
+  const t = (window.__ttRows || [])[Number(el.getAttribute('data-tt'))];
+  if(t){ e.preventDefault(); bxTraderSheet(t); }
+});
 function ccFlag(cc){
   if(!cc || String(cc).length !== 2) return '';
   const A = 0x1F1E6, up = String(cc).toUpperCase();
   try { return String.fromCodePoint(A + up.charCodeAt(0) - 65, A + up.charCodeAt(1) - 65) + ' '; } catch(e){ return ''; }
 }
 async function loadTraders(period, more){
-  if(!more) ttState = { period: period || 'week', offset: 0, total: 0 };
+  if(!more) { ttState = { period: period || 'week', offset: 0, total: 0 }; window.__ttRows = []; }
   const p = ttState.period;
   $('ttW').classList.toggle('active', p==='week');
   $('ttM').classList.toggle('active', p==='month');
@@ -4771,28 +4808,28 @@ async function loadTraders(period, more){
     const order = top.length>=3 ? [top[1],top[0],top[2]] : top;
     pod.innerHTML = order.map(function(t){
       const first = t.rank===1;
-      return '<div class="tt-card'+(first?' tt-first':'')+'">'+
+      return '<div class="tt-card'+(first?' tt-first':'')+'" data-tt="'+ttKeep(t)+'">'+
         (first?'<div class="tt-trophy">'+trophySVG(26)+'</div>':'')+
         '<div class="tt-ava">'+avaHTML(t)+'</div>'+
         '<div class="tt-name">'+ccFlag(t.cc)+esc(t.name)+'</div>'+
         '<span class="tt-badge">'+vBadge(t)+nBadge(t)+'</span>'+
-        '<div class="tt-amt">'+fmtRank(t.amount)+'</div>'+
+        '<div class="tt-amt">+'+fmtRank(t.amount)+'</div>'+
         '<div class="tt-rank">#'+t.rank+(p==='week'?' this week':' this month')+'</div></div>';
     }).join('');
     const rest = d.leaderboard.slice(3);
     list.innerHTML = rest.map(function(t){
-      return '<div class="tt-row"><div class="tt-ava">'+avaHTML(t)+'</div>'+
+      return '<div class="tt-row" data-tt="'+ttKeep(t)+'"><div class="tt-ava">'+avaHTML(t)+'</div>'+
       '<div style="flex:1;min-width:0"><div class="tt-name" style="font-size:13px">'+ccFlag(t.cc)+esc(t.name)+' '+vBadge(t)+nBadge(t)+'</div>'+
       '<div style="font-size:11px;color:var(--muted);margin-top:2px">#'+t.rank+'</div></div>'+
-      '<div class="tt-amt" style="margin:0">'+fmtRank(t.amount)+'</div></div>';
+      '<div class="tt-amt" style="margin:0">+'+fmtRank(t.amount)+'</div></div>';
     }).join('') + moreBtn;
   } else {
     const old = list.querySelector('div[style*="text-align:center"]');
     const html = d.leaderboard.map(function(t){
-      return '<div class="tt-row"><div class="tt-ava">'+avaHTML(t)+'</div>'+
+      return '<div class="tt-row" data-tt="'+ttKeep(t)+'"><div class="tt-ava">'+avaHTML(t)+'</div>'+
       '<div style="flex:1;min-width:0"><div class="tt-name" style="font-size:13px">'+ccFlag(t.cc)+esc(t.name)+' '+vBadge(t)+nBadge(t)+'</div>'+
       '<div style="font-size:11px;color:var(--muted);margin-top:2px">#'+t.rank+'</div></div>'+
-      '<div class="tt-amt" style="margin:0">'+fmtRank(t.amount)+'</div></div>';
+      '<div class="tt-amt" style="margin:0">+'+fmtRank(t.amount)+'</div></div>';
     }).join('');
     if(old) old.remove();
     list.insertAdjacentHTML('beforeend', html + moreBtn);

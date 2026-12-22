@@ -199,6 +199,31 @@ for (let i = 0; i < 100; i++) PHOTO_WOMEN.push('https://randomuser.me/api/portra
 for (let i = 0; i < 79; i++) PHOTO_MEN.push('https://xsgames.co/randomusers/assets/avatars/male/' + i + '.jpg');
 for (let i = 0; i < 79; i++) PHOTO_WOMEN.push('https://xsgames.co/randomusers/assets/avatars/female/' + i + '.jpg');
 
+const TONE = {
+  m: { dark: [8,16,19,31,38,39,48,53,54,55,56,59,63,66,83,91,117,118,124,125,130,134,139,140,143,152,155,156,175],
+       medium: [0,3,7,9,10,13,18,21,22,24,26,32,36,37,41,42,44,45,47,49,51,52,57,58,65,68,70,72,77,78,80,81,82,86,92,95,98,99,103,106,109,119,126,127,129,131,132,133,135,137,138,142,146,147,150,153,158,160,162,164,170,172,173,174,176,177,178],
+       light: [1,2,4,11,12,14,15,17,20,25,27,28,29,30,33,35,40,43,46,50,60,61,62,64,67,69,71,73,74,75,76,79,84,85,87,88,89,90,94,96,97,100,101,102,104,107,108,120,121,122,123,128,136,141,144,145,148,149,151,154,157,159,161,163,165,166,167,168,169,171] },
+  w: { dark: [1,12,33,35,39,53,55,56,70,75,78,92,98,115,126,129,143,148,151,153,157,158,161,172,178],
+       medium: [2,6,8,11,14,16,19,21,26,31,32,38,40,41,42,45,61,72,82,84,85,86,100,101,102,104,105,111,113,114,116,118,122,128,131,133,139,140,141,145,150,152,155,159,160,165,167,169,171,173],
+       light: [0,3,4,5,7,9,10,13,15,17,20,22,23,24,25,27,28,29,30,34,36,37,43,44,46,47,48,49,51,52,54,57,58,59,60,62,63,64,65,66,67,68,69,71,73,74,76,77,79,80,81,83,87,88,89,90,91,93,94,95,96,97,99,103,106,109,110,112,117,119,120,121,123,125,127,130,134,135,136,137,138,144,146,147,149,154,156,162,163,164,168,170,174,175,176,177] }
+};
+// every portrait above was measured, not guessed: the cheek skin tone was read from the
+// face box the detector found, and the pictures were sorted into dark, medium and light.
+// A trader's country picks the group, so a Nigerian name gets a Black face and a Swedish
+// name does not. Photos are handed out in turn within a group, so a face only comes back
+// after the whole group has been used.
+const TONE_OF_COUNTRY = {
+  NG: 'dark', GH: 'dark', KE: 'dark', ZA: 'dark',
+  EG: 'medium', MA: 'medium', ET: 'medium',
+  IN: 'medium', PK: 'medium', BD: 'medium', LK: 'medium',
+  VN: 'medium', TH: 'medium', ID: 'medium', MY: 'medium', PH: 'medium', SG: 'light',
+  CN: 'light', HK: 'light', TW: 'light', JP: 'light', KR: 'light',
+  AE: 'medium', SA: 'medium', TR: 'medium',
+  GB: 'light', IE: 'light', DE: 'light', FR: 'light', IT: 'light', ES: 'light', NL: 'light', PL: 'light', RU: 'light', UA: 'light',
+  US: 'light', CA: 'light', AU: 'light', NZ: 'light',
+  BR: 'medium', MX: 'medium', AR: 'light', CO: 'medium'
+};
+
 // ── deterministic noise ───────────────────────────────────────────────────────
 function h(a, b, c){
   let x = (2166136261 ^ (a | 0)) >>> 0;
@@ -211,8 +236,8 @@ function h(a, b, c){
 const TOTAL = 2400;
 const TRADERS = [];
 (function build(){
-  let men = 0, women = 0;
   const seen = new Set();
+  const toneTurn = {};
   for (let i = 0; i < TOTAL; i++){
     const c = COUNTRIES[i % COUNTRIES.length];
     const perCountry = Math.floor(i / COUNTRIES.length);
@@ -231,17 +256,26 @@ const TRADERS = [];
     const tier = tierR < 0.03 ? 0 : tierR < 0.15 ? 1 : tierR < 0.60 ? 2 : 3;
     const rate = [0.040 + h(i,5,1) * 0.015, 0.030 + h(i,5,1) * 0.010, 0.022 + h(i,5,1) * 0.008, 0.015 + h(i,5,1) * 0.007][tier];
     const base = 300 * Math.pow(400000 / 300, h(i, 17, 9));      // log-uniform 300 .. 400k
-    const pool = female ? PHOTO_WOMEN : PHOTO_MEN;
-    const k = female ? women++ : men++;
+    // the face follows the country and the gender, and faces are handed out in turn
+    const g = female ? 'w' : 'm';
+    const tone = TONE_OF_COUNTRY[c[0]] || 'light';
+    const group = (TONE[g][tone] && TONE[g][tone].length) ? TONE[g][tone] : TONE[g].light;
+    const turn = (toneTurn[g + tone] = (toneTurn[g + tone] || 0));
+    toneTurn[g + tone] = turn + 1;
+    const photoNo = group[turn % group.length];
+    // every trader joined on a different day, between mid 2022 and last month
+    const joinedMs = Date.UTC(2022, 5, 1) + Math.floor(h(i, 31, 4) * 1290) * 86400000;
     TRADERS.push({
       id: i,
       name: name,
       cc: c[0], country: c[1], region: c[2],
       female: female,
       tier: tier, rate: rate, base: base,
-      photo: pool[(k * 97) % pool.length],
-      photoKind: female ? 'w' : 'm',
-      photoNo: (k * 97) % pool.length
+      photo: (female ? PHOTO_WOMEN : PHOTO_MEN)[photoNo],
+      photoKind: g,
+      photoNo: photoNo,
+      tone: tone,
+      joinedMs: joinedMs
     });
   }
 })();
@@ -277,4 +311,11 @@ function simPeriodProfit(t, days, ts){
   return Math.max(0, now - before);
 }
 
-module.exports = { TRADERS, simProfit, simPeriodProfit, PHOTO_MEN, PHOTO_WOMEN, COUNTRIES };
+// how long this trader has been trading, in whole months, and the month they joined
+function simJoined(t){
+  const d = new Date(t.joinedMs);
+  const months = (new Date().getUTCFullYear() - d.getUTCFullYear()) * 12 + (new Date().getUTCMonth() - d.getUTCMonth());
+  return { since: d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'), months: Math.max(1, months) };
+}
+
+module.exports = { TRADERS, simProfit, simPeriodProfit, simJoined, PHOTO_MEN, PHOTO_WOMEN, COUNTRIES, TONE, TONE_OF_COUNTRY };
