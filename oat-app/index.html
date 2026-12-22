@@ -4752,10 +4752,12 @@ function bxTraderSheet(t){
     + '<div style="margin-top:18px;padding:14px;border-radius:14px;background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.28)">'
     + '<div style="font-size:11px;letter-spacing:.06em;color:#8fb59f;font-weight:700">PROFIT THIS ' + (ttState.period === 'month' ? 'MONTH' : 'WEEK') + '</div>'
     + '<div style="font-size:24px;font-weight:800;color:#22c55e;margin-top:4px">+' + fmtRank(t.amount) + '</div></div>'
-    + '<div style="margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px">'
-    + '<div><div style="font-size:11px;color:#93a4c2">Trading since</div><div style="font-size:13.5px;font-weight:700;margin-top:2px">' + (since || '&mdash;') + '</div></div>'
-    + '<div><div style="font-size:11px;color:#93a4c2">Experience</div><div style="font-size:13.5px;font-weight:700;margin-top:2px">' + exp + '</div></div>'
-    + '</div>'
+    // only a trader whose join date we actually know shows these two; a real account with no
+    // history yet must never read "Trading since — / 0 months"
+    + (since ? '<div style="margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px">'
+      + '<div><div style="font-size:11px;color:#93a4c2">Trading since</div><div style="font-size:13.5px;font-weight:700;margin-top:2px">' + since + '</div></div>'
+      + '<div><div style="font-size:11px;color:#93a4c2">Experience</div><div style="font-size:13.5px;font-weight:700;margin-top:2px">' + exp + '</div></div>'
+      + '</div>' : '')
     + '<button onclick="document.getElementById(\'bxTS\').remove()" style="margin-top:18px;width:100%;padding:12px;border-radius:12px;border:1px solid #2b3b58;background:#1d2b45;color:#dbe6fa;font-weight:700;font-size:13px">Close</button>'
     + '</div>';
   d.addEventListener('click', function(e){ if(e.target === d) d.remove(); });
