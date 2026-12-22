@@ -5888,6 +5888,35 @@ app.get('/api/oat-app/lb-photo/:kind/:key', async (req, res) => {
 // us, we fetch the free placeholder portrait once and keep it in memory, so a hundred
 // phones scrolling the board never hammer the photo libraries and every row always loads.
 const _simPhoto = new Map();
+// The board shows up to a hundred faces at once. Fetching each one from the photo library
+// while a thumb scrolls leaves empty circles, so the whole set (358 pictures) is pulled into
+// memory once, shortly after the server starts, a few at a time.
+async function warmSimPhotos(){
+  if (!SIM) return;
+  const jobs = [];
+  for (let i = 0; i < SIM.PHOTO_MEN.length; i++) jobs.push(['m', i, SIM.PHOTO_MEN[i]]);
+  for (let i = 0; i < SIM.PHOTO_WOMEN.length; i++) jobs.push(['w', i, SIM.PHOTO_WOMEN[i]]);
+  let done = 0;
+  const worker = async function () {
+    while (jobs.length) {
+      const j = jobs.shift();
+      try {
+        const key = j[0] + ':' + j[1];
+        if (_simPhoto.has(key)) { done++; continue; }
+        const r = await fetch(j[2], { signal: AbortSignal.timeout(9000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+        if (r.ok) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          if (buf.length) _simPhoto.set(key, { buf: buf, type: r.headers.get('content-type') || 'image/jpeg' });
+        }
+      } catch (e) {}
+      done++;
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+  console.log('[OATAPP] ranks photos ready: ' + _simPhoto.size + ' of ' + done);
+}
+setTimeout(function () { warmSimPhotos().catch(function () {}); }, 8000);
+
 app.get('/api/oat-app/sim-photo/:g/:n', async (req, res) => {
   try {
     if (!SIM) return res.status(404).end();
