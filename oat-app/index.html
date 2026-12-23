@@ -2033,7 +2033,7 @@ async function checkWdHolder(){
   if (seq !== wdLookupSeq) return;                  // another number was typed meanwhile
   if (d && d.success && d.accountName){
     el.value = String(d.accountName).toUpperCase();
-    el.style.color = '#22c55e';
+    el.style.color = '';   // Bammi, 2026-12-23: the verified name reads in the normal white, like every other field
     window.__wdVerified = el.value;
     return;
   }
