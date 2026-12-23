@@ -5549,6 +5549,18 @@ async function oatAutoWdList() {
 // Nigeria only. With no provider key set it answers { configured:false } and the app keeps
 // exactly the behaviour it had before (the profile name is shown), which is the "if it is
 // down one day, go back to how it was" path Bammi asked for.
+// Every lookup costs money at the provider, so this route is not open to the world:
+// it needs a real OAT uid and it is capped per uid and per address.
+const _acctHits = new Map();
+function acctRateOk(key) {
+  const now = Date.now();
+  const hits = (_acctHits.get(key) || []).filter(t => now - t < 10 * 60 * 1000);
+  if (hits.length >= 20) { _acctHits.set(key, hits); return false; }
+  hits.push(now);
+  _acctHits.set(key, hits);
+  if (_acctHits.size > 5000) _acctHits.clear();
+  return true;
+}
 app.post('/api/oat-app/resolve-account', async (req, res) => {
   try {
     const body = req.body || {};
@@ -5556,6 +5568,13 @@ app.post('/api/oat-app/resolve-account', async (req, res) => {
     const acct = String(body.accountNumber || '').replace(/\D/g, '');
     if (country !== 'Nigeria') return res.json({ success: false, configured: nuban.configured(), reason: 'country_unsupported' });
     if (!nuban.configured()) return res.json({ success: false, configured: false, reason: 'unconfigured' });
+    const who = String(body.uid || '').trim().toUpperCase();
+    const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+    if (who) {
+      const known = await oatAppFindUser(who).catch(() => null);
+      if (!known) return res.json({ success: false, configured: true, reason: 'unknown_user' });
+    }
+    if (!acctRateOk(who || ip || 'anon')) return res.json({ success: false, configured: true, reason: 'too_many' });
     if (acct.length !== 10) return res.json({ success: false, configured: true, reason: 'bad_input' });
     const r = await nuban.resolve(body.bankName, acct);
     if (r.ok) return res.json({ success: true, configured: true, accountName: r.name });

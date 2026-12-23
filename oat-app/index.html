@@ -2029,7 +2029,7 @@ async function checkWdHolder(){
   el.style.color = '#f5a623';
   window.__wdVerified = '';
   let d = null;
-  try { d = await post('/api/oat-app/resolve-account', { bankName: selWdBank, accountNumber: acc, country: selWdBankCountry }); } catch(e) { d = null; }
+  try { d = await post('/api/oat-app/resolve-account', { uid: (U && U.uid) || '', bankName: selWdBank, accountNumber: acc, country: selWdBankCountry }); } catch(e) { d = null; }
   if (seq !== wdLookupSeq) return;                  // another number was typed meanwhile
   if (d && d.success && d.accountName){
     el.value = String(d.accountName).toUpperCase();
