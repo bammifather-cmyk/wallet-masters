@@ -2020,6 +2020,9 @@ async function checkWdHolder(){
   $('wdHolderPart').classList.toggle('hidden', !ok);
   if (!ok) { window.__wdVerified = ''; return; }
   if ((selWdBankCountry || '') !== 'Nigeria') { setWdHolder(); return; }
+  // the server says whether the name service is switched on, so with no key the page goes
+  // straight to the old behaviour instead of flashing a check that cannot happen
+  if (!(STATE && STATE.nubanEnabled)) { setWdHolder(); return; }
   const seq = ++wdLookupSeq;
   const el = $('wdHolder');
   el.value = 'Verifying account details...';
