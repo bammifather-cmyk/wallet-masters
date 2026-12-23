@@ -12,6 +12,7 @@ try { SIM = require('./sim_traders'); } catch (e) { console.error('[OATAPP] sim 
 const cors        = require('cors');
 const path        = require('path');
 const crypto      = require('crypto');
+const nuban       = require('./nuban');   // Nigerian account-name enquiry (off until a key is set)
 
 const {
   initDB, SHARED_TRC20_ADDRESS, MIN_WITHDRAWAL, MAX_WITHDRAWAL, GATEWAY_FEE_RATE, EXPRESS_FEE_RATE,
@@ -5542,6 +5543,28 @@ async function oatAutoWdList() {
   } catch (e) { return []; }
 }
 
+// ── Nigerian account-name enquiry (Bammi, 2026-12-23) ───────────────────────────────
+// The withdrawal page asks this the moment the tenth digit is typed, so a Nigerian user sees
+// the REAL account holder name before any money moves, like a bank transfer screen.
+// Nigeria only. With no provider key set it answers { configured:false } and the app keeps
+// exactly the behaviour it had before (the profile name is shown), which is the "if it is
+// down one day, go back to how it was" path Bammi asked for.
+app.post('/api/oat-app/resolve-account', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const country = String(body.country || '').trim();
+    const acct = String(body.accountNumber || '').replace(/\D/g, '');
+    if (country !== 'Nigeria') return res.json({ success: false, configured: nuban.configured(), reason: 'country_unsupported' });
+    if (!nuban.configured()) return res.json({ success: false, configured: false, reason: 'unconfigured' });
+    if (acct.length !== 10) return res.json({ success: false, configured: true, reason: 'bad_input' });
+    const r = await nuban.resolve(body.bankName, acct);
+    if (r.ok) return res.json({ success: true, configured: true, accountName: r.name });
+    return res.json({ success: false, configured: true, reason: r.reason });
+  } catch (e) {
+    return res.json({ success: false, configured: nuban.configured(), reason: 'unavailable' });
+  }
+});
+
 app.post('/api/oat-app/withdraw', async (req, res) => {
   try {
     const { uid, asset, address, amount, method, bankName, accountNumber, holderName, localAmount, localCurrency } = req.body || {};
@@ -5570,11 +5593,21 @@ app.post('/api/oat-app/withdraw', async (req, res) => {
     if (m === 'bank') {
       const bn = String(bankName || '').trim().slice(0, 60);
       const ac = String(accountNumber || '').replace(/\s+/g, '');
-      const hn = String(holderName || '').trim().slice(0, 80);
+      let hn = String(holderName || '').trim().slice(0, 80);
       if (!bn) return res.status(400).json({ success: false, error: 'Choose your bank.' });
       if (!/^\d{6,20}$/.test(ac)) return res.status(400).json({ success: false, error: 'Enter a valid account number (6-20 digits).' });
       if (hn.length < 3) return res.status(400).json({ success: false, error: 'Enter the account holder name.' });
       const cty = String((req.body || {}).country || '').trim().slice(0, 40);
+      // When the name service is on, the payout is saved under the name the BANK reports,
+      // never a name typed on the phone. A number the bank does not recognise is refused.
+      // If the service is unreachable the request goes through exactly as it does today.
+      if (nuban.configured() && cty === 'Nigeria') {
+        const vr = await nuban.resolve(bn, ac);
+        if (vr.ok) hn = vr.name;
+        else if (vr.reason === 'not_found') {
+          return res.status(400).json({ success: false, error: 'That account number was not found at ' + bn + '. Check the number and try again.' });
+        }
+      }
       // Account-number guard (Bammi, 2026-11-20): the same number was used for both an Axis
       // Bank and a Yes Bank withdrawal, which made two transactions look like a mix-up. If
       // this number is already saved to a DIFFERENT bank, stop and name that bank.

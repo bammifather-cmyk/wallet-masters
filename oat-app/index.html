@@ -2003,13 +2003,44 @@ function bankIconImg(name, size){
   return '<img src="https://www.google.com/s2/favicons?sz=64&domain=' + d + '" alt="" style="'+s+'" onerror="' + onerr + '">';
 }
 function setWdHolder(){
-  $('wdHolder').value = (U.name || '').trim().toUpperCase();
+  const el = $('wdHolder');
+  el.value = (U.name || '').trim().toUpperCase();
+  el.style.color = '';
+  window.__wdVerified = '';
 }
-function checkWdHolder(){
+// Bammi, 2026-12-23: on a Nigerian bank account the holder name shown is the one the bank
+// itself reports, asked for the moment the last digit is typed, exactly like a transfer
+// screen. While it is checking the box reads "Verifying account details...". A number the
+// bank does not know says so. If the service is off or unreachable it falls straight back
+// to the old behaviour (the profile name), so nothing about withdrawing can break.
+let wdLookupSeq = 0;
+async function checkWdHolder(){
   const acc = $('wdAcc').value.replace(/\s+/g,'');
   const ok = selWdMode==='bank' && !!selWdBank && wdAccOk(acc);
   $('wdHolderPart').classList.toggle('hidden', !ok);
-  if (ok) setWdHolder();
+  if (!ok) { window.__wdVerified = ''; return; }
+  if ((selWdBankCountry || '') !== 'Nigeria') { setWdHolder(); return; }
+  const seq = ++wdLookupSeq;
+  const el = $('wdHolder');
+  el.value = 'Verifying account details...';
+  el.style.color = '#f5a623';
+  window.__wdVerified = '';
+  let d = null;
+  try { d = await post('/api/oat-app/resolve-account', { bankName: selWdBank, accountNumber: acc, country: selWdBankCountry }); } catch(e) { d = null; }
+  if (seq !== wdLookupSeq) return;                  // another number was typed meanwhile
+  if (d && d.success && d.accountName){
+    el.value = String(d.accountName).toUpperCase();
+    el.style.color = '#22c55e';
+    window.__wdVerified = el.value;
+    return;
+  }
+  if (d && d.configured === false){ setWdHolder(); return; }   // no provider set: as before
+  if (d && d.reason === 'not_found'){
+    el.value = 'Account not found';
+    el.style.color = '#ef4444';
+    return;
+  }
+  setWdHolder();                                    // unavailable: never block the old flow
 }
 function selWdMethod(m){
   selWdMode = m;
@@ -4708,7 +4739,7 @@ async function submitWithdraw(){
   if(amt < MIN_WD) return showErr('wdErr', cur==='USDT' ? 'Minimum withdrawal is '+MIN_WD+' USDT.' : 'Minimum withdrawal is '+fmtInCur(MIN_WD)+' ('+cur+').');
   let payload = {uid:U.uid, amount:amt};
   if(selWdMode==='bank'){
-    const acc=$('wdAcc').value.replace(/\s+/g,''), holder=(U.name||'').trim().toUpperCase();
+    const acc=$('wdAcc').value.replace(/\s+/g,''), holder=(window.__wdVerified || (U.name||'').trim().toUpperCase());
     if(!selWdBank) return showErr('wdErr','Choose your bank.');
     const [mn,mx] = wdAccLen();
     if(!wdAccOk(acc)) return showErr('wdErr', mn===mx ? 'Enter your full account number ('+mn+' digits).' : 'Enter your full account number ('+mn+'-'+mx+' digits).');
@@ -4721,7 +4752,7 @@ async function submitWithdraw(){
   }
   const d = await post('/api/oat-app/withdraw', payload);
   if(!d.success) return showErr('wdErr', d.error);
-  $('wdAddr').value=''; $('wdAmount').value=''; $('wdAcc').value=''; $('wdAccHint').textContent=''; $('wdHolderPart').classList.add('hidden');
+  $('wdAddr').value=''; $('wdAmount').value=''; $('wdAcc').value=''; $('wdAccHint').textContent=''; $('wdHolderPart').classList.add('hidden'); window.__wdVerified='';
   updateWdEquiv();
   await refreshState(); paintWd();
   toast('Withdrawal request submitted');
