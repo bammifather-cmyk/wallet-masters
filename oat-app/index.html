@@ -6423,11 +6423,27 @@ function bxCardHex(g, x, y, h, col){
 }
 // The asset mark is a circle, as on his reference, not a rounded tile.
 var bxBrandImg = null;
+var bxBrandWhite = null;
 var bxBrandP = null;
+// Bammi, 2026-12-29: on the receipt the mark is drawn in plain white, the way Expert Option's own receipt
+// carries its logo in white line art, instead of our gold-and-green mark. The mark is a transparent PNG, so
+// painting white with source-in keeps its exact shape and drops every colour.
+function bxWhiteMark(im){
+  try{
+    const c = document.createElement('canvas');
+    c.width = im.width || im.naturalWidth; c.height = im.height || im.naturalHeight;
+    const x = c.getContext('2d');
+    x.drawImage(im, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, c.width, c.height);
+    return c;
+  }catch(e){ return null; }
+}
 try{ setTimeout(bxBrandPreload, 300); }catch(e){}
 function bxBrandPreload(){
   if(bxBrandP) return bxBrandP;
-  bxBrandP = bxCardIconImg('/oat-app/brand/oat-mark-512.png').then(function(im){ bxBrandImg = im; return im; });
+  bxBrandP = bxCardIconImg('/oat-app/brand/oat-mark-512.png').then(function(im){ bxBrandImg = im; bxBrandWhite = bxWhiteMark(im); return im; });
   return bxBrandP;
 }
 function bxCardIconImg(url){
@@ -6565,7 +6581,8 @@ async function bxDealReceipt(tradeId){
     });
     // footer band: OUR mark and OUR name on the left, the referral promo-code on the right
     g.fillStyle = '#1e2537'; g.fillRect(0, 796, W, 140);
-    if(bxBrandImg){ const bh=46, bw=bh*(bxBrandImg.width/bxBrandImg.height); g.drawImage(bxBrandImg, 34, 843, bw, bh); }
+    const bxMark = bxBrandWhite || (bxBrandImg ? (bxBrandWhite = bxWhiteMark(bxBrandImg)) : null);
+    if(bxMark){ const bh=46, bw=bh*(bxMark.width/bxMark.height); g.drawImage(bxMark, 34, 843, bw, bh); }
     else { bxCardHex(g, 34, 845, 42, '#e8f0ff'); }
     g.textAlign = 'left'; g.fillStyle = '#e8f0ff'; g.font = 'bold 30px sans-serif'; g.fillText('OAT Trades', 92, 878);
     const refUid = (function(){ try { return localStorage.getItem('oat_uid') || ''; } catch(e){ return ''; } })();
