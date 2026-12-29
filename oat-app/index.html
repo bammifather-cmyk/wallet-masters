@@ -7,6 +7,11 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17l6-6 4 4 8-8' stroke='%23f5a623' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
+/* Bammi, 2026-12-29: no focus ring ever appears around a button or a link. He sees the browser's
+   default focus outline as a yellow/white line around the AlgoPilot button (measured on the live
+   page: outline 1px auto the moment the button holds focus, none at rest). */
+button:focus,button:focus-visible,a:focus,a:focus-visible,summary:focus{outline:none!important}
+
 :root{--bg:#0a0f1e;--hdr:#0e1629;--card:#131f35;--card2:#0d1629;--border:#1e2d45;--blue:#2563eb;--blue2:#1d4ed8;--gold:#f59e0b;--gold2:#fbbf24;--text:#f0f4ff;--muted:#7a90b0;--green:#22c55e;--red:#ef4444;--shadow:0 8px 40px rgba(0,0,0,.5)}
 body.light{--bg:#f4f6fb;--hdr:#ffffff;--card:#ffffff;--card2:#f0f3f9;--border:#e2e8f4;--blue:#2563eb;--blue2:#1d4ed8;--gold:#f59e0b;--gold2:#fbbf24;--text:#0f172a;--muted:#64748b;--green:#16a34a;--red:#dc2626;--shadow:0 8px 30px rgba(20,30,60,.12)}
 body{transition:background .25s,color .25s}

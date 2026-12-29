@@ -1,3 +1,6 @@
+/* Bammi, 2026-12-29: no focus ring ever appears around a button or a link (he sees the browser's
+   default focus outline as a yellow/white line). */
+button:focus,button:focus-visible,a:focus,a:focus-visible,summary:focus{outline:none!important}
 /* Wallet Masters v5 */
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:#070d1a;color:#f0f4ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;overflow-x:hidden;-webkit-font-smoothing:antialiased}
