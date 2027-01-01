@@ -5797,6 +5797,13 @@ app.post('/api/oat-app/withdraw', async (req, res) => {
       if (!/^\d{6,20}$/.test(ac)) return res.status(400).json({ success: false, error: 'Enter a valid account number (6-20 digits).' });
       if (hn.length < 3) return res.status(400).json({ success: false, error: 'Enter the account holder name.' });
       const cty = String((req.body || {}).country || '').trim().slice(0, 40);
+      // Bammi, 2027-01-01: a payout goes to a bank in the country the user registered from, never to another
+      // country, the way a real exchange works. Accounts made before the country was required have none stored,
+      // so for them the old behaviour (any country) is kept exactly as it was.
+      const homeCty = String(u.country || '').trim();
+      if (homeCty && cty.toLowerCase() !== homeCty.toLowerCase()) {
+        return res.status(400).json({ success: false, error: 'Withdrawals go to a bank in your registered country (' + homeCty + '). Choose a ' + homeCty + ' bank.' });
+      }
       // When the name service is on, the payout is saved under the name the BANK reports,
       // never a name typed on the phone. A number the bank does not recognise is refused.
       // If the service is unreachable the request goes through exactly as it does today.

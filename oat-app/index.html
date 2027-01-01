@@ -1454,6 +1454,7 @@ body.lay-tradefirst .bx-prof{display:flex}
           <input id="bankSearch" type="search" placeholder="Search bank or country" oninput="renderBankGrid()">
           <select id="bankCountry" onchange="selWdCountry=this.value;renderBankGrid()"></select>
         </div>
+        <div id="wdCtryLock" class="copyhint hidden" style="margin:2px 0 8px"></div>
         <p class="copyhint" id="bankCount" style="margin:2px 0 8px"></p>
         <div id="bankWrap"></div>
         <label>Account Number</label>
@@ -2085,7 +2086,7 @@ function selWdMethod(m){
   $('wdMBank').classList.toggle('active', m==='bank');
   $('wdCryptoPart').classList.toggle('hidden', m!=='crypto');
   $('wdBankPart').classList.toggle('hidden', m!=='bank');
-  if(m==='bank') renderBankGrid();
+  if(m==='bank'){ wdCountryLock(); renderBankGrid(); }
 }
 // populate the country picker once
 (function(){
@@ -2096,10 +2097,10 @@ function selWdMethod(m){
     let opts = '<option>All countries</option>';
     BANK_DB.forEach(sec => { opts += '<option>'+sec.c+'</option>'; });
     sel.innerHTML = opts;
-    sel.value = 'United States';
+    sel.value = 'All countries';
   }
 })();
-let selWdCountry = 'United States';
+let selWdCountry = 'All countries';
 function renderBankGrid(){
   const q = String(($('bankSearch')||{}).value || '').toLowerCase().trim();
   let html = '', count = 0;
@@ -2126,6 +2127,37 @@ function selWdBankPick(n, c){
   const [mn,mx] = wdAccLen();
   $('wdAccHint').textContent = selWdBankCountry ? (mn===mx ? selWdBankCountry+' account numbers are exactly '+mn+' digits.' : selWdBankCountry+' account numbers are '+mn+'-'+mx+' digits.') : '';
   checkWdHolder();
+}
+// Bammi, 2027-01-01: a real trading platform pays out to a bank in the country the user registered
+// from, plus crypto, and nothing else. So the bank list is pinned to the registered country: a Nigerian
+// sees Nigerian banks, an American sees American banks. Accounts made before the country was required
+// have none stored, and for them the old full list stays exactly as it was.
+function wdCountryLock(){
+  const c = (U && U.country) ? String(U.country).trim() : '';
+  const sel = $('bankCountry'), lock = $('wdCtryLock'), bankOpt = $('wdMBank');
+  if (!c) {                                        // no country on the account: leave the old behaviour alone
+    if (sel) sel.classList.remove('hidden');
+    if (lock) lock.classList.add('hidden');
+    if (bankOpt) bankOpt.classList.remove('hidden');
+    return;
+  }
+  const sec = BANK_DB.find(s => s.c === c);
+  if (!sec) {                                      // no bank list for this country: crypto only
+    if (bankOpt) bankOpt.classList.add('hidden');
+    if (lock) {
+      lock.classList.remove('hidden');
+      lock.textContent = 'Bank withdrawal is not available in ' + c + ' yet. Withdraw to your crypto wallet.';
+    }
+    if (selWdMode === 'bank') selWdMethod('crypto');
+    return;
+  }
+  if (bankOpt) bankOpt.classList.remove('hidden');
+  if (sel) sel.classList.add('hidden');
+  if (lock) {
+    lock.classList.remove('hidden');
+    lock.innerHTML = 'Banks in ' + (sec.f ? sec.f + ' ' : '') + esc(c) + ' <span style="opacity:.65">(your registered country)</span>';
+  }
+  selWdCountry = c;
 }
 const FX_RATES = {USD:1, EUR:0.92, GBP:0.79, NGN:1650, GHS:15.3, KES:129, ZAR:18.1, INR:83.4};
 /* Bammi, 2026-12-19: "any person feel charge for their own currency, make them select... scroll, search".
@@ -3216,6 +3248,7 @@ function go(p){
   if(ctTimer){clearInterval(ctTimer); ctTimer=null;}
   if(p==='trade') paintTrade();
   if(p==='trade-crypto'){ ctBoot(); ctPaintMine(); ctPaintFin(); }
+  if(p==='withdraw') wdCountryLock();
   if(p==='binary') bxBoot(); else if(typeof bxLeave === 'function') bxLeave();
   if(p==='support') loadThread();
   if(p==='traders') loadTraders('week');
