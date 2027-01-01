@@ -5535,7 +5535,8 @@ app.post('/api/oat-app/state', async (req, res) => {
     const rates = await getCryptoRates();
     const limits = await getOatLimits(u.uid);
     res.json({ success: true, user: {
-      uid: u.uid, name: u.name, balance: Number(u.balance), teamEarnings: Number(u.team_earnings),
+      uid: u.uid, name: u.name, country: u.country || null, email: u.email || null,
+      balance: Number(u.balance), teamEarnings: Number(u.team_earnings),
       teamMembers: members || 0, leaderName: leader, leaderUid: u.team_leader_uid,
       profilePicture: u.profile_picture || null, kycStatus: u.kyc_status || 'none', totalProfit: Number(u.total_profit||0),
       badge: oatBadge(u.total_profit), displayCurrency: u.display_currency || null
