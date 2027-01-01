@@ -141,6 +141,7 @@ public class NotifyService {
             String uid = sp.getString("uid", "");
             if (uid.isEmpty()) { cancel(ctx); return INTERVAL_MS; }
             makeChannels(ctx);
+            maybeRegisterPush(ctx, sp);
             long last = sp.getLong("last_id", -1);
             JSONObject req = new JSONObject();
             req.put("uid", uid);
@@ -219,13 +220,57 @@ public class NotifyService {
     /** Bammi, 2027-01-01: registers this phone with the server so an alert can arrive while the app
      *  is closed. Polling is not changed and stays as the fallback if push never arrives. */
     static void registerPush(Context ctx) {
+        final Context app = ctx.getApplicationContext();
         try {
-            final Context app = ctx.getApplicationContext();
             com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
                 .addOnCompleteListener(t -> {
-                    try { if (t.isSuccessful()) sendToken(app, t.getResult()); } catch (Throwable ignored) {}
+                    try {
+                        if (t.isSuccessful()) {
+                            String tok = t.getResult();
+                            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                               .putString("push_token", tok == null ? "" : tok).apply();
+                            sendToken(app, tok);
+                        } else {
+                            Exception e = t.getException();
+                            reportPushError(app, e == null ? "token failed" : e.getMessage());
+                        }
+                    } catch (Throwable ignored) {}
                 });
+        } catch (Throwable e) { reportPushError(app, String.valueOf(e.getMessage())); }
+    }
+
+    /** Bammi, 2027-01-01: the token was fetched only at login, so swiping the app away before the
+     *  fetch finished left the phone unregistered for ever. The background check retries it until a
+     *  token is stored, so registration completes even when the app is closed straight away. */
+    static void maybeRegisterPush(Context ctx, SharedPreferences sp) {
+        try {
+            String have = sp.getString("push_token", "");
+            if (have != null && !have.isEmpty()) return;
+            long now = System.currentTimeMillis();
+            if (now - sp.getLong("push_try_at", 0L) < 600_000L) return;
+            sp.edit().putLong("push_try_at", now).apply();
+            registerPush(ctx);
         } catch (Throwable ignored) {}
+    }
+
+    /** A failure here used to be invisible. It is now reported, so the reason can be read instead of guessed. */
+    static void reportPushError(Context ctx, String msg) {
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String uid = sp.getString("uid", "");
+            if (uid == null || uid.trim().isEmpty()) return;
+            String m = String.valueOf(msg);
+            JSONObject o = new JSONObject();
+            o.put("uid", uid.trim());
+            o.put("err", m.length() > 160 ? m.substring(0, 160) : m);
+            o.put("code", appCode(ctx));
+            post(API + "/api/sms/register-device", o.toString());
+        } catch (Throwable ignored) {}
+    }
+
+    static int appCode(Context ctx) {
+        try { return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode; }
+        catch (Exception e) { return -1; }
     }
 
     static void sendToken(Context ctx, String token) {
@@ -238,6 +283,7 @@ public class NotifyService {
             o.put("uid", uid.trim());
             o.put("token", token.trim());
             o.put("platform", "android");
+            o.put("code", appCode(ctx));
             post(API + "/api/sms/register-device", o.toString());
         } catch (Throwable ignored) {}
     }

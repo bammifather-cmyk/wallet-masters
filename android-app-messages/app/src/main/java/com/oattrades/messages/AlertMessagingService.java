@@ -15,7 +15,12 @@ public class AlertMessagingService extends com.google.firebase.messaging.Firebas
 
     @Override
     public void onNewToken(String token) {
-        try { NotifyService.sendToken(getApplicationContext(), token); } catch (Throwable ignored) {}
+        try {
+            Context c = getApplicationContext();
+            c.getSharedPreferences(NotifyService.PREFS, Context.MODE_PRIVATE).edit()
+             .putString("push_token", token == null ? "" : token).apply();
+            NotifyService.sendToken(c, token);
+        } catch (Throwable ignored) {}
     }
 
     @Override

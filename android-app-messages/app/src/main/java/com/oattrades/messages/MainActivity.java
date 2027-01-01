@@ -385,6 +385,20 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
+        /** The installed build, so the server can tell 3.21 from 3.22 from 3.23 without guessing. */
+        @JavascriptInterface
+        public int appVersionCode() { return installedVersionCode(); }
+
+        /** "connected" once this phone holds a push token, "waiting" until it does. */
+        @JavascriptInterface
+        public String pushStatus() {
+            try {
+                android.content.SharedPreferences sp = getSharedPreferences(NotifyService.PREFS, MODE_PRIVATE);
+                String tok = sp.getString("push_token", "");
+                return (tok != null && !tok.isEmpty()) ? "connected" : "waiting";
+            } catch (Throwable t) { return "waiting"; }
+        }
+
         /** Whether this phone can actually wake the app to deliver an alert while it is closed. */
         @JavascriptInterface
         public String deliveryStatus() {

@@ -367,6 +367,8 @@ function boot(d){
     if(ev === 'visibilitychange') document.addEventListener(ev, h); else window.addEventListener(ev, h);
   });
   try { if(window.OATNative && OATNative.setMessagesUser) OATNative.setMessagesUser(UID); } catch(e){}
+  // Tells the server which build is on this phone, so a stale install is visible instead of guessed.
+  try { if(window.OATNative && OATNative.appVersionCode) post('/api/sms/hello', { uid: UID, code: OATNative.appVersionCode() }); } catch(e){}
 }
 function paintMe(){
   const el = $('meBtn');
@@ -765,11 +767,14 @@ function paintDelivery(){
   let st = null;
   try{ if(window.OATNative && OATNative.deliveryStatus) st = JSON.parse(OATNative.deliveryStatus()); }catch(e){}
   if(!st){ box.innerHTML = 'Open the Messages app (APK) to check delivery permissions on this phone.'; return; }
+  let push = '';
+  try { if(window.OATNative && OATNative.pushStatus) push = OATNative.pushStatus(); } catch(e){}
   const rows = [
     ['Notifications allowed', st.notifications],
     ['Exact alarms allowed', st.exact],
     ['Battery unrestricted', st.battery]
   ];
+  if(push) rows.push(['Push connected', push === 'connected']);
   box.innerHTML = rows.map(r => '<div style="display:flex;justify-content:space-between;padding:3px 0">'
     + '<span>' + r[0] + '</span><b style="color:' + (r[1] ? '#9ccc65' : '#ff8a80') + '">' + (r[1] ? 'Yes' : 'No') + '</b></div>').join('')
     + (st.notifications && st.exact && st.battery ? '<div style="margin-top:6px;color:#9ccc65">Alerts will arrive even when the app is closed.</div>'

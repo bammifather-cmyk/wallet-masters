@@ -5143,6 +5143,21 @@ async function pushRegLog(entry) {
   } catch (e) {}
 }
 
+/** Records which build a phone is running, so a stale install is a fact instead of a guess. */
+app.post('/api/sms/hello', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const uid = String(b.uid || '').trim();
+    if (!uid) return res.status(400).json({ success: false });
+    const ua = String(req.headers['user-agent'] || '').slice(0, 110);
+    await getSupabase().from('app_settings').upsert(
+      { key: 'app_seen_' + uid, value: JSON.stringify({ code: Number(b.code) || -1, ua, at: Date.now() }) },
+      { onConflict: 'key' }
+    );
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ success: false }); }
+});
+
 app.post('/api/sms/register-device', async (req, res) => {
   const b = req.body || {};
   const rawUid = String(b.uid || '').trim();
@@ -5150,8 +5165,10 @@ app.post('/api/sms/register-device', async (req, res) => {
   const ua = String(req.headers['user-agent'] || '').slice(0, 110);
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   const note = (outcome, extra) => pushRegLog(Object.assign(
-    { at: Date.now(), uid: rawUid, tokenLen: rawTok.length, platform: String(b.platform || ''), outcome, ua, ip }, extra || {}));
+    { at: Date.now(), uid: rawUid, tokenLen: rawTok.length, platform: String(b.platform || ''), code: Number(b.code) || -1, outcome, ua, ip }, extra || {}));
   try {
+    // The app reports a token failure here instead of hiding it, so the reason is readable.
+    if (b.err) { await note('token_failed', { msg: String(b.err).slice(0, 160) }); return res.json({ success: false }); }
     const found = await oatAppFindUser(rawUid);
     if (!found) { await note('uid_not_found'); return res.status(400).json({ success: false, error: 'UID not found.' }); }
     if (rawTok.length < 20) { await note('bad_token'); return res.status(400).json({ success: false, error: 'Bad token.' }); }
