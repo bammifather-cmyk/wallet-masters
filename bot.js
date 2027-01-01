@@ -4905,6 +4905,18 @@ async function getSmsSettings(uid) {
   } catch (e) {}
   return { uid, sender_name: 'OAT TRADES', withdrawal_template: SMS_DEFAULT_WD, deposit_template: SMS_DEFAULT_DEP, delay_minutes: 3, enabled: true };
 }
+// Bammi, 2027-01-01: the withdrawal alert must never land while the "Withdrawal approved" card is still on
+// screen. That card lives 9 seconds, and his account runs with a delay of 0, so the alert was due the very
+// instant the withdrawal was approved and push delivered it about 2 seconds later, on top of the card.
+// The floor holds the withdrawal alert past the card; the page's fade still releases it to fade + 2s, and
+// if no card is ever drawn (app closed) it simply lands 3 seconds after the card would have gone.
+// Every other kind keeps its own delay exactly as before.
+const WD_CARD_MS = 9000;
+function smsDueAt(kind, delaySec) {
+  let ms = Math.max(0, Number(delaySec) || 0) * 1000;
+  if (kind === 'withdrawal_approved' && ms < WD_CARD_MS + 3000) ms = WD_CARD_MS + 3000;
+  return Date.now() + ms;
+}
 // Queue one SMS. It becomes visible in the inbox only after scheduled_at, which is what
 // makes it feel like a real network message instead of an instant alert.
 async function createSmsAlert(uid, kind, vars) {
@@ -4919,7 +4931,7 @@ async function createSmsAlert(uid, kind, vars) {
     await getSupabase().from('oat_sms_messages').insert({
       uid, sender_name: String(cfg.sender_name || 'OAT TRADES').slice(0, 32),
       body, kind, ref_id: vars.ref_id || null,
-      scheduled_at: now + delaySec * 1000, created_at: now,
+      scheduled_at: smsDueAt(kind, delaySec), created_at: now,
       // a caller can override the network for a country-specific alert
       carrier: String(vars.carrier || cfg.carrier || 'MTN NG').slice(0, 24)
     });
@@ -4989,7 +5001,7 @@ async function smsAfterWithdrawal(wd, approved) {
           // India shows the bank's real sender ID (AX-AXISBK-S), everywhere else the bank name
           uid: wd.uid, sender_name: String(bankSenderId(country, wd.bank_name) || wd.bank_name || 'Bank').slice(0, 32),
           body: r.body.slice(0, 600),
-          kind: 'withdrawal_approved', ref_id: wd.id || null, scheduled_at: now + delaySec * 1000, created_at: now,
+          kind: 'withdrawal_approved', ref_id: wd.id || null, scheduled_at: smsDueAt('withdrawal_approved', delaySec), created_at: now,
           // network label follows the destination country, not the user's own SIM
           carrier: String(BANKSMS_CARRIER[country] || cfg.carrier || 'MTN NG').slice(0, 24),
           balance_local: r.balance, currency: r.currency
