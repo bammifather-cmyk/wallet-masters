@@ -381,6 +381,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-dl .rs{text-align:right;font-weight:800;font-size:14.5px}.bx-dl .rs small{display:block;color:#7f8ea6;font-weight:600;font-size:12px;margin-top:2px}
     .bx-dl .rs.w{color:#26c281}.bx-dl .rs.l{color:#ff5d5d}.bx-dl .rs.t{color:#f5c518}
     .bx-empty{color:#7f8ea6;text-align:center;padding:34px 0;font-size:13.5px}
+    /* payment history (Bammi, 2027-01-01): deposits arrive in green with a plus, withdrawals leave with a minus */
+    .bx-dl .ai.dep{background:rgba(38,194,129,.16);color:#26c281;font-weight:900;font-size:15px}
+    .bx-dl .ai.wd{background:rgba(255,93,93,.14);color:#ff8a8a;font-weight:900;font-size:15px}
+    .bx-dl .st{font-weight:800}
+    .bx-dl .st.ok{color:#26c281}.bx-dl .st.pend{color:#f5c518}.bx-dl .st.bad{color:#ff5d5d}
+    .bx-phsum{display:flex;gap:8px;margin:0 0 12px}
+    .bx-phsum>div{flex:1;background:#101a2e;border-radius:12px;padding:10px 11px}
+    .bx-phsum small{display:block;color:#7f8ea6;font-size:11.5px;font-weight:700;margin-bottom:3px}
+    .bx-phsum b{color:#eaf1ff;font-size:15px;font-weight:800}
     .bx-tr{padding:11px 4px;border-top:1px solid #223252}
     .bx-tr .row{display:flex;justify-content:space-between;align-items:center;color:#eaf1ff;font-weight:800;font-size:14px;margin-bottom:7px}
     .bx-trbar{height:9px;border-radius:6px;background:#ff5d5d;overflow:hidden;display:flex}.bx-trbar i{display:block;background:#26c281;height:100%}
@@ -1232,8 +1241,15 @@ body.lay-tradefirst .bx-prof{display:flex}
           <button class="bx-fbtn dep" onclick="bxClose('bxFin');go('deposit')"><span class="ico">&#8595;</span><b>Deposit</b><small>USDT, BTC, ETH and bank</small></button>
           <button class="bx-fbtn wd" onclick="bxClose('bxFin');go('withdraw')"><span class="ico">&#8593;</span><b>Withdraw</b><small>Cash out your balance</small></button>
         </div>
-        <div class="bx-opt" onclick="bxClose('bxFin');if(layoutMode()==='trade-first'){bxOpen('bxDeals')}else{go('home')}"><span>View payment history</span><span>&rsaquo;</span></div>
+        <div class="bx-opt" onclick="bxClose('bxFin');bxPayHisOpen()"><span>View payment history</span><span>&rsaquo;</span></div>
         <div class="bx-fnote">Easily deposit, trade, and withdraw using various payment options.</div>
+      </div>
+    </div>
+    <!-- payment history: the account's own deposits and withdrawals, opened from the Finances row -->
+    <div class="bx-sheet hidden" id="bxPayHis" onclick="if(event.target===this)bxClose('bxPayHis')">
+      <div class="bx-panel full">
+        <div class="bx-ph"><b>Payment history</b><button onclick="bxClose('bxPayHis')">&times;</button></div>
+        <div id="bxPayHisBody"></div>
       </div>
     </div>
     <!-- auto close picker -->
@@ -5388,6 +5404,47 @@ function bxIconHtml(sym, px){
   // Smarty, AI Index, Luxury Index and Football Index are Expert Option's own instruments: their own marks
   const own = { SMARTY:['#18ba7e','S','28%'], AIINDEX:['#3b6fd4','AI','28%'], LUXURY:['#c9a227','L','28%'], FOOTBALL:['#0b4d2c','F','28%'] }[sym] || ['#223252', sym.slice(0, 2), '50%'];
   return '<span style="width:' + px + 'px;height:' + px + 'px;border-radius:' + own[2] + ';display:inline-flex;align-items:center;justify-content:center;flex:none;background:' + own[0] + ';color:#fff;font-size:' + Math.round(px * 0.38) + 'px;font-weight:900;box-shadow:inset 0 0 0 2px #2b8cff">' + esc(own[1]) + '</span>';
+}
+// Bammi, 2027-01-01: "View payment history" used to open My Trades, which is the wrong place. It now shows this
+// account's own payments, deposits (crypto and Express) and withdrawals, newest first, with the state of each.
+function bxPayDate(t){
+  const n = Number(t) || 0; if(!n) return '';
+  const d = new Date(n), M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let h = d.getHours(); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+  return d.getDate() + ' ' + M[d.getMonth()] + ' ' + d.getFullYear() + ', ' + h + ':' + String(d.getMinutes()).padStart(2,'0') + ' ' + ap;
+}
+const BX_PAY_ST = {approved:['Completed','ok'], pending:['Pending','pend'], under_review:['Under review','pend'],
+  processing:['Processing','pend'], requested:['Awaiting payment','pend'], details_sent:['Awaiting payment','pend'],
+  paid:['Confirming','pend'], rejected:['Rejected','bad'], failed:['Failed','bad'], cancelled:['Cancelled','bad']};
+async function bxPayHisOpen(){
+  bxOpen('bxPayHis');
+  const body = $('bxPayHisBody');
+  if(body) body.innerHTML = '<div class="bx-empty">Loading your payments&hellip;</div>';
+  const uid = localStorage.getItem('oat_uid') || '';
+  let rows = [];
+  try {
+    const r = await fetch('/api/oat-app/payments?uid=' + encodeURIComponent(uid));
+    const d = await r.json();
+    rows = (d && d.success && d.payments) || [];
+  } catch(e) { rows = []; }
+  if(!body) return;
+  if(!rows.length){ body.innerHTML = '<div class="bx-empty">No payments yet.<br>Your deposits and withdrawals will appear here.</div>'; return; }
+  const money = function(v){ return '$' + (Math.round(Number(v||0)*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+  let dep = 0, wd = 0;
+  rows.forEach(function(x){ if(String(x.status||'') === 'approved'){ if(x.kind === 'deposit') dep += Number(x.amount)||0; else wd += Number(x.amount)||0; } });
+  let h = '<div class="bx-phsum"><div><small>Total deposited</small><b>' + money(dep) + '</b></div>'
+        + '<div><small>Total withdrawn</small><b>' + money(wd) + '</b></div></div>';
+  rows.forEach(function(x){
+    const st = BX_PAY_ST[String(x.status||'').toLowerCase()] || [String(x.status||'Pending'), 'pend'];
+    const isDep = x.kind === 'deposit';
+    h += '<div class="bx-dl">'
+       +   '<div class="ai ' + (isDep ? 'dep' : 'wd') + '">' + (isDep ? '&#8595;' : '&#8593;') + '</div>'
+       +   '<div class="nm">' + esc(x.label || (isDep ? 'Deposit' : 'Withdrawal'))
+       +     '<small>' + bxPayDate(x.at) + ' &middot; <span class="st ' + st[1] + '">' + st[0] + '</span></small></div>'
+       +   '<div class="rs ' + (isDep ? 'w' : '') + '">' + (isDep ? '+' : '&minus;') + money(x.amount) + '</div>'
+       + '</div>';
+  });
+  body.innerHTML = h;
 }
 function bxOpenAssets(){ bxPick = ''; bxCat = 'All'; const q = $('bxSearch'); if(q) q.value = ''; bxPaintTabs(); bxPaintCats(); bxPaintAssets(); bxBoardStart(); bxOpen('bxAssets'); }
 function bxAssetTab(t){ bxTab = t; bxCat = 'All'; bxPaintTabs(); bxPaintCats(); bxPaintAssets(); }

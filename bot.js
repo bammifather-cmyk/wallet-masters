@@ -5756,6 +5756,36 @@ app.post('/api/oat-app/resolve-account', async (req, res) => {
   }
 });
 
+// Bammi, 2027-01-01: the Finances row said "View payment history" but opened My Trades. This is the real history:
+// the account's own deposits (crypto and Express) and withdrawals, newest first, with each one's state.
+app.get('/api/oat-app/payments', async (req, res) => {
+  try {
+    const u = await oatAppFindUser(String(req.query.uid || ''));
+    if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
+    const supa = getSupabase();
+    const [dep, p2p, wd] = await Promise.all([
+      supa.from('oat_app_deposits').select('id,amount,asset,status,created_at').eq('uid', u.uid).order('id', { ascending: false }).limit(40),
+      supa.from('oat_app_p2p_deposits').select('id,amount_usdt,country,status,created_at').eq('uid', u.uid).order('id', { ascending: false }).limit(40),
+      supa.from('oat_app_withdrawals').select('id,amount,asset,method,bank_name,status,created_at').eq('uid', u.uid).order('id', { ascending: false }).limit(40)
+    ]);
+    const rows = [];
+    (dep.data || []).forEach(function (r) {
+      rows.push({ kind: 'deposit', id: r.id, amount: Number(r.amount) || 0, status: r.status || 'pending',
+        label: 'Deposit \u00b7 ' + (r.asset || 'USDT'), at: Number(r.created_at) || 0 });
+    });
+    (p2p.data || []).forEach(function (r) {
+      rows.push({ kind: 'deposit', id: r.id, amount: Number(r.amount_usdt) || 0, status: r.status || 'requested',
+        label: 'Deposit \u00b7 Express' + (r.country ? ' \u00b7 ' + r.country : ''), at: Number(r.created_at) || 0 });
+    });
+    (wd.data || []).forEach(function (r) {
+      const bank = String(r.method || '') === 'bank';
+      rows.push({ kind: 'withdrawal', id: r.id, amount: Number(r.amount) || 0, status: r.status || 'pending',
+        label: 'Withdrawal \u00b7 ' + (bank ? (r.bank_name || 'Bank') : (r.asset || 'USDT')), at: Number(r.created_at) || 0 });
+    });
+    rows.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    res.json({ success: true, payments: rows.slice(0, 60) });
+  } catch (e) { console.error('[PAYMENTS]', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
 app.post('/api/oat-app/withdraw', async (req, res) => {
   try {
     const { uid, asset, address, amount, method, bankName, accountNumber, holderName, localAmount, localCurrency } = req.body || {};
