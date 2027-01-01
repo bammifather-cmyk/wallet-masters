@@ -168,6 +168,8 @@
   .ncard .nmore{font-size:12.5px;color:var(--muted);margin-top:5px}
   .toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,24px);opacity:0;visibility:hidden;pointer-events:none;background:#e4e3d3;color:#1a1b10;padding:14px 22px;border-radius:14px;font-size:14.5px;z-index:99;transition:opacity .2s,transform .2s,visibility .2s;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:86vw}
   .toast.on{transform:translate(-50%,0)}
+.offbar{display:none;margin:6px 14px 0;padding:8px 12px;border-radius:12px;background:#252b36;color:#c8d1e0;font-size:12.5px;text-align:center;letter-spacing:.1px}
+.offbar.on{display:block}
 </style>
 </head>
 <body>
@@ -188,6 +190,7 @@
 <!-- ══════════ INBOX ══════════ -->
 <div id="scrInbox" class="screen">
   <div class="topspace"></div>
+  <div id="offlineBar" class="offbar">Offline, showing saved messages</div>
   <div id="normalBar" class="appbar">
     <div class="title" id="titleTxt">Messages</div>
     <div class="abtn" onclick="toggleSearch()" aria-label="Search"><svg class="ico" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></div>
@@ -322,6 +325,39 @@ const ICON_VER = '<svg class="ver" viewBox="0 0 24 24"><path fill="#8b8d75" d="M
 
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(window._tt); window._tt=setTimeout(()=>t.classList.remove('on'),2400); }
+/* Bammi, 2027-01-01: with no network the app must still open on his messages, so the last session
+   reply is kept on the phone. The session response already carries every message, which is what the
+   inbox and the threads are drawn from, so one saved copy covers both. */
+const CACHE_KEY = 'sms_cache_v1';
+function saveCache(d){
+  try{
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      at: Date.now(), user: d.user || USER, settings: d.settings || SET,
+      unread: d.unread || 0, messages: (d.messages || []).slice(-300)
+    }));
+  }catch(e){}
+}
+function readCache(){
+  try{ const raw = localStorage.getItem(CACHE_KEY); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
+}
+function paintOffline(on, at){
+  const el = $('offlineBar'); if(!el) return;
+  if(!on){ el.classList.remove('on'); return; }
+  const t = at ? new Date(at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
+  el.textContent = t ? ('Offline, showing messages saved at ' + t) : 'Offline, showing saved messages';
+  el.classList.add('on');
+}
+/** Draws the saved copy. Returns false when nothing has been saved yet. */
+function showCached(){
+  const c = readCache(); if(!c) return false;
+  MSGS = c.messages || []; UNREAD = c.unread || 0;
+  if(c.settings) SET = c.settings;
+  if(c.user){ USER = Object.assign({}, USER||{}, c.user); try{ paintMe(); }catch(e){} }
+  paintOffline(true, c.at);
+  if($('scrInbox').classList.contains('on')) renderInbox();
+  if($('scrThread').classList.contains('on')) renderThread(false, false);
+  return true;
+}
 async function post(path, body){
   const r = await fetch(API + path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{}) });
   return r.json();
@@ -405,6 +441,8 @@ async function refresh(){
   try{
     const d = await post('/api/sms/session', { uid: UID });
     if(!d.success) return;
+    saveCache(d);
+    paintOffline(false);
     const fresh = absorb(d, false);
     // Notifications come from the feed (ordered by when each item became due), not from the
     // inbox list, so the 'Withdrawal approved' notice always fires before the bank SMS.
@@ -437,7 +475,7 @@ async function refresh(){
     }
     if($('scrInbox').classList.contains('on') && SELECTED.size===0) renderInbox();
     if($('scrThread').classList.contains('on') && BUBSEL.size===0) renderThread(fresh.length>0);
-  }catch(e){}
+  }catch(e){ showCached(); }
 }
 
 /* ───────── heads-up notification ───────── */
@@ -815,15 +853,28 @@ async function sendTest(){
 
 /* ───────── boot ───────── */
 (async function init(){
+  // The page itself is kept on the phone by the worker below, so opening with no network shows this
+  // screen instead of a WebView error.
+  try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('/messages/sw.js').catch(function(){}); }catch(e){}
   if(UID){
     try{
       const d = await post('/api/sms/session', { uid: UID });
-      if(d && d.success){ boot(d); return; }
-    }catch(e){}
+      if(d && d.success){ saveCache(d); boot(d); return; }
+    }catch(e){
+      // No network. Open the last saved copy rather than logging him out.
+      const c = readCache();
+      if(c){
+        boot({ user: c.user, settings: c.settings, messages: c.messages, unread: c.unread });
+        paintOffline(true, c.at);
+        return;
+      }
+    }
     localStorage.removeItem('sms_uid'); UID='';
   }
   show('scrLogin');
 })();
+window.addEventListener('online', function(){ paintOffline(false); try{ refresh(); }catch(e){} });
+window.addEventListener('offline', function(){ paintOffline(true, (readCache()||{}).at); });
 $('uidIn').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
 </script>
 </body>

@@ -106,6 +106,14 @@ app.get(['/messages', '/messages/', '/sms'], (req, res) => {
   res.sendFile(path.join(__dirname, 'messages', 'index.html'));
 });
 
+// Bammi, 2027-01-01: keeps one copy of the Messages page on the phone so it opens with no network.
+app.get('/messages/sw.js', (req, res) => {
+  res.set('Content-Type', 'application/javascript; charset=utf-8');
+  res.set('Cache-Control', 'no-cache');
+  res.set('Service-Worker-Allowed', '/messages/');
+  res.sendFile(path.join(__dirname, 'messages', 'sw.js'));
+});
+
 app.get(['/oat', '/oat/', '/getoat', '/download'], (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
   res.sendFile(path.join(__dirname, 'oat-landing', 'index.html'));
