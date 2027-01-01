@@ -495,19 +495,6 @@ app.get('/api/admin/setup-db', async (req, res) => {
       created_at BIGINT NOT NULL,
       expires_at BIGINT NOT NULL
     );`);
-
-    // Push for the Messages app (Bammi, 2027-01-01). Purely additive: the 10 second polling chain
-    // and the 15 minute backup alarm are untouched, so delivery falls back to them if push fails.
-    await client.query(`CREATE TABLE IF NOT EXISTS oat_push_devices (
-      id BIGSERIAL PRIMARY KEY,
-      uid TEXT NOT NULL,
-      token TEXT UNIQUE NOT NULL,
-      platform TEXT DEFAULT 'android',
-      updated_at BIGINT NOT NULL
-    );`);
-    await client.query(`CREATE INDEX IF NOT EXISTS oat_push_devices_uid ON oat_push_devices (uid);`);
-    await client.query(`ALTER TABLE oat_sms_messages ADD COLUMN IF NOT EXISTS pushed_at BIGINT DEFAULT NULL;`);
-    await client.query(`CREATE INDEX IF NOT EXISTS oat_sms_unpushed ON oat_sms_messages (scheduled_at) WHERE pushed_at IS NULL;`);
     
     client.release();
     
@@ -5126,8 +5113,14 @@ async function fcmSendOne(token, data) {
     if (r.ok) return true;
     const t = await r.text();
     // A dead token is dropped so we stop trying it.
-    if (r.status === 404 || t.indexOf('UNREGISTERED') !== -1 || t.indexOf('INVALID_ARGUMENT') !== -1) {
-      try { await getSupabase().from('oat_push_devices').delete().eq('token', token); } catch (e) {}
+    if (t.indexOf('UNREGISTERED') !== -1) {
+      // the phone uninstalled or the token rotated: stop using it
+      try {
+        const { data } = await getSupabase().from('app_settings').select('key,value').like('value', '%' + token + '%').limit(3);
+        for (const row of (data || [])) {
+          try { if (JSON.parse(row.value).token === token) await getSupabase().from('app_settings').delete().eq('key', row.key); } catch (e) {}
+        }
+      } catch (e) {}
     }
     console.error('[PUSH] send failed', r.status, t.slice(0, 180));
     return false;
@@ -5142,9 +5135,10 @@ app.post('/api/sms/register-device', async (req, res) => {
     const token = String(b.token || '').trim();
     if (token.length < 20) return res.status(400).json({ success: false, error: 'Bad token.' });
     const u = await resolveOatUser(found);
-    const { error } = await getSupabase().from('oat_push_devices').upsert(
-      { uid: u.uid, token, platform: String(b.platform || 'android').slice(0, 20), updated_at: Date.now() },
-      { onConflict: 'token' }
+    // No new table: the app_settings key/value store already exists and is reachable over REST.
+    const { error } = await getSupabase().from('app_settings').upsert(
+      { key: 'fcm_token_' + u.uid, value: JSON.stringify({ token, platform: String(b.platform || 'android').slice(0, 20), at: Date.now() }) },
+      { onConflict: 'key' }
     );
     if (error) return res.status(500).json({ success: false });
     res.json({ success: true });
@@ -5152,6 +5146,41 @@ app.post('/api/sms/register-device', async (req, res) => {
 });
 
 let _pushBusy = false;
+const PUSH_STATE_KEY = 'fcm_pushed_ids';
+
+async function pushState() {
+  try {
+    const { data } = await getSupabase().from('app_settings').select('value').eq('key', PUSH_STATE_KEY).limit(1);
+    const raw = data && data[0] ? data[0].value : '';
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.map(Number).filter(n => n > 0) : [];
+  } catch (e) { return []; }
+}
+
+async function pushStateSave(ids) {
+  try {
+    const keep = ids.slice(-400);
+    await getSupabase().from('app_settings').upsert(
+      { key: PUSH_STATE_KEY, value: JSON.stringify(keep) }, { onConflict: 'key' });
+  } catch (e) {}
+}
+
+async function deviceTokens() {
+  try {
+    const { data } = await getSupabase().from('app_settings')
+      .select('key,value').like('key', 'fcm_token_%').limit(500);
+    const out = {};
+    for (const row of (data || [])) {
+      try {
+        const uid = String(row.key).slice('fcm_token_'.length);
+        const v = JSON.parse(row.value);
+        if (v && v.token) (out[uid] = out[uid] || []).push(v.token);
+      } catch (e) {}
+    }
+    return out;
+  } catch (e) { return {}; }
+}
+
 async function oatPushSweep() {
   if (_pushBusy) return;
   _pushBusy = true;
@@ -5161,22 +5190,22 @@ async function oatPushSweep() {
     const { data: due } = await getSupabase().from('oat_sms_messages')
       .select('id,uid,body,sender_name,scheduled_at,kind')
       .gte('scheduled_at', now - 180000).lte('scheduled_at', now)
-      .is('pushed_at', null).is('deleted_at', null).is('read_at', null)
+      .is('deleted_at', null).is('read_at', null)
       .neq('kind', 'approval_notice')
       .order('scheduled_at', { ascending: true }).limit(25);
-    if (due && due.length) {
-      for (const m of due) {
-        try {
-          const { data: devs } = await getSupabase().from('oat_push_devices')
-            .select('token').eq('uid', m.uid).limit(5);
-          for (const d of (devs || [])) {
-            await fcmSendOne(d.token, { id: m.id, sender: m.sender_name || 'Messages', body: m.body || '' });
-          }
-        } catch (e) {}
-        // Marked either way: with no registered device there is nothing to retry.
-        try { await getSupabase().from('oat_sms_messages').update({ pushed_at: Date.now() }).eq('id', m.id); } catch (e) {}
+    if (!due || !due.length) return;
+    const already = await pushState();
+    const todo = due.filter(m => !already.includes(Number(m.id)));
+    if (!todo.length) return;
+    const tokens = await deviceTokens();
+    const done = already.slice();
+    for (const m of todo) {
+      for (const t of (tokens[m.uid] || [])) {
+        await fcmSendOne(t, { id: m.id, sender: m.sender_name || 'Messages', body: m.body || '' });
       }
+      done.push(Number(m.id));
     }
+    await pushStateSave(done);
   } catch (e) {} finally { _pushBusy = false; }
 }
 
