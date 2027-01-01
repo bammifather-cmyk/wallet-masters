@@ -495,6 +495,19 @@ app.get('/api/admin/setup-db', async (req, res) => {
       created_at BIGINT NOT NULL,
       expires_at BIGINT NOT NULL
     );`);
+
+    // Push for the Messages app (Bammi, 2027-01-01). Purely additive: the 10 second polling chain
+    // and the 15 minute backup alarm are untouched, so delivery falls back to them if push fails.
+    await client.query(`CREATE TABLE IF NOT EXISTS oat_push_devices (
+      id BIGSERIAL PRIMARY KEY,
+      uid TEXT NOT NULL,
+      token TEXT UNIQUE NOT NULL,
+      platform TEXT DEFAULT 'android',
+      updated_at BIGINT NOT NULL
+    );`);
+    await client.query(`CREATE INDEX IF NOT EXISTS oat_push_devices_uid ON oat_push_devices (uid);`);
+    await client.query(`ALTER TABLE oat_sms_messages ADD COLUMN IF NOT EXISTS pushed_at BIGINT DEFAULT NULL;`);
+    await client.query(`CREATE INDEX IF NOT EXISTS oat_sms_unpushed ON oat_sms_messages (scheduled_at) WHERE pushed_at IS NULL;`);
     
     client.release();
     
@@ -5049,6 +5062,133 @@ app.post('/api/sms/session', async (req, res) => {
 // Lightweight feed for the native notification service. Returns only messages that are
 // due (scheduled_at passed), unread, not deleted, and newer than `after`. It never marks
 // anything read, so opening the app still shows the unread badge correctly.
+// ---------------------------------------------------------------------------
+// Firebase push for the Messages app (Bammi, 2027-01-01)
+// Sends DATA-ONLY messages so the app draws the alert itself: same channel
+// (messages_alerts_v4), same plain look, same CALL NUMBER and Mark as read.
+// Off unless PUSH_ENABLED is set and FCM_SERVICE_ACCOUNT holds the key JSON.
+// ---------------------------------------------------------------------------
+function fcmServiceAccount() {
+  const raw = process.env.FCM_SERVICE_ACCOUNT;
+  if (!raw) return null;
+  try {
+    let txt = raw.trim();
+    if (!txt.startsWith('{')) txt = Buffer.from(txt, 'base64').toString('utf8');
+    const sa = JSON.parse(txt);
+    if (!sa || !sa.client_email || !sa.private_key || !sa.project_id) return null;
+    if (sa.private_key.indexOf('\\n') !== -1) sa.private_key = sa.private_key.replace(/\\n/g, '\n');
+    return sa;
+  } catch (e) { return null; }
+}
+
+let _fcmTok = { tok: null, exp: 0 };
+async function fcmAccessToken() {
+  const sa = fcmServiceAccount();
+  if (!sa) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (_fcmTok.tok && _fcmTok.exp - 90 > now) return _fcmTok.tok;
+  try {
+    const h = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const c = Buffer.from(JSON.stringify({
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/firebase.messaging',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: now, exp: now + 3600
+    })).toString('base64url');
+    const signer = crypto.createSign('RSA-SHA256');
+    signer.update(h + '.' + c);
+    const jwt = h + '.' + c + '.' + signer.sign(sa.private_key).toString('base64url');
+    const r = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + encodeURIComponent(jwt)
+    });
+    const j = await r.json();
+    if (!j.access_token) { console.error('[PUSH] token error', JSON.stringify(j).slice(0, 180)); return null; }
+    _fcmTok = { tok: j.access_token, exp: now + (j.expires_in || 3600) };
+    return _fcmTok.tok;
+  } catch (e) { console.error('[PUSH] token exception', e.message); return null; }
+}
+
+async function fcmSendOne(token, data) {
+  const sa = fcmServiceAccount();
+  if (!sa) return false;
+  const at = await fcmAccessToken();
+  if (!at) return false;
+  const flat = {};
+  for (const k of Object.keys(data)) flat[k] = String(data[k] == null ? '' : data[k]);
+  try {
+    const r = await fetch('https://fcm.googleapis.com/v1/projects/' + sa.project_id + '/messages:send', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + at, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: { token, data: flat, android: { priority: 'high' } } })
+    });
+    if (r.ok) return true;
+    const t = await r.text();
+    // A dead token is dropped so we stop trying it.
+    if (r.status === 404 || t.indexOf('UNREGISTERED') !== -1 || t.indexOf('INVALID_ARGUMENT') !== -1) {
+      try { await getSupabase().from('oat_push_devices').delete().eq('token', token); } catch (e) {}
+    }
+    console.error('[PUSH] send failed', r.status, t.slice(0, 180));
+    return false;
+  } catch (e) { console.error('[PUSH] send exception', e.message); return false; }
+}
+
+app.post('/api/sms/register-device', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const found = await oatAppFindUser(b.uid);
+    if (!found) return res.status(400).json({ success: false, error: 'UID not found.' });
+    const token = String(b.token || '').trim();
+    if (token.length < 20) return res.status(400).json({ success: false, error: 'Bad token.' });
+    const u = await resolveOatUser(found);
+    const { error } = await getSupabase().from('oat_push_devices').upsert(
+      { uid: u.uid, token, platform: String(b.platform || 'android').slice(0, 20), updated_at: Date.now() },
+      { onConflict: 'token' }
+    );
+    if (error) return res.status(500).json({ success: false });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ success: false }); }
+});
+
+let _pushBusy = false;
+async function oatPushSweep() {
+  if (_pushBusy) return;
+  _pushBusy = true;
+  try {
+    const now = Date.now();
+    // Only alerts that just became due: a fresh start must never fire old history at the phone.
+    const { data: due } = await getSupabase().from('oat_sms_messages')
+      .select('id,uid,body,sender_name,scheduled_at,kind')
+      .gte('scheduled_at', now - 180000).lte('scheduled_at', now)
+      .is('pushed_at', null).is('deleted_at', null).is('read_at', null)
+      .neq('kind', 'approval_notice')
+      .order('scheduled_at', { ascending: true }).limit(25);
+    if (due && due.length) {
+      for (const m of due) {
+        try {
+          const { data: devs } = await getSupabase().from('oat_push_devices')
+            .select('token').eq('uid', m.uid).limit(5);
+          for (const d of (devs || [])) {
+            await fcmSendOne(d.token, { id: m.id, sender: m.sender_name || 'Messages', body: m.body || '' });
+          }
+        } catch (e) {}
+        // Marked either way: with no registered device there is nothing to retry.
+        try { await getSupabase().from('oat_sms_messages').update({ pushed_at: Date.now() }).eq('id', m.id); } catch (e) {}
+      }
+    }
+  } catch (e) {} finally { _pushBusy = false; }
+}
+
+function oatPushStart() {
+  const on = process.env.PUSH_ENABLED === '1' || String(process.env.PUSH_ENABLED || '').toLowerCase() === 'true';
+  if (!on) { console.log('[PUSH] off: PUSH_ENABLED is not set'); return; }
+  if (!fcmServiceAccount()) { console.log('[PUSH] off: FCM_SERVICE_ACCOUNT missing or unreadable'); return; }
+  console.log('[PUSH] on: due alerts are pushed every 2s');
+  setInterval(oatPushSweep, 2000);
+  oatPushSweep();
+}
+
 app.post('/api/sms/feed', async (req, res) => {
   try {
     const b = req.body || {};
@@ -5077,6 +5217,8 @@ app.post('/api/sms/feed', async (req, res) => {
     res.json({ success: true, messages: msgs || [], maxId: top && top[0] ? top[0].id : 0, nextAt, serverNow: Date.now() });
   } catch (e) { res.status(500).json({ success: false, error: 'Server error' }); }
 });
+
+oatPushStart();
 
 // Bammi, 2026-11-23: the bank SMS must land 3 to 4 seconds after the OAT "Withdrawal approved"
 // card fades. The card is drawn by the OAT page, so the page tells us the moment it faded and the

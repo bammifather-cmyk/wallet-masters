@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "482093884898",
+    "project_id": "oat-messages",
+    "storage_bucket": "oat-messages.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:482093884898:android:7e08fdeb6da603fdc205bb",
+        "android_client_info": {
+          "package_name": "com.oattrades.messages"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB9zuZo4arFYgosZzhcDEi4kQFT9u8YhFI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

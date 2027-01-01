@@ -56,6 +56,16 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Push for closed-app alerts (Bammi, 2027-01-01). Data-only, so the alert is drawn by
+             NotifyService with the same channel and look; PollReceiver below is untouched. -->
+        <service
+            android:name=".AlertMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver android:name=".PollReceiver" android:exported="false" />
 
         <receiver android:name=".ReadReceiver" android:exported="false" />

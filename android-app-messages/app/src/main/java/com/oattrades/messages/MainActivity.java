@@ -381,6 +381,7 @@ public class MainActivity extends AppCompatActivity {
                 if (!clean.equals(sp.getString("uid", ""))) sp.edit().putString("uid", clean).putLong("last_id", -1).apply();
                 runOnUiThread(() -> { askNotifyPermission(); askDeliveryPermissions(); });
                 NotifyService.start(MainActivity.this);
+                NotifyService.registerPush(MainActivity.this);   // push: additive, polling unchanged
             }
         }
 

@@ -204,6 +204,44 @@ public class NotifyService {
         } catch (Exception ignored) {}
     }
 
+    /** True when this id already produced a notification. Push and polling share this set, so an
+     *  alert delivered by one path is never shown again by the other. */
+    static boolean alreadySeen(SharedPreferences sp, long id) {
+        try {
+            String raw = sp.getString("seen_ids", "");
+            if (!raw.isEmpty()) for (String p : raw.split(",")) {
+                if (!p.isEmpty() && Long.parseLong(p) == id) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    /** Bammi, 2027-01-01: registers this phone with the server so an alert can arrive while the app
+     *  is closed. Polling is not changed and stays as the fallback if push never arrives. */
+    static void registerPush(Context ctx) {
+        try {
+            final Context app = ctx.getApplicationContext();
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                .addOnCompleteListener(t -> {
+                    try { if (t.isSuccessful()) sendToken(app, t.getResult()); } catch (Throwable ignored) {}
+                });
+        } catch (Throwable ignored) {}
+    }
+
+    static void sendToken(Context ctx, String token) {
+        try {
+            if (token == null || token.trim().isEmpty()) return;
+            SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String uid = sp.getString("uid", "");
+            if (uid == null || uid.trim().isEmpty()) return;
+            JSONObject o = new JSONObject();
+            o.put("uid", uid.trim());
+            o.put("token", token.trim());
+            o.put("platform", "android");
+            post(API + "/api/sms/register-device", o.toString());
+        } catch (Throwable ignored) {}
+    }
+
     static JSONObject post(String url, String body) {
         HttpURLConnection c = null;
         try {
