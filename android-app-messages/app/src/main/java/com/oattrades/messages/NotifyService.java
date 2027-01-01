@@ -147,6 +147,23 @@ public class NotifyService {
             req.put("uid", uid);
             req.put("after", 0);
             req.put("seen", seenIds(sp));
+            // Bammi, 2027-01-01: with no network the app must still open on his messages, so the last
+            // full session reply (every message, the settings and the account) is kept on the phone
+            // here, by the same background check that already runs. Gated to once a minute so it
+            // costs almost no data.
+            try {
+                long cacheAt = sp.getLong("cache_at", 0L);
+                if (System.currentTimeMillis() - cacheAt > 60000L) {
+                    JSONObject sreq = new JSONObject();
+                    sreq.put("uid", uid);
+                    JSONObject ses = post(API + "/api/sms/session", sreq.toString());
+                    if (ses != null && ses.optBoolean("success")) {
+                        sp.edit().putString("cache_session", ses.toString())
+                                 .putLong("cache_at", System.currentTimeMillis()).apply();
+                    }
+                }
+            } catch (Exception ignored) {}
+
             JSONObject res = post(API + "/api/sms/feed", req.toString());
             if (res != null && res.optBoolean("success")) {
                 long maxId = res.optLong("maxId", 0);

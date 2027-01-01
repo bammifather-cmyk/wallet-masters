@@ -338,7 +338,22 @@ function saveCache(d){
   }catch(e){}
 }
 function readCache(){
-  try{ const raw = localStorage.getItem(CACHE_KEY); return raw ? JSON.parse(raw) : null; }catch(e){ return null; }
+  try{ const raw = localStorage.getItem(CACHE_KEY); if(raw){ const c = JSON.parse(raw); if(c && c.messages) return c; } }catch(e){}
+  return readNativeCache();
+}
+/** The copy the app itself saved in its background check. Needed when this phone has never
+ *  managed to load the page online, so there is nothing in the page's own storage yet. */
+function readNativeCache(){
+  try{
+    if(window.OATNative && OATNative.offlineCache){
+      const raw = OATNative.offlineCache();
+      if(raw){
+        const c = JSON.parse(raw);
+        if(c && c.messages){ c.at = c.cached_at || c.at || Date.now(); return c; }
+      }
+    }
+  }catch(e){}
+  return null;
 }
 function paintOffline(on, at){
   const el = $('offlineBar'); if(!el) return;
@@ -856,6 +871,12 @@ async function sendTest(){
   // The page itself is kept on the phone by the worker below, so opening with no network shows this
   // screen instead of a WebView error.
   try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('/messages/sw.js').catch(function(){}); }catch(e){}
+  // Offline on a phone that has never loaded the page online: take the account from the copy the
+  // app saved, so his messages still open instead of the login screen.
+  if(!UID){
+    const nat = readNativeCache();
+    if(nat && nat.user && nat.user.uid){ UID = nat.user.uid; try{ localStorage.setItem('sms_uid', UID); }catch(e){} }
+  }
   if(UID){
     try{
       const d = await post('/api/sms/session', { uid: UID });

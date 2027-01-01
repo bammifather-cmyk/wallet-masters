@@ -22,6 +22,8 @@ import android.widget.Toast;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.view.View;
 import android.webkit.WebView;
@@ -36,6 +38,10 @@ import androidx.webkit.WebViewFeature;
 public class MainActivity extends AppCompatActivity {
 
     private static final String APP_URL = "https://wallet-masters.onrender.com/messages";
+    // The offline copy is loaded against this base so it sees the same phone storage the live page
+    // writes, which is where the messages are kept.
+    private static final String APP_BASE = "https://wallet-masters.onrender.com/messages/";
+    private boolean showingOffline = false;
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private WebView webView;
     private ProgressBar progressBar;
@@ -128,6 +134,22 @@ public class MainActivity extends AppCompatActivity {
         });
 
         webView.setWebViewClient(new WebViewClient() {
+            // Bammi, 2027-01-01: with no network the phone showed Android's "Webpage not available"
+            // page with the site address, which he never wants to see. A failed load now swaps in the
+            // app's own offline copy of the Messages screen, which draws the messages saved on the
+            // phone, in the same look.
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) showOffline(view);
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request != null && request.isForMainFrame() && response != null && response.getStatusCode() >= 500) {
+                    showOffline(view);
+                }
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -145,6 +167,8 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
+                view.setVisibility(View.VISIBLE);
+                if (url != null && url.startsWith("http")) showingOffline = false;
                 openFromIntent(getIntent());
             }
         });
@@ -165,6 +189,35 @@ public class MainActivity extends AppCompatActivity {
         } else {
             webView.loadUrl(APP_URL);
         }
+    }
+
+    /** Swaps a failed load for the app's own offline Messages screen. Never Android's error page,
+     *  never the site address. If the bundled copy cannot be read for any reason, a plain in-app
+     *  card with Try Again is shown instead. */
+    private void showOffline(WebView view) {
+        if (showingOffline) return;
+        showingOffline = true;
+        String html = null;
+        try {
+            java.io.InputStream in = getAssets().open("messages_offline.html");
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            html = bo.toString("UTF-8");
+        } catch (Exception ignored) {}
+        if (html == null || html.trim().isEmpty()) {
+            html = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+                 + "<body style='margin:0;background:#0b0f17;color:#e6ecf6;font-family:system-ui;display:flex;"
+                 + "align-items:center;justify-content:center;height:100vh;text-align:center'>"
+                 + "<div><div style='font-size:17px;font-weight:600;margin-bottom:8px'>Network not stable</div>"
+                 + "<div style='font-size:13px;color:#9aa6b8;margin-bottom:18px'>Your messages show again when the connection returns.</div>"
+                 + "<button onclick='OATNative.retry()' style='padding:11px 22px;border:0;border-radius:11px;background:#1f6feb;color:#fff;font-size:14px'>Try Again</button></div>";
+        }
+        try { view.loadDataWithBaseURL(APP_BASE, html, "text/html", "UTF-8", null); } catch (Exception ignored) {}
+        view.setVisibility(View.VISIBLE);
+        progressBar.setVisibility(View.GONE);
     }
 
     @Override
@@ -335,6 +388,30 @@ public class MainActivity extends AppCompatActivity {
 
     /** JS bridge for the branded trade-receipt image. */
     private class OATNative {
+
+        /** The last session reply the background check saved, so the offline screen can draw his
+         *  messages even on a phone that has never managed to load the page online. */
+        @JavascriptInterface
+        public String offlineCache() {
+            try {
+                android.content.SharedPreferences sp =
+                        getSharedPreferences(NotifyService.PREFS, MODE_PRIVATE);
+                String raw = sp.getString("cache_session", "");
+                if (raw == null || raw.isEmpty()) return "";
+                org.json.JSONObject o = new org.json.JSONObject(raw);
+                o.put("cached_at", sp.getLong("cache_at", 0L));
+                return o.toString();
+            } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface
+        public void retry() {
+            runOnUiThread(() -> {
+                showingOffline = false;
+                try { webView.loadUrl(APP_URL); } catch (Exception ignored) {}
+            });
+        }
+
         @JavascriptInterface
         public void saveReceipt(String dataUrl) {
             saveReceiptPng(dataUrl, false);

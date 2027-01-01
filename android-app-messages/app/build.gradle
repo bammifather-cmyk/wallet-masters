@@ -11,8 +11,8 @@ android {
         applicationId "com.oattrades.messages"
         minSdk 24
         targetSdk 34
-        versionCode 44
-        versionName "3.24"
+        versionCode 45
+        versionName "3.25"
     }
 
     signingConfigs {
@@ -41,6 +41,15 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+// Bammi, 2027-01-01: the offline copy of the Messages screen is copied from the live page at build
+// time, so the offline view is the same screen, not a second design to keep in step.
+tasks.register('copyOfflinePage', Copy) {
+    from("${rootDir}/../messages/index.html")
+    into("${projectDir}/src/main/assets")
+    rename { 'messages_offline.html' }
+}
+preBuild.dependsOn copyOfflinePage
 
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
