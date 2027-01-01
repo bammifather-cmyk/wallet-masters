@@ -5281,7 +5281,15 @@ app.post('/api/sms/feed', async (req, res) => {
       .neq('kind', 'approval_notice')
       .is('deleted_at', null).is('read_at', null)
       .order('scheduled_at', { ascending: true }).order('id', { ascending: true }).limit(40);
-    const msgs = (msgsRaw || []).filter(m => !seen.includes(m.id));
+    // Bammi, 2027-01-01: an alert already pushed to his phone must not be raised a second time when he
+    // opens the app. Push records every id it delivered, so those are dropped here too.
+    let pushedIds = [];
+    try {
+      const { data: ps } = await getSupabase().from('app_settings').select('value').eq('key', PUSH_STATE_KEY).limit(1);
+      const raw = ps && ps[0] ? ps[0].value : '';
+      if (raw) { const arr = JSON.parse(raw); if (Array.isArray(arr)) pushedIds = arr.map(Number).filter(n => n > 0); }
+    } catch (e) {}
+    const msgs = (msgsRaw || []).filter(m => !seen.includes(m.id) && !pushedIds.includes(m.id));
     const { data: top } = await getSupabase().from('oat_sms_messages')
       .select('id').eq('uid', found.uid).order('id', { ascending: false }).limit(1);
     // Next alert still waiting for its delay to finish (Bammi, 2026-11-22): the phone sets a

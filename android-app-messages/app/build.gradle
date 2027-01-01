@@ -11,8 +11,8 @@ android {
         applicationId "com.oattrades.messages"
         minSdk 24
         targetSdk 34
-        versionCode 46
-        versionName "3.26"
+        versionCode 47
+        versionName "3.27"
     }
 
     signingConfigs {

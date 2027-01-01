@@ -428,11 +428,30 @@ public class MainActivity extends AppCompatActivity {
         @android.webkit.JavascriptInterface
         public void notifyNow(String sender, String body, long id) {
             try {
+                // Bammi, 2027-01-01: the alert already arrived (push or the background check), so when he
+                // opens the app it must not pop up a second time. Ids already shown are refused here.
+                android.content.SharedPreferences prefs = getSharedPreferences(NotifyService.PREFS, MODE_PRIVATE);
+                if (id > 0) {
+                    String seen = prefs.getString("seen_ids", "");
+                    if (seen != null && !seen.isEmpty()) {
+                        for (String p : seen.split(",")) if (p.equals(String.valueOf(id))) return;
+                    }
+                }
                 NotifyService.makeChannels(MainActivity.this);
                 NotifyService.notifyMessage(MainActivity.this, sender == null ? "Messages" : sender,
                         body == null ? "" : body, id);
                 NotifyService.rememberSeen(getSharedPreferences(NotifyService.PREFS, MODE_PRIVATE), id);
             } catch (Throwable ignored) {}
+        }
+
+        /** Every alert this phone has already shown, so the page never raises one of them again. */
+        @JavascriptInterface
+        public String seenIds() {
+            try {
+                android.content.SharedPreferences sp = getSharedPreferences(NotifyService.PREFS, MODE_PRIVATE);
+                String raw = sp.getString("seen_ids", "");
+                return raw == null ? "" : raw;
+            } catch (Throwable e) { return ""; }
         }
 
         /** Marks a message id as already notified so the alarm does not repeat it. */

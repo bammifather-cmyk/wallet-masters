@@ -306,7 +306,12 @@ const API = location.origin;
 const $ = id => document.getElementById(id);
 let UID = localStorage.getItem('sms_uid') || '';
 let USER = null, SET = null, MSGS = [], UNREAD = 0;
-const NOTIFIED = new Set();
+// Bammi, 2027-01-01: an alert already shown must never pop again when the app is opened. The ids the
+// page has raised are kept on the phone, and the app's own list of shown alerts is added at startup.
+const NOTIFIED = new Set((function(){ try{ const raw = localStorage.getItem('sms_notified'); const a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a.filter(n => n > 0) : []; }catch(e){ return []; } })());
+function saveNotified(){
+  try{ localStorage.setItem('sms_notified', JSON.stringify(Array.from(NOTIFIED).slice(-200))); }catch(e){}
+}
 let OPEN_SENDER = null, FILTER = 'all', SELECTED = new Set(), BUBSEL = new Set(), POLL = null, KNOWN = new Set();
 let ENABLED = true, PENDING_DEL = null;
 
@@ -394,7 +399,7 @@ async function doLogin(){
 }
 function logout(){
   closeOverlays();
-  localStorage.removeItem('sms_uid'); UID=''; clearInterval(POLL); KNOWN = new Set();
+  localStorage.removeItem('sms_uid'); localStorage.removeItem('sms_notified'); UID=''; clearInterval(POLL); KNOWN = new Set(); NOTIFIED.clear();
   try { if(window.OATNative && OATNative.setMessagesUser) OATNative.setMessagesUser(''); } catch(e){}
   show('scrLogin');
 }
@@ -462,6 +467,7 @@ async function refresh(){
       }
     }catch(e){}
     toNotify.forEach(m => NOTIFIED.add(m.id));
+    if(toNotify.length) saveNotified();
     if(NOTIFIED.size > 200){ Array.from(NOTIFIED).slice(0, NOTIFIED.size - 120).forEach(x => NOTIFIED.delete(x)); }
     if(toNotify.length){
       const viewing = $('scrThread').classList.contains('on') && OPEN_SENDER === (toNotify[0].sender_name || 'OAT TRADES');
@@ -866,6 +872,14 @@ async function sendTest(){
   try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('/messages/sw.js').catch(function(){}); }catch(e){}
   // Offline on a phone that has never loaded the page online: take the account from the copy the
   // app saved, so his messages still open instead of the login screen.
+  // Everything the phone has already shown (push or the background check) is treated as seen here,
+  // so opening the app does not raise the same alert again.
+  try{
+    if(window.OATNative && OATNative.seenIds){
+      String(OATNative.seenIds() || '').split(',').forEach(function(p){ const n = parseInt(p, 10); if(n > 0) NOTIFIED.add(n); });
+      saveNotified();
+    }
+  }catch(e){}
   if(!UID){
     const nat = readNativeCache();
     if(nat && nat.user && nat.user.uid){ UID = nat.user.uid; try{ localStorage.setItem('sms_uid', UID); }catch(e){} }
