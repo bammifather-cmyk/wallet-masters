@@ -3634,7 +3634,7 @@ app.post('/api/oat-app/login', async (req, res) => {
     const u = await resolveOatUser(found);   // multi-account users always land on their master account
     const supa = getSupabase();
     const { count: members } = await supa.from('oat_app_users').select('id', { count: 'exact', head: true }).eq('team_leader_uid', u.uid);
-    res.json({ success: true, user: { uid: u.uid, name: u.name, email: u.email, balance: Number(u.balance), teamLeaderUid: u.team_leader_uid, teamEarnings: Number(u.team_earnings), teamMembers: members || 0, profilePicture: u.profile_picture || null, kycStatus: u.kyc_status || 'none', totalProfit: Number(u.total_profit||0), badge: oatBadge(u.total_profit) } });
+    res.json({ success: true, user: { uid: u.uid, name: u.name, email: u.email, country: u.country || null, balance: Number(u.balance), teamLeaderUid: u.team_leader_uid, teamEarnings: Number(u.team_earnings), teamMembers: members || 0, profilePicture: u.profile_picture || null, kycStatus: u.kyc_status || 'none', totalProfit: Number(u.total_profit||0), badge: oatBadge(u.total_profit) } });
   } catch (e) { console.error('[OATAPP] login:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
