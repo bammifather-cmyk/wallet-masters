@@ -359,7 +359,7 @@ function boot(d){
   paintMe();
   absorb(d, true);
   show('scrInbox'); renderInbox();
-  clearInterval(POLL); POLL = setInterval(refresh, 5000);
+  clearInterval(POLL); POLL = setInterval(refresh, 2000);   // Bammi, 2027-01-01: he wants alerts to land sooner while the app is open
   // Bammi, 2026-11-22: when he opens the app the list must be current at once, not up to a
   // poll later. Any of these events triggers an immediate fetch.
   ['visibilitychange','pageshow','focus','resume'].forEach(ev => {
