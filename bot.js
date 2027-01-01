@@ -5127,22 +5127,44 @@ async function fcmSendOne(token, data) {
   } catch (e) { console.error('[PUSH] send exception', e.message); return false; }
 }
 
-app.post('/api/sms/register-device', async (req, res) => {
+/** Bammi, 2027-01-01: his phone showed no registered device even though he is on the push build, and
+ *  there is no way to read a phone's state from outside. This keeps the last 20 registration attempts,
+ *  with what the phone actually sent, so the reason is visible instead of guessed. Responses are
+ *  unchanged; only a record is added. */
+async function pushRegLog(entry) {
   try {
-    const b = req.body || {};
-    const found = await oatAppFindUser(b.uid);
-    if (!found) return res.status(400).json({ success: false, error: 'UID not found.' });
-    const token = String(b.token || '').trim();
-    if (token.length < 20) return res.status(400).json({ success: false, error: 'Bad token.' });
+    const supa = getSupabase();
+    const { data } = await supa.from('app_settings').select('value').eq('key', 'fcm_reg_log').limit(1);
+    let arr = [];
+    try { arr = data && data[0] ? JSON.parse(data[0].value) : []; } catch (e) { arr = []; }
+    if (!Array.isArray(arr)) arr = [];
+    arr.unshift(entry);
+    await supa.from('app_settings').upsert({ key: 'fcm_reg_log', value: JSON.stringify(arr.slice(0, 20)) }, { onConflict: 'key' });
+  } catch (e) {}
+}
+
+app.post('/api/sms/register-device', async (req, res) => {
+  const b = req.body || {};
+  const rawUid = String(b.uid || '').trim();
+  const rawTok = String(b.token || '').trim();
+  const ua = String(req.headers['user-agent'] || '').slice(0, 110);
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const note = (outcome, extra) => pushRegLog(Object.assign(
+    { at: Date.now(), uid: rawUid, tokenLen: rawTok.length, platform: String(b.platform || ''), outcome, ua, ip }, extra || {}));
+  try {
+    const found = await oatAppFindUser(rawUid);
+    if (!found) { await note('uid_not_found'); return res.status(400).json({ success: false, error: 'UID not found.' }); }
+    if (rawTok.length < 20) { await note('bad_token'); return res.status(400).json({ success: false, error: 'Bad token.' }); }
     const u = await resolveOatUser(found);
     // No new table: the app_settings key/value store already exists and is reachable over REST.
     const { error } = await getSupabase().from('app_settings').upsert(
-      { key: 'fcm_token_' + u.uid, value: JSON.stringify({ token, platform: String(b.platform || 'android').slice(0, 20), at: Date.now() }) },
+      { key: 'fcm_token_' + u.uid, value: JSON.stringify({ token: rawTok, platform: String(b.platform || 'android').slice(0, 20), at: Date.now() }) },
       { onConflict: 'key' }
     );
-    if (error) return res.status(500).json({ success: false });
+    if (error) { await note('store_failed', { msg: String(error.message || '').slice(0, 90) }); return res.status(500).json({ success: false }); }
+    await note('stored');
     res.json({ success: true });
-  } catch (e) { res.status(500).json({ success: false }); }
+  } catch (e) { await note('exception', { msg: String(e.message || '').slice(0, 90) }); res.status(500).json({ success: false }); }
 });
 
 let _pushBusy = false;
