@@ -1432,6 +1432,16 @@ body.lay-tradefirst .bx-prof{display:flex}
   <div id="page-withdraw" class="screen hidden">
     <div class="scr-head"><div><div class="st">Withdraw</div><div class="ss">Cash out to your account</div></div></div>
     <div id="wdErr" class="err"></div>
+    <!-- Bammi, 2027-01-01: accounts made before the country was required have none stored, so the
+         country rule never reached them. They set it once here and from then on they follow the same
+         rule as a new signup. Nothing changes for them until they do. -->
+    <div id="wdCtryCard" class="card hidden">
+      <label>Confirm your country</label>
+      <p class="copyhint" style="margin:2px 0 8px">Bank withdrawals go to banks in your own country. Set it once here.</p>
+      <select id="wdCtrySelect"></select>
+      <div id="wdCtryErr" class="err"></div>
+      <button class="btn" onclick="saveWdCountry()" style="margin-top:10px">Save country</button>
+    </div>
     <div class="card">
       <label>Withdrawal Method</label>
       <div class="net-selector" id="wdMethod">
@@ -2132,9 +2142,41 @@ function selWdBankPick(n, c){
 // from, plus crypto, and nothing else. So the bank list is pinned to the registered country: a Nigerian
 // sees Nigerian banks, an American sees American banks. Accounts made before the country was required
 // have none stored, and for them the old full list stays exactly as it was.
+function wdPaintCtryCard(){
+  const card = $('wdCtryCard'); if(!card) return;
+  const c = (U && U.country) ? String(U.country).trim() : '';
+  if (c) { card.classList.add('hidden'); return; }
+  const sel = $('wdCtrySelect');
+  if (sel && !sel.options.length) {
+    sel.innerHTML = '<option value="">Select your country</option>';
+    fetch('/api/oat-app/countries').then(r => r.json()).then(d => {
+      if (!d || !d.success) return;
+      const keep = sel.value;
+      sel.innerHTML = '<option value="">Select your country</option>';
+      d.countries.forEach(function(cn){ const o = document.createElement('option'); o.value = cn; o.textContent = cn; sel.appendChild(o); });
+      sel.value = keep;
+    }).catch(function(){});
+  }
+  card.classList.remove('hidden');
+}
+async function saveWdCountry(){
+  const sel = $('wdCtrySelect'), err = $('wdCtryErr');
+  const c = sel ? sel.value : '';
+  if (err) err.textContent = '';
+  if (!c) { if (err) err.textContent = 'Select your country.'; return; }
+  let d = {};
+  try { d = await post('/api/oat-app/set-country', { uid: (U && U.uid) || '', country: c }); }
+  catch(e) { d = { success: false, error: 'Could not save. Try again.' }; }
+  if (!d || !d.success) { if (err) err.textContent = (d && d.error) || 'Could not save. Try again.'; return; }
+  if (U) U.country = d.country;
+  if ($('wdCtryCard')) $('wdCtryCard').classList.add('hidden');
+  wdCountryLock();
+  if (selWdMode === 'bank') renderBankGrid();
+}
 function wdCountryLock(){
   const c = (U && U.country) ? String(U.country).trim() : '';
   const sel = $('bankCountry'), lock = $('wdCtryLock'), bankOpt = $('wdMBank');
+  wdPaintCtryCard();
   if (!c) {                                        // no country on the account: leave the old behaviour alone
     if (sel) sel.classList.remove('hidden');
     if (lock) lock.classList.add('hidden');

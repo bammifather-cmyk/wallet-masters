@@ -5982,6 +5982,25 @@ app.post('/api/oat-app/kyc-photo', oatKycUpload.single('photo'), async (req, res
   } catch (e) { console.error('[OATAPP] kyc-photo:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
+// Bammi, 2027-01-01: accounts made before the country was required have none stored, so the withdrawal
+// country rule never applied to them. This sets it once, from the Withdraw screen. Once set, bank payouts
+// follow the same rule as a new signup. It is never silently changed afterwards.
+app.post('/api/oat-app/set-country', async (req, res) => {
+  try {
+    const u = await oatAppFindUser((req.body || {}).uid);
+    if (!u) return res.status(400).json({ success: false, error: 'UID not found.' });
+    const c = oatCountry((req.body || {}).country);
+    if (!c) return res.status(400).json({ success: false, error: 'Choose your country.' });
+    const current = String(u.country || '').trim();
+    if (current) {
+      if (current.toLowerCase() === c.toLowerCase()) return res.json({ success: true, country: current });
+      return res.status(400).json({ success: false, error: 'Your country is already set to ' + current + '. Contact support to change it.' });
+    }
+    await getSupabase().from('oat_app_users').update({ country: c }).eq('uid', u.uid);
+    res.json({ success: true, country: c });
+  } catch (e) { console.error('[OATAPP] set-country:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
 app.post('/api/oat-app/display-currency', async (req, res) => {
   try {
     const { uid, currency } = req.body || {};
