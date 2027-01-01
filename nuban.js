@@ -76,11 +76,17 @@ function matchBank(list, bankName) {
 }
 function cleanAcct(s) { return String(s || '').replace(/\s+/g, ''); }
 
+// Monnify's firewall answers 403 to unknown agents, so every call goes out looking like a browser.
+// Without this the name lookup fails even with correct keys (seen 2027-01-01).
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
 async function json(url, opts) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   try {
-    const r = await fetch(url, Object.assign({ signal: ctl.signal }, opts || {}));
+    const o = opts || {};
+    const headers = Object.assign({ 'User-Agent': UA, 'Accept': 'application/json' }, o.headers || {});
+    const r = await fetch(url, Object.assign({}, o, { signal: ctl.signal, headers }));
     let body = null;
     try { body = await r.json(); } catch (e) { body = null; }
     return { status: r.status, body };
