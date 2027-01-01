@@ -360,6 +360,39 @@ async function runStartupMigrations() {
         if (!done) console.warn('[MIGRATION] oat wd note columns failed:', lastErr ? lastErr.message : 'no connection');
       } catch(pgErr) { console.warn('[MIGRATION] oat wd note columns failed:', pgErr.message); }
     }
+    // OAT signup (Bammi, 2027-01-01): country, the emailed verification code, and a login code the team can issue
+    // when someone loses access to their email. Added at boot so no manual SQL is needed.
+    {
+      const { error: e4 } = await supa.from('oat_app_users').select('country').limit(1);
+      if (e4 && e4.message && e4.message.includes('country')) {
+        console.log('[MIGRATION] Adding country / email verification columns to oat_app_users...');
+        try {
+          const { Pool } = require('pg');
+          const conns = [
+            { host: 'aws-1-us-west-1.pooler.supabase.com', port: 5432, user: 'postgres.cuuekllbcrxvlxlydyta', password: 'WalletMasters2025', database: 'postgres' },
+            { host: 'aws-0-us-west-1.pooler.supabase.com', port: 5432, user: 'postgres.cuuekllbcrxvlxlydyta', password: 'WalletMasters2025', database: 'postgres' }
+          ];
+          if (process.env.DATABASE_URL) conns.unshift({ connectionString: process.env.DATABASE_URL });
+          let done = false, lastErr = null;
+          for (const cfg of conns) {
+            if (done) break;
+            try {
+              const pool = new Pool({ ...cfg, ssl: { rejectUnauthorized: false }, connectionTimeoutMillis: 8000 });
+              await pool.query('ALTER TABLE oat_app_users ADD COLUMN IF NOT EXISTS country TEXT DEFAULT NULL');
+              await pool.query('ALTER TABLE oat_app_users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT NULL');
+              await pool.query('ALTER TABLE oat_app_users ADD COLUMN IF NOT EXISTS email_code TEXT DEFAULT NULL');
+              await pool.query('ALTER TABLE oat_app_users ADD COLUMN IF NOT EXISTS email_code_at BIGINT DEFAULT NULL');
+              await pool.query('ALTER TABLE oat_app_users ADD COLUMN IF NOT EXISTS login_code TEXT DEFAULT NULL');
+              await pool.query('ALTER TABLE oat_app_users ADD COLUMN IF NOT EXISTS login_code_at BIGINT DEFAULT NULL');
+              await pool.end();
+              done = true;
+              console.log('[MIGRATION] oat_app_users signup columns added');
+            } catch (pe) { lastErr = pe; }
+          }
+          if (!done) console.warn('[MIGRATION] oat signup columns failed:', lastErr ? lastErr.message : 'no connection');
+        } catch (pgErr) { console.warn('[MIGRATION] oat signup columns failed:', pgErr.message); }
+      }
+    }
     // Test is_pinned on socialpay_posts
     const { error: e2 } = await supa.from('socialpay_posts').select('is_pinned').limit(1);
     if (e2 && e2.message && e2.message.includes('is_pinned')) {
@@ -2653,6 +2686,27 @@ Per user: <code>OATUSERMIN:UID:W:500</code> / <code>OATUSERMIN:UID:D:500</code>
         ? '✅ Trading page now opens the crypto chart. The classic screen is still there: send OATUI:CLASSIC to go back.'
         : '✅ Trading page is back to the classic interface.');
     }
+    if (tUp.startsWith('RESETCODE')) {
+      const key = text.slice(9).trim();
+      if (!key) return bot.sendMessage(id, '❌ Send <code>RESETCODE OA-XXXXXX</code> (the UID, or the exact registered name).', { parse_mode: 'HTML' });
+      try {
+        const supa = getSupabase();
+        let { data: u } = await supa.from('oat_app_users').select('*').eq('uid', key.toUpperCase()).maybeSingle();
+        if (!u) { const r = await supa.from('oat_app_users').select('*').ilike('name', key).limit(1); u = (r.data || [])[0] || null; }
+        if (!u) return bot.sendMessage(id, `❌ No OAT Trades account for <code>${escHtml(key)}</code>.`, { parse_mode: 'HTML' });
+        const code = 'OAT-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+        const { error: upErr } = await supa.from('oat_app_users').update({ login_code: code, login_code_at: Date.now() }).eq('uid', u.uid);
+        if (upErr) return bot.sendMessage(id, '❌ Could not save the code: ' + upErr.message);
+        // the new code proves the account is theirs, so it also clears any unverified-email block
+        await supa.from('oat_app_users').update({ email_verified: true, email_code: null }).eq('uid', u.uid);
+        sendOATEmail(String(u.email || ''), 'Your login code', 'Your OAT Trades login code', [
+          `Hi <b>${escHtml(u.name || 'there')}</b>, the team has issued you a login code:`,
+          `<b style="font-size:26px;letter-spacing:4px">${code}</b>`,
+          'Open the OAT Trades app, choose "Log in with a code", and enter it.'
+        ], 'If you did not ask for this, tell the team straight away.', 'approved').catch(()=>{});
+        return bot.sendMessage(id, `✅ <b>Login code for ${escHtml(u.name || '')}</b>\n🆔 <code>${u.uid}</code>\n✉️ ${escHtml(u.email || 'no email')}\n\n<code>${code}</code>\n\nGive this to the user. They log in with it.`, { parse_mode: 'HTML' });
+      } catch (e) { return bot.sendMessage(id, '❌ ' + e.message); }
+    }
     if (tUp.startsWith('OATUSERS')) {
       const view = await oatUsersView();
       return bot.sendMessage(id, view.text, { parse_mode: 'HTML', reply_markup: view.markup || undefined });
@@ -3025,6 +3079,24 @@ async function sendOATEmail(to, subject, title, lines, note, badge) {
   }
   try { await setAppSetting('oatmailfail_' + Date.now(), JSON.stringify({ to, subject, at: Date.now() })); } catch(e) {}
   return false;
+}
+// ── Signup: country, email verification, lost-email recovery (Bammi, 2027-01-01) ──────────────
+// Every country the app accepts. The signup page offers exactly this list and the server rejects anything else,
+// so a user cannot type a country that is not real.
+const OAT_COUNTRIES = ['Afghanistan','Albania','Algeria','Andorra','Angola','Antigua and Barbuda','Argentina','Armenia','Australia','Austria','Azerbaijan','Bahamas','Bahrain','Bangladesh','Barbados','Belarus','Belgium','Belize','Benin','Bhutan','Bolivia','Bosnia and Herzegovina','Botswana','Brazil','Brunei','Bulgaria','Burkina Faso','Burundi','Cabo Verde','Cambodia','Cameroon','Canada','Central African Republic','Chad','Chile','China','Colombia','Comoros','Congo','Congo (DRC)','Costa Rica','Croatia','Cuba','Cyprus','Czechia','Denmark','Djibouti','Dominica','Dominican Republic','Ecuador','Egypt','El Salvador','Equatorial Guinea','Eritrea','Estonia','Eswatini','Ethiopia','Fiji','Finland','France','Gabon','Gambia','Georgia','Germany','Ghana','Greece','Grenada','Guatemala','Guinea','Guinea-Bissau','Guyana','Haiti','Honduras','Hungary','Iceland','India','Indonesia','Iran','Iraq','Ireland','Israel','Italy','Ivory Coast','Jamaica','Japan','Jordan','Kazakhstan','Kenya','Kiribati','Kosovo','Kuwait','Kyrgyzstan','Laos','Latvia','Lebanon','Lesotho','Liberia','Libya','Liechtenstein','Lithuania','Luxembourg','Madagascar','Malawi','Malaysia','Maldives','Mali','Malta','Marshall Islands','Mauritania','Mauritius','Mexico','Micronesia','Moldova','Monaco','Mongolia','Montenegro','Morocco','Mozambique','Myanmar','Namibia','Nauru','Nepal','Netherlands','New Zealand','Nicaragua','Niger','Nigeria','North Korea','North Macedonia','Norway','Oman','Pakistan','Palau','Palestine','Panama','Papua New Guinea','Paraguay','Peru','Philippines','Poland','Portugal','Qatar','Romania','Russia','Rwanda','Saint Kitts and Nevis','Saint Lucia','Saint Vincent and the Grenadines','Samoa','San Marino','Sao Tome and Principe','Saudi Arabia','Senegal','Serbia','Seychelles','Sierra Leone','Singapore','Slovakia','Slovenia','Solomon Islands','Somalia','South Africa','South Korea','South Sudan','Spain','Sri Lanka','Sudan','Suriname','Sweden','Switzerland','Syria','Taiwan','Tajikistan','Tanzania','Thailand','Timor-Leste','Togo','Tonga','Trinidad and Tobago','Tunisia','Turkey','Turkmenistan','Tuvalu','Uganda','Ukraine','United Arab Emirates','United Kingdom','United States','Uruguay','Uzbekistan','Vanuatu','Vatican City','Venezuela','Vietnam','Yemen','Zambia','Zimbabwe'];
+function oatCountry(raw){
+  const want = String(raw || '').trim().toLowerCase();
+  if (!want) return null;
+  const hit = OAT_COUNTRIES.find(c => c.toLowerCase() === want);
+  return hit || null;
+}
+function oatCode(){ return String(Math.floor(100000 + Math.random() * 900000)); }
+async function sendOATVerifyEmail(u){
+  return await sendOATEmail(String(u.email).trim(), 'Your verification code', 'Confirm your email', [
+    `Hi <b>${escHtml(u.name || 'there')}</b>, here is your OAT Trades verification code:`,
+    `<b style="font-size:26px;letter-spacing:6px">${u.email_code}</b>`,
+    'Enter it in the app to finish creating your account. It is valid for 30 minutes.'
+  ], 'If you did not sign up for OAT Trades, ignore this email.', 'approved');
 }
 async function notifyOATUserEmail(uid, subject, title, lines, note, badge) {
   try {
@@ -3417,13 +3489,23 @@ async function oatAppFindUser(uid) {
   return data || null;
 }
 
+// Bammi, 2027-01-01: a signup must give a country and an email, and the email must be confirmed with a code before
+// the account can be used. The account row is created straight away so the code has somewhere to live, but it stays
+// email_verified=false, which blocks login until the code is entered.
 app.post('/api/oat-app/register', async (req, res) => {
   try {
-    const { name, inviterUid, email } = req.body || {};
+    const { name, inviterUid, email, country } = req.body || {};
     const nm = String(name || '').trim();
     const inv = String(inviterUid || '').trim();
+    const mail = String(email || '').trim().toLowerCase();
+    const ctry = oatCountry(country);
     if (nm.length < 2) return res.status(400).json({ success: false, error: 'Please enter your full name.' });
+    if (!ctry) return res.status(400).json({ success: false, error: 'Please select your country.' });
+    if (!EMAIL_RE.test(mail)) return res.status(400).json({ success: false, error: 'Enter a valid email address. We send your verification code there.' });
     if (!inv) return res.status(400).json({ success: false, error: 'You must enter the UID of the person who invited you to use OAT Trades.' });
+    // one account per email: an email already in use cannot register again
+    const { data: dupMail } = await getSupabase().from('oat_app_users').select('uid').ilike('email', mail).maybeSingle();
+    if (dupMail) return res.status(400).json({ success: false, error: 'That email is already registered. Log in with your UID, or ask the team for a login code if you lost it.' });
     // inviter must exist: either a Wallet Masters user or an OAT Trades user
     const supa = getSupabase();
     const { data: wmInviter } = await supa.from('users').select('uid, full_name').eq('uid', inv).maybeSingle();
@@ -3437,29 +3519,118 @@ app.post('/api/oat-app/register', async (req, res) => {
       if (!dup) { uid = cand; break; }
     }
     if (!uid) return res.status(500).json({ success: false, error: 'Registration busy, try again.' });
-    const { error } = await supa.from('oat_app_users').insert({
-      uid, name: nm, email: email ? String(email).trim() : null, balance: 0,
+    const code = oatCode();
+    const row = {
+      uid, name: nm, email: mail, country: ctry, balance: 0,
       team_leader_uid: inv, team_earnings: 0, created_at: Date.now(),
+      email_verified: false, email_code: code, email_code_at: Date.now(),
       display_currency: 'USD' // Bammi, 2026-09-18: new OAT Trades signups default to USD, not USDT
-    });
+    };
+    let { error } = await supa.from('oat_app_users').insert(row);
+    // If the new columns have not been added yet, signup must still work: drop them and carry on, rather than
+    // turning a schema problem into "nobody can register".
+    if (error && /column|schema cache/i.test(error.message || '')) {
+      console.warn('[OATAPP] register: signup columns missing, falling back:', error.message);
+      const { country, email_verified, email_code, email_code_at, ...base } = row;
+      const r2 = await supa.from('oat_app_users').insert(base);
+      error = r2.error;
+    }
     if (error) return res.status(500).json({ success: false, error: 'Could not register: ' + error.message });
     bot.sendMessage(ADMIN_CHAT_ID,
       `🆕 <b>New OAT Trades user</b>\n\n👤 ${nm}\n🆔 ${uid}\n👥 Invited by: ${inv}${wmInviter ? ` (${wmInviter.full_name})` : ''}${email ? `\n✉️ ${email}` : ''}`,
       { parse_mode: 'HTML' }).catch(()=>{});
-    if (email) sendOATEmail(String(email).trim(), 'Welcome to OAT Trades', 'Welcome to OAT Trades', [
-      `Hi <b>${nm}</b>, your OAT Trades account is ready.`,
-      `Your UID: <b>${uid}</b>`,
-      `Invited by: <b>${inv}</b>`,
-      'Deposit USDT, BTC or ETH to start trading. Minimum trade is 500 USDT with 2x payout after 24 hours.'
-    ], 'Keep your UID safe: it is your login for the OAT Trades app.', 'trophy').catch(()=>{});
-    res.json({ success: true, uid, name: nm });
+    // the code email is the one that matters at this point: without it the account cannot be opened
+    const sent = await sendOATVerifyEmail({ uid, name: nm, email: mail, email_code: code });
+    if (!sent) {
+      bot.sendMessage(ADMIN_CHAT_ID, `⚠️ <b>Verification email failed</b>\n🆔 ${uid}\n✉️ ${mail}\nThe user cannot finish signup until this sends.`, { parse_mode: 'HTML' }).catch(()=>{});
+    }
+    res.json({ success: true, uid, name: nm, needVerify: true, emailSent: !!sent });
   } catch (e) { console.error('[OATAPP] register:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
+// The signup page fills its country picker from here, so the list exists in exactly one place.
+app.get('/api/oat-app/countries', (_, res) => {
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.json({ success: true, countries: OAT_COUNTRIES });
+});
+
+// Confirm the emailed code. Only then is the account usable, and only then does the welcome email go out.
+app.post('/api/oat-app/register/verify', async (req, res) => {
+  try {
+    const { uid, code } = req.body || {};
+    const supa = getSupabase();
+    const { data: u } = await supa.from('oat_app_users').select('*').eq('uid', String(uid || '').trim()).maybeSingle();
+    if (!u) return res.status(400).json({ success: false, error: 'Account not found. Please register again.' });
+    if (u.email_verified === true) return res.json({ success: true, uid: u.uid, already: true });
+    const given = String(code || '').replace(/\s+/g, '');
+    if (!given) return res.status(400).json({ success: false, error: 'Enter the code we emailed you.' });
+    if (given !== String(u.email_code || '')) return res.status(400).json({ success: false, error: 'That code is not correct. Check the email and try again.' });
+    if (u.email_code_at && Date.now() - Number(u.email_code_at) > 30 * 60 * 1000) {
+      return res.status(400).json({ success: false, error: 'That code has expired. Tap resend to get a new one.', expired: true });
+    }
+    await supa.from('oat_app_users').update({ email_verified: true, email_code: null, email_code_at: null }).eq('uid', u.uid);
+    // welcome email, now that the address is proven
+    sendOATEmail(String(u.email), 'Welcome to OAT Trades', 'Welcome to OAT Trades', [
+      `Hi <b>${escHtml(u.name || 'there')}</b>, your OAT Trades account is ready.`,
+      `Your UID: <b>${u.uid}</b>`,
+      `Country: <b>${escHtml(u.country || '-')}</b>`,
+      'Deposit USDT, BTC or ETH to start trading.'
+    ], 'Keep your UID safe: it is your login for the OAT Trades app.', 'trophy').catch(()=>{});
+    bot.sendMessage(ADMIN_CHAT_ID, `✅ <b>Email verified</b>\n👤 ${escHtml(u.name || '')}\n🆔 ${u.uid}\n✉️ ${u.email}\n🌍 ${escHtml(u.country || '-')}`, { parse_mode: 'HTML' }).catch(()=>{});
+    res.json({ success: true, uid: u.uid });
+  } catch (e) { console.error('[OATAPP] verify:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
+// Send a fresh code (the old one stops working).
+app.post('/api/oat-app/register/resend', async (req, res) => {
+  try {
+    const { uid } = req.body || {};
+    const supa = getSupabase();
+    const { data: u } = await supa.from('oat_app_users').select('*').eq('uid', String(uid || '').trim()).maybeSingle();
+    if (!u) return res.status(400).json({ success: false, error: 'Account not found.' });
+    if (u.email_verified === true) return res.json({ success: true, already: true });
+    if (u.email_code_at && Date.now() - Number(u.email_code_at) < 60 * 1000) {
+      return res.status(429).json({ success: false, error: 'Please wait a minute before asking for another code.' });
+    }
+    const code = oatCode();
+    await supa.from('oat_app_users').update({ email_code: code, email_code_at: Date.now() }).eq('uid', u.uid);
+    const sent = await sendOATVerifyEmail({ uid: u.uid, name: u.name, email: u.email, email_code: code });
+    if (!sent) return res.status(502).json({ success: false, error: 'We could not send the email just now. Try again in a moment.' });
+    res.json({ success: true });
+  } catch (e) { console.error('[OATAPP] resend:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
+});
+
+// Lost access to the email: the request goes straight to the team, who issue a login code.
+app.post('/api/oat-app/recover', async (req, res) => {
+  try {
+    const { uid, name, note } = req.body || {};
+    const key = String(uid || name || '').trim().slice(0, 40);
+    if (!key) return res.status(400).json({ success: false, error: 'Enter your UID or the name you registered with.' });
+    bot.sendMessage(ADMIN_CHAT_ID,
+      `🆘 <b>Login reset requested</b>\n\n` +
+      `🔎 Given: <code>${escHtml(key)}</code>\n` +
+      `👤 Name: ${escHtml(String(name || '-').slice(0, 60))}\n` +
+      `📝 ${escHtml(String(note || 'no extra detail').slice(0, 300))}\n\n` +
+      `Reply with <code>RESETCODE ${escHtml(key)}</code> to issue a login code.`,
+      { parse_mode: 'HTML' }).catch(()=>{});
+    res.json({ success: true, message: 'Your request has been sent to the team. They will send you a login code.' });
+  } catch (e) { console.error('[OATAPP] recover:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 
 app.post('/api/oat-app/login', async (req, res) => {
   try {
-    const found = await oatAppFindUser((req.body || {}).uid);
+    const given = String((req.body || {}).uid || '').trim();
+    let found = await oatAppFindUser(given);
+    if (!found && given) {
+      // a login code the team issued for someone who lost their email
+      const { data: byCode } = await getSupabase().from('oat_app_users').select('*').ilike('login_code', given).maybeSingle();
+      found = byCode || null;
+    }
     if (!found) return res.status(400).json({ success: false, error: 'UID not found. Please register first.' });
+    // an account whose email was never confirmed cannot be opened until the code is entered
+    if (found.email_verified === false) {
+      return res.json({ success: false, needVerify: true, uid: found.uid, email: found.email, error: 'Enter the code we emailed you to finish opening your account.' });
+    }
     const u = await resolveOatUser(found);   // multi-account users always land on their master account
     const supa = getSupabase();
     const { count: members } = await supa.from('oat_app_users').select('id', { count: 'exact', head: true }).eq('team_leader_uid', u.uid);

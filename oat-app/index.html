@@ -880,21 +880,49 @@ body.lay-tradefirst .bx-prof{display:flex}
     <div class="card">
       <label>Full Name</label>
       <input id="rName" placeholder="Your full name">
+      <label>Country (required)</label>
+      <select id="rCountry"><option value="">Select your country</option></select>
+      <label>Email (required)</label>
+      <input id="rEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com">
       <label>Inviter UID (required)</label>
       <input id="rInviter" placeholder="UID of the person who invited you">
-      <label>Email (optional)</label>
-      <input id="rEmail" type="email" placeholder="you@email.com">
       <button class="btn" onclick="register()">Create Account</button>
-      <p class="copyhint" style="margin-top:12px">You must enter the UID of the person who invited you to use OAT Trades.</p>
+      <p class="copyhint" style="margin-top:12px">We email you a 6-digit code to confirm your address before your account opens.</p>
+    </div>
+  </div>
+
+  <div id="verifyBox" class="hidden">
+    <div id="verifyErr" class="err"></div>
+    <div class="card">
+      <p class="copyhint" style="margin:0 0 10px">We sent a 6-digit code to <b id="verifyMail">your email</b>. Enter it below to open your account.</p>
+      <label>Verification code</label>
+      <input id="vCode" inputmode="numeric" maxlength="6" placeholder="123456" style="letter-spacing:6px;text-align:center;font-size:20px">
+      <button class="btn" onclick="verifyEmail()">Confirm</button>
+      <p class="copyhint" style="margin-top:12px">No email? <a href="#" onclick="resendCode();return false">Send it again</a> &nbsp;·&nbsp; <a href="#" onclick="showRecover();return false">I lost access to my email</a></p>
     </div>
   </div>
 
   <div id="logBox" class="hidden">
     <div id="logErr" class="err"></div>
     <div class="card">
-      <label>Your UID</label>
+      <label>Your UID or login code</label>
       <input id="lUid" placeholder="OA-XXXXXX">
       <button class="btn" onclick="login()">Sign In</button>
+      <p class="copyhint" style="margin-top:12px">Lost access to your email? <a href="#" onclick="showRecover();return false">Ask the team for a login code</a></p>
+    </div>
+  </div>
+
+  <div id="recoverBox" class="hidden">
+    <div id="recErr" class="err"></div>
+    <div class="card">
+      <label>Your UID (if you know it)</label>
+      <input id="rcUid" placeholder="OA-XXXXXX">
+      <label>Or the name you registered with</label>
+      <input id="rcName" placeholder="Full name on the account">
+      <label>What happened</label>
+      <input id="rcNote" placeholder="e.g. I no longer have access to that email">
+      <button class="btn" onclick="sendRecover()">Send request to the team</button>
+      <p class="copyhint" style="margin-top:12px">The team sends you a login code you can sign in with.</p>
     </div>
   </div>
 
@@ -2208,25 +2236,86 @@ function switchAuth(w){
   $('regBox').classList.toggle('hidden', w!=='reg');
   $('logBox').classList.toggle('hidden', w!=='log');
   $('regDone').classList.add('hidden');
+  if($('verifyBox')) $('verifyBox').classList.add('hidden');
+  if($('recoverBox')) $('recoverBox').classList.add('hidden');
 }
+// Bammi, 2027-01-01: country and email are part of signing up now, and the account opens only after the emailed code.
+let pendingUid = '';
+(async function loadCountries(){
+  try{
+    const r = await fetch('/api/oat-app/countries'); const d = await r.json();
+    const sel = $('rCountry'); if(!sel || !d || !d.success) return;
+    d.countries.forEach(function(c){ const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+    // the phone's own country first, so most users never scroll
+    try{
+      const here = (navigator.language || '').split('-')[1];
+      if(here){ const m = { NG:'Nigeria', GH:'Ghana', KE:'Kenya', ZA:'South Africa', IN:'India', US:'United States', GB:'United Kingdom', CA:'Canada', AE:'United Arab Emirates' }[here.toUpperCase()]; if(m) sel.value = m; }
+    }catch(e){}
+  }catch(e){}
+})();
 async function register(){
   showErr('regErr','');
-  const name=$('rName').value.trim(), inviter=$('rInviter').value.trim(), email=$('rEmail').value.trim();
-  if(!name || !inviter) return showErr('regErr','Enter your name and the inviter UID.');
-  const d = await post('/api/oat-app/register', {name, inviterUid: inviter, email});
+  const name=$('rName').value.trim(), inviter=$('rInviter').value.trim(), email=$('rEmail').value.trim(), country=$('rCountry').value;
+  if(!name) return showErr('regErr','Enter your full name.');
+  if(!country) return showErr('regErr','Select your country.');
+  if(!email) return showErr('regErr','Enter your email address. We send your code there.');
+  if(!inviter) return showErr('regErr','Enter the UID of the person who invited you.');
+  const d = await post('/api/oat-app/register', {name, inviterUid: inviter, email, country});
   if(!d.success) return showErr('regErr', d.error||'Registration failed.');
+  pendingUid = d.uid;
   localStorage.setItem('oat_uid', d.uid);
-  $('newUid').textContent = d.uid;
+  $('verifyMail').textContent = email;
   $('regBox').classList.add('hidden');
   $('logBox').classList.add('hidden');
+  $('recoverBox').classList.add('hidden');
+  $('verifyBox').classList.remove('hidden');
+  if(!d.emailSent) showErr('verifyErr','We could not send the email just now. Tap "Send it again".');
+}
+async function verifyEmail(){
+  showErr('verifyErr','');
+  const code=$('vCode').value.trim();
+  if(!code) return showErr('verifyErr','Enter the code from your email.');
+  const d = await post('/api/oat-app/register/verify', {uid: pendingUid || localStorage.getItem('oat_uid'), code});
+  if(!d.success) return showErr('verifyErr', d.error||'That did not work.');
+  $('newUid').textContent = d.uid || pendingUid;
+  $('verifyBox').classList.add('hidden');
   $('regDone').classList.remove('hidden');
+}
+async function resendCode(){
+  showErr('verifyErr','');
+  const d = await post('/api/oat-app/register/resend', {uid: pendingUid || localStorage.getItem('oat_uid')});
+  if(!d.success) return showErr('verifyErr', d.error||'Could not resend.');
+  showErr('verifyErr',''); toast('New code sent. Check your email.');
+}
+function showRecover(){
+  $('regBox').classList.add('hidden'); $('logBox').classList.add('hidden');
+  $('verifyBox').classList.add('hidden'); $('regDone').classList.add('hidden');
+  $('recoverBox').classList.remove('hidden');
+}
+async function sendRecover(){
+  showErr('recErr','');
+  const uid=$('rcUid').value.trim(), nm=$('rcName').value.trim(), note=$('rcNote').value.trim();
+  if(!uid && !nm) return showErr('recErr','Enter your UID or the name you registered with.');
+  const d = await post('/api/oat-app/recover', {uid, name: nm, note});
+  if(!d.success) return showErr('recErr', d.error||'Could not send the request.');
+  $('recoverBox').classList.add('hidden'); $('logBox').classList.remove('hidden');
+  showErr('logErr','Request sent. The team will send you a login code.');
 }
 async function login(){
   showErr('logErr','');
   const uid=$('lUid').value.trim();
-  if(!uid) return showErr('logErr','Enter your UID.');
+  if(!uid) return showErr('logErr','Enter your UID or your login code.');
   const d = await post('/api/oat-app/login', {uid});
-  if(!d.success) return showErr('logErr', d.error||'Sign in failed.');
+  if(!d.success){
+    if(d.needVerify){
+      pendingUid = d.uid || uid; localStorage.setItem('oat_uid', pendingUid);
+      $('verifyMail').textContent = d.email || 'your email';
+      $('logBox').classList.add('hidden'); $('regBox').classList.add('hidden');
+      $('verifyBox').classList.remove('hidden');
+      return showErr('verifyErr', d.error || 'Enter the code we emailed you.');
+    }
+    return showErr('logErr', d.error||'Sign in failed.');
+  }
   localStorage.setItem('oat_uid', (d.user && d.user.uid) || uid); enterApp();
 }
 function loginWithNew(){ enterApp(); }
