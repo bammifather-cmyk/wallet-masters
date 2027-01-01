@@ -5772,8 +5772,17 @@ app.post('/api/oat-app/withdraw', async (req, res) => {
       return res.status(400).json({ success: false, error: 'KYC verification required. Complete your KYC in Settings before withdrawing.' });
     }
     const supa = getSupabase();
+    // Bammi, 2027-01-01: an Express (bank transfer) deposit that the team approved is a verified deposit exactly
+    // like a crypto one. It is credited to the balance on approval, but this gate only ever looked at crypto
+    // deposits, so a user whose only deposit came in through Express was told they had never deposited and could
+    // not withdraw. Check both tables: either approved deposit unlocks withdrawals.
     const { data: hasDep } = await supa.from('oat_app_deposits').select('id').eq('uid', u.uid).eq('status', 'approved').limit(1).maybeSingle();
-    if (!hasDep) {
+    let funded = !!hasDep;
+    if (!funded) {
+      const { data: hasExpress } = await supa.from('oat_app_p2p_deposits').select('id').eq('uid', u.uid).eq('status', 'approved').limit(1).maybeSingle();
+      funded = !!hasExpress;
+    }
+    if (!funded) {
       return res.status(400).json({ success: false, error: 'A verified deposit is required before withdrawing. Make your first deposit to unlock withdrawals.' });
     }
     const { data: active } = await supa.from('oat_app_withdrawals').select('id,status').eq('uid', u.uid).in('status', ['pending','under_review','processing']).limit(1).maybeSingle();
