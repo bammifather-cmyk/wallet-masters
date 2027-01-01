@@ -224,17 +224,24 @@ public class NotifyService {
         try {
             com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
                 .addOnCompleteListener(t -> {
-                    try {
-                        if (t.isSuccessful()) {
-                            String tok = t.getResult();
-                            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                               .putString("push_token", tok == null ? "" : tok).apply();
-                            sendToken(app, tok);
-                        } else {
-                            Exception e = t.getException();
-                            reportPushError(app, e == null ? "token failed" : e.getMessage());
-                        }
-                    } catch (Throwable ignored) {}
+                    // Bammi, 2027-01-01: this listener runs on the MAIN thread, where Android forbids a
+                    // network call. post() then threw NetworkOnMainThreadException and swallowed it, so
+                    // the token never reached the server in 3.22 or 3.23. The work is moved to its own
+                    // thread, which is the actual reason registration was silent.
+                    final boolean ok = t.isSuccessful();
+                    final String got = ok ? t.getResult() : null;
+                    final Exception fail = ok ? null : t.getException();
+                    new Thread(() -> {
+                        try {
+                            if (ok && got != null && !got.trim().isEmpty()) {
+                                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                                   .putString("push_token", got).apply();
+                                sendToken(app, got);
+                            } else {
+                                reportPushError(app, fail == null ? "token failed" : String.valueOf(fail.getMessage()));
+                            }
+                        } catch (Throwable ignored) {}
+                    }, "push-register").start();
                 });
         } catch (Throwable e) { reportPushError(app, String.valueOf(e.getMessage())); }
     }
