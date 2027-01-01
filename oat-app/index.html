@@ -5072,6 +5072,10 @@ function bxAcct(m){
   bxPaintCtl(); toast(m === 'demo' ? 'Demo account: practice balance, no real money' : 'Real account');
 }
 function bxSetBal(v){ if(bxAcctMode === 'demo'){ bxDemoBal = v; try { localStorage.setItem('oat_bx_demo', String(v)); } catch(e){} } else { U.balance = v; } }
+// Bammi, 2027-01-01: a trade belongs to the account it was opened on. These two never look at which tab is showing, so a
+// real trade settling while DEMO is on screen can no longer write the real balance into the demo pot (or the other way round).
+function bxSetReal(v){ if(U) U.balance = v; }
+function bxSetDemo(v){ bxDemoBal = v; try { localStorage.setItem('oat_bx_demo', String(v)); } catch(e){} }
 // ---- investment and auto close ----
 function bxAmtSet(v){ let n = parseFloat(String(v).replace(/,/g, '')); if(!n || n < 100) n = 100; bxAmt = n; const i = $('bxAmount'); if(i) i.value = bxAmt; }
 function bxStepAmt(d){ const steps = [100,200,300,500,1000,2000,5000,10000,25000,50000,100000,500000,1000000]; let ix = steps.findIndex(function(x){ return x >= bxAmt; }); if(ix < 0) ix = steps.length - 1; ix = Math.max(0, Math.min(steps.length - 1, ix + d)); bxAmtSet(steps[ix]); }
@@ -6049,7 +6053,7 @@ async function bxSettle(id){
     if(!window.__bxFlashed[rid0]){
       window.__bxFlashed[rid0] = 1; shownEarly = true;
       const profit0 = Math.round(Number(run.amount) * Number(run.pct)) / 100, payout0 = Number(run.amount) + profit0;
-      try { bxSetBal(bxBalance() + payout0); } catch(e){}
+      try { bxSetReal(Number(U.balance) + payout0); } catch(e){}
       try { bxShowResult({ id: rid0, result: 'win', profit: profit0, payout: payout0, amount: run.amount, dir: run.dir, asset: run.asset, pct: run.pct, algo: true }, null); } catch(e){}
       try { bxPaintCtl(); } catch(e){}
     }
@@ -6069,7 +6073,7 @@ async function bxSettle(id){
     const profit0 = win0 ? Math.round(Number(run.amount) * Number(run.pct)) / 100 : -Number(run.amount);
     // the balance moves on the same frame as the card, exactly like AlgoPilot: the stake was taken at the tap, so a win returns
     // stake + profit and a loss returns nothing. The server's own figure overwrites this a moment later and stays the authority.
-    if(win0){ try { bxSetBal(bxBalance() + Number(run.amount) + profit0); } catch(e){} }
+    if(win0){ try { bxSetReal(Number(U.balance) + Number(run.amount) + profit0); } catch(e){} }
     try { bxPaintCtl(); } catch(e){}
     try { bxShowResult({ id: run.id, result: tie0 ? 'tie' : (win0 ? 'win' : 'lost'), profit: tie0 ? 0 : profit0, amount: run.amount, dir: run.dir, asset: run.asset, pct: run.pct }, null); } catch(e){}
   }
@@ -6086,7 +6090,7 @@ async function bxSettle(id){
   delete bxSettling[id];
   bxRuns = bxRuns.filter(function(x){ return x.id !== id; });
   if(r && r.success){
-    if(r.balance != null){ U.balance = r.balance; try { bxSetBal(Number(r.balance)); } catch(e){} }
+    if(r.balance != null){ bxSetReal(Number(r.balance)); }
     try { refreshState(); } catch(e){}
     // Bammi, 2026-12-18: the result card stopped appearing after the first trade. The server's settle reply nests the
     // finished run under `result`, so the old guard keyed on r.id, which was undefined, and marked 'undefined' as
@@ -6107,23 +6111,30 @@ async function bxSettle(id){
   } else if(shownEarly){
     // the server could not confirm: pull the server's own balance at once, so an unconfirmed win never stays on screen
     try { await refreshState(); } catch(e){}
-    try { if (U && U.balance != null) bxSetBal(Number(U.balance)); } catch(e){}
+    // the server's figure is already in U.balance after refreshState(), so there is nothing to write into the demo pot
     try { bxErr('Could not reach the server. Your trade will show once it reconnects.'); } catch(e){}
   }
   bxPaintCtl(); bxDraw();
 }
 async function bxSettleDemo(run){
   // a demo trade settles on the same real price, but only moves the practice balance
+  // Bammi, 2027-01-01 (recording 14:36): on the demo side the line reached the red close line and the result card only came a
+  // fraction of a second later, while the real side showed it at the close instant. Cause: this function downloaded a chart
+  // from the server (20 candles) just to learn the exit price, and only then showed the card, so the wait grew with the
+  // network (measured 421 to 449 ms at a 400 ms chart delay, 910 to 950 ms at 900 ms; a real trade was 4 to 11 ms). A demo
+  // trade now decides at the close from what is already on screen, exactly as the real one does: the entry it was drawn from
+  // and the price on the dot. An AlgoPilot demo already has its result fixed at open, so it never needed a price at all.
   let exit = 0;
-  try { const r = await fetch('/api/oat-app/chart?symbol=' + run.asset + '&interval=1m&limit=20'); const j = await r.json(); exit = j.candles[j.candles.length - 1].c; } catch(e){}
+  if(run.algo){ /* result fixed at open; the exit is the end of its own guided path, computed below, no network */ }
+  else { exit = Number(bxLive) || 0; }
   delete bxSettling[run.id]; bxRuns = bxRuns.filter(function(x){ return x.id !== run.id; });
-  const entry = Number(run.entry); exit = Number(exit) || entry;
+  const entry = (typeof bxDrawEntry === 'function') ? bxDrawEntry(run) : Number(run.entry); exit = Number(exit) || entry;
   let result, profit, payout;
   if(run.algo){ if(run.tick) exit = bxAlgoPrice(run, Number(run.ends_at)); result = 'win'; profit = Math.round(run.amount * run.pct) / 100; payout = run.amount + profit; }
   else if(exit === entry){ result = 'tie'; profit = 0; payout = run.amount; }
   else if( (run.dir === 'up' && exit > entry) || (run.dir === 'down' && exit < entry)){ result = 'win'; profit = Math.round(run.amount * run.pct) / 100; payout = run.amount + profit; }
   else { result = 'lost'; profit = -run.amount; payout = 0; }
-  bxSetBal(bxDemoBal + payout);
+  bxSetDemo(bxDemoBal + payout);
   bxShowResult({ amount: run.amount, profit: profit, payout: payout, dir: run.dir, entry: entry, exit: exit, asset: run.asset, pct: run.pct, result: result }, null);
   bxPaintCtl(); bxDraw();
 }
@@ -6159,7 +6170,7 @@ async function bxTrade(dir){
   const tapPrice = bxLive || live;
   const tmp = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: tapPrice, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, demo: demo, __visOffset: 0 };
   bxSound('open');   // the click starts with the tap, before the line is drawn, so it is never heard after the line
-  bxRuns.push(tmp); bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw();
+  bxRuns.push(tmp); bxSetReal(Number(U.balance) - amt); bxPaintCtl(); bxDraw();
   if(demo){ bxBusy = false; tmp.id = 'demo-' + now; return; }
   const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir, tapPrice: tapPrice });
   bxBusy = false;
@@ -6172,7 +6183,7 @@ async function bxTrade(dir){
     try{ bxTicks.push({ t: Number(r.run.started_at), v: tapPrice, anchor: 1 }); bxTicks.sort(function(a,b){ return a.t - b.t; }); }catch(e){}
     bxRuns.push(r.run); if(r.balance != null) U.balance = r.balance;
   }
-  else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
+  else { bxSetReal(Number(U.balance) + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
   bxPaintCtl(); bxDraw();
 }
 
@@ -6192,7 +6203,7 @@ async function bxAlgo(){
     _drun.__drawEntry = tapPriceDemo; _drun.__drawBase = bxAlgoPrice(_drun, now);
     bxRuns.push(_drun);
     bxSound('open');
-    bxSetBal(bxDemoBal - amt); bxPaintCtl(); return;
+    bxSetDemo(bxDemoBal - amt); bxPaintCtl(); return;
   }
   if(amt < 100) return bxErr('Minimum is 100.'); if(bxBalance() < amt) return bxErr('Insufficient balance.');
   if(bxRuns.length >= 5) return bxErr('You can have up to 5 open trades.');
@@ -6210,7 +6221,7 @@ async function bxAlgo(){
   // about money, only drawn early. If the server refuses, the provisional run and the stake are both taken back.
   const tmpAlgo = { id: 'tmp-' + now, asset: bxSym, amount: amt, dir: dir, entry: tapPrice || live, pct: bxPct(), sec: sec, started_at: now, ends_at: now + sec * 1000, tmp: true, demo: false };
   bxRuns.push(tmpAlgo);
-  bxSetBal(bxBalance() - amt); bxPaintCtl(); bxDraw();
+  bxSetReal(Number(U.balance) - amt); bxPaintCtl(); bxDraw();
   bxSound('open');
   const r = await post('/api/oat-app/bin', { uid: U.uid, action: 'start', asset: bxSym, amount: amt, seconds: sec, direction: dir, algo: true });
   bxBusy = false;
@@ -6225,7 +6236,7 @@ async function bxAlgo(){
       r.run.__drawEntry = tapPrice; r.run.__drawBase = bxAlgoPrice(r.run, Number(r.run.started_at));
       try{ bxPushTick(); }catch(e){}
     } }
-  else { bxSetBal(bxBalance() + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
+  else { bxSetReal(Number(U.balance) + amt); bxErr((r && r.error) || 'Could not place the trade.'); }
   bxPaintCtl();
 }
 
