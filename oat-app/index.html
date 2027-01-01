@@ -386,6 +386,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue)}
     .bx-dl .ai.wd{background:rgba(255,93,93,.14);color:#ff8a8a;font-weight:900;font-size:15px}
     .bx-dl .st{font-weight:800}
     .bx-dl .st.ok{color:#26c281}.bx-dl .st.pend{color:#f5c518}.bx-dl .st.bad{color:#ff5d5d}
+    .bx-dl .rs.mut{color:#5d6b82}
     .bx-phsum{display:flex;gap:8px;margin:0 0 12px}
     .bx-phsum>div{flex:1;background:#101a2e;border-radius:12px;padding:10px 11px}
     .bx-phsum small{display:block;color:#7f8ea6;font-size:11.5px;font-weight:700;margin-bottom:3px}
@@ -5437,11 +5438,15 @@ async function bxPayHisOpen(){
   rows.forEach(function(x){
     const st = BX_PAY_ST[String(x.status||'').toLowerCase()] || [String(x.status||'Pending'), 'pend'];
     const isDep = x.kind === 'deposit';
+    const stt = String(x.status || '').toLowerCase();
+    // only money that actually landed is green; a pending or rejected deposit must not look like it arrived
+    const amtCls = (stt === 'rejected' || stt === 'failed' || stt === 'cancelled') ? 'mut'
+                 : (isDep && stt === 'approved') ? 'w' : '';
     h += '<div class="bx-dl">'
        +   '<div class="ai ' + (isDep ? 'dep' : 'wd') + '">' + (isDep ? '&#8595;' : '&#8593;') + '</div>'
        +   '<div class="nm">' + esc(x.label || (isDep ? 'Deposit' : 'Withdrawal'))
        +     '<small>' + bxPayDate(x.at) + ' &middot; <span class="st ' + st[1] + '">' + st[0] + '</span></small></div>'
-       +   '<div class="rs ' + (isDep ? 'w' : '') + '">' + (isDep ? '+' : '&minus;') + money(x.amount) + '</div>'
+       +   '<div class="rs ' + amtCls + '">' + (isDep ? '+' : '&minus;') + money(x.amount) + '</div>'
        + '</div>';
   });
   body.innerHTML = h;
