@@ -4876,12 +4876,12 @@ async function showWdPopup(w){
   el.classList.add('show');
   playWdChime();
   clearTimeout(window._wdPopT);
-  // Bammi, 2026-11-23: the bank SMS must arrive 3 to 4 seconds after this card fades, so the
-  // fade itself releases the alert (due 2 seconds later) instead of the server's default delay.
+  // Bammi, 2027-01-01: the card stays up 2 seconds, then fades, and the fade releases the alert so it
+  // lands 2 seconds later (his words: instantly at the fade, or 2 to 3 seconds after it).
   window._wdPopT = setTimeout(function(){
     hideWdPopup();
     try{ if(U && U.uid) post('/api/sms/release', { uid: U.uid, ref_id: w.id }); }catch(e){}
-  }, 9000);
+  }, 2000);
 }
 function hideWdPopup(){
   $('wdPopup').classList.remove('show');

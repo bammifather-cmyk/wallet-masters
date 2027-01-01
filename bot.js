@@ -4906,12 +4906,12 @@ async function getSmsSettings(uid) {
   return { uid, sender_name: 'OAT TRADES', withdrawal_template: SMS_DEFAULT_WD, deposit_template: SMS_DEFAULT_DEP, delay_minutes: 3, enabled: true };
 }
 // Bammi, 2027-01-01: the withdrawal alert must never land while the "Withdrawal approved" card is still on
-// screen. That card lives 9 seconds, and his account runs with a delay of 0, so the alert was due the very
-// instant the withdrawal was approved and push delivered it about 2 seconds later, on top of the card.
-// The floor holds the withdrawal alert past the card; the page's fade still releases it to fade + 2s, and
-// if no card is ever drawn (app closed) it simply lands 3 seconds after the card would have gone.
-// Every other kind keeps its own delay exactly as before.
-const WD_CARD_MS = 9000;
+// screen. That card lives 2 seconds (his words: it fades after 2s and the alert arrives at the fade or 2 to
+// 3 seconds after it), and his account runs with a delay of 0, so the alert used to be due the instant the
+// withdrawal was approved and push delivered it on top of the card. The floor holds it past the card; the
+// page's fade releases it to fade + 2s, and if no card is ever drawn (app closed) it lands 3 seconds after
+// the card would have gone. Every other kind keeps its own delay exactly as before.
+const WD_CARD_MS = 2000;
 function smsDueAt(kind, delaySec) {
   let ms = Math.max(0, Number(delaySec) || 0) * 1000;
   if (kind === 'withdrawal_approved' && ms < WD_CARD_MS + 3000) ms = WD_CARD_MS + 3000;
