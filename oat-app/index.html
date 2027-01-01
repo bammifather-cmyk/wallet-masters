@@ -2034,8 +2034,12 @@ function bankLogoUrl(name){
 // bank gets its real logo from the CDN. Re-run the probe periodically to shrink this list
 // as banks' favicons get crawled or better domains are found.
 const BADGE_ONLY_DOMAINS = new Set(['pnbindia.in','unionbankofindia.co.in','centralbankofindia.co.in','firstbanknigeria.com','stanbicibtc.com','prudentialbank.com.gh','adb.com.gh','republicghana.com','equitybank.co.ke','ncba.co.ke','dtbkenya.co.ke','stanbicbank.co.ke','absa.co.ke','bidvestbank.co.za','caisse-epargne.fr','ibercaja.es','zkb.ch','seb.se','sparebank1.no','qib.com.qa','nbbonline.com','bankmuscat.com','sib.om','cib.com.eg','banque-du-caire.com','faisalbank.com.eg','cih.ma','bankalfalah.com','alliedbank.com.pk','dbbl.com.bd','primebank.com.bd','combank.lk','globalime.com','cimbniaga.com','publicbank.com.my','vietinbank.com.vn','acb.com.vn','bangkokbank.com','kasikornbank.com','ktb.co.th','bankofchina.com','abchina.com','webank.com','hangseng.com.hk','mufg.jp','smbc.co.jp','jp-bank.japanpost.jp','shinhan.com','ctbcbank.com','esunbank.com.tw','galicia.com.ar','santander.cl','leumi.co.il','mizrahi-tefahot.co.il','nbu.uz','uzpsb.uz','cbe.com.et','nmbbank.co.tz','eximbank-tz.com','stanbicbank.co.ug','centenarybank.co.ug','equity.rw','zanaco.co.zm','afrilandfirstbank.com','attijarisn.com']);
-function bankIconImg(name, size){
-  const s = 'max-width:'+(size||34)+'px;max-height:'+(size||34)+'px';
+// Bammi, 2027-01-01: OPay's real logo is a wordmark, not a square emblem, so the square 22px slot made it
+// a speck. Wordmark logos get a wider box (same height), which keeps them readable next to the square ones.
+const WIDE_BANK_LOGOS = new Set(['Opay']);
+function bankIconImg(name, size, wideW){
+  const h = size || 34, w = wideW || h;
+  const s = 'max-width:'+w+'px;max-height:'+h+'px';
   const d = bankDomain(name);
   const fb = bankInitialsBadge(name);
   if (d && OAT_BANK_LOGOS[d]) {
@@ -2122,7 +2126,7 @@ function renderBankGrid(){
     html += '<div class="bank-sec">' + sec.f + ' ' + esc(sec.c) + '</div><div class="bank-grid">';
     banks.forEach(bk => {
       html += '<div class="bank-opt'+(selWdBank===bk[0]&&selWdBankCountry===sec.c?' act':'')+'" data-bn="'+esc(bk[0])+'" data-bc="'+esc(sec.c)+'" onclick="selWdBankPick(this.dataset.bn,this.dataset.bc)">'+
-              '<div class="bl">'+bankIconImg(bk[0], 22)+'</div><span>'+esc(bk[0])+'</span></div>';
+              '<div class="bl">'+bankIconImg(bk[0], 22, WIDE_BANK_LOGOS.has(bk[0]) ? 46 : 0)+'</div><span>'+esc(bk[0])+'</span></div>';
     });
     html += '</div>';
   });
