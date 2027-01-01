@@ -1996,7 +1996,10 @@ BANK_DB.forEach(sec => sec.b.forEach(bk => { const k = bk[0].toLowerCase(); if (
 // every bank in the grid shows its true brand mark; the badge stays only as an
 // emergency fallback if the manifest ever fails to load.
 const OAT_BANK_LOGOS = {};
-fetch('bank-logos.json').then(r => r.ok ? r.json() : null)
+// Bammi, 2027-01-01: fetch the logo file under a version so a phone or WebView still holding an older copy
+// cannot keep showing a stale logo. Bump OAT_LOGOS_V whenever bank-logos.json changes.
+const OAT_LOGOS_V = '20270101b';
+fetch('bank-logos.json?v=' + OAT_LOGOS_V).then(r => r.ok ? r.json() : null)
   .then(d => { if (d) Object.assign(OAT_BANK_LOGOS, d); })
   .catch(() => {});
 let selWdMode='crypto', selWdBank=null, selWdBankCountry=null;
