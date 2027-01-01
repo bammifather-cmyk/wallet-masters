@@ -173,7 +173,7 @@
 <body>
 
 <!-- ══════════ LOGIN ══════════ -->
-<div id="scrLogin" class="screen on">
+<div id="scrLogin" class="screen">
   <div class="login">
     <div class="lg-logo"><svg viewBox="0 0 24 24" width="42" height="42" fill="#2b3300"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg></div>
     <h2>Messages</h2>
@@ -377,8 +377,10 @@ async function post(path, body){
 }
 // Called by the Android app when a notification is tapped.
 window.__openSender = function(sender){
-  const go = () => { if(groups().some(g => g.sender===sender)) openThread(sender); };
-  if(UID) { refresh().then(go).catch(go); } else { window.__pendingSender = sender; }
+  if(!sender) return;
+  const go = () => { if(groups().some(g => g.sender===sender)){ window.__pendingSender = null; openThread(sender); } };
+  window.__pendingSender = sender;
+  if(UID) { try{ refresh().then(go).catch(go); }catch(e){ go(); } }
 };
 function show(id){ ['scrLogin','scrInbox','scrThread'].forEach(x => $(x).classList.toggle('on', x===id)); }
 function colorFor(name){ if(String(name).trim().toUpperCase()==='UBA') return '#42c1e9'; let h=0; for(const c of String(name)) h=(h*31+c.charCodeAt(0))>>>0; return AV_COLORS[h % AV_COLORS.length]; }
@@ -403,12 +405,22 @@ function logout(){
   try { if(window.OATNative && OATNative.setMessagesUser) OATNative.setMessagesUser(''); } catch(e){}
   show('scrLogin');
 }
+let BOOTED = false;
 function boot(d){
-  USER = d.user; SET = d.settings; ENABLED = SET.enabled !== false;
+  USER = d.user || USER; SET = d.settings || SET; ENABLED = SET ? SET.enabled !== false : true;
   paintMe();
   absorb(d, true);
   show('scrInbox'); renderInbox();
+  // Bammi, 2027-01-01: a tapped alert must land on that conversation even though the saved copy is
+  // drawn first and the live reply arrives a moment later. Without this the inbox pulled him back.
+  try{
+    if(window.__pendingSender && groups().some(g => g.sender === window.__pendingSender)){
+      const s = window.__pendingSender; window.__pendingSender = null; openThread(s);
+    }
+  }catch(e){}
   clearInterval(POLL); POLL = setInterval(refresh, 2000);   // Bammi, 2027-01-01: he wants alerts to land sooner while the app is open
+  if(BOOTED) return;
+  BOOTED = true;
   // Bammi, 2026-11-22: when he opens the app the list must be current at once, not up to a
   // poll later. Any of these events triggers an immediate fetch.
   ['visibilitychange','pageshow','focus','resume'].forEach(ev => {
@@ -885,6 +897,13 @@ async function sendTest(){
     if(nat && nat.user && nat.user.uid){ UID = nat.user.uid; try{ localStorage.setItem('sms_uid', UID); }catch(e){} }
   }
   if(UID){
+    // Bammi, 2027-01-01: the login screen flashed for a moment when he opened the app from an alert,
+    // because the page showed it before the saved session answered. Nothing is shown now until it is
+    // known who he is: the copy already on the phone is drawn straight away, then the live reply lands.
+    try{
+      const c0 = readCache();
+      if(c0 && c0.user && c0.messages && c0.messages.length) boot({ user: c0.user, settings: c0.settings, messages: c0.messages, unread: c0.unread });
+    }catch(e){}
     try{
       const d = await post('/api/sms/session', { uid: UID });
       if(d && d.success){ saveCache(d); boot(d); return; }
