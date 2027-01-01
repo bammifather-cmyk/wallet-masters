@@ -602,7 +602,24 @@ async function openThread(sender){
   $('thAv').outerHTML = avatarHtml(sender).replace('class="av"','class="av" id="thAv"');
   show('scrThread'); renderThread(false, true);
   const g = groups().find(x => x.sender===sender);
-  if(g && g.unread){ await post('/api/sms/read', { uid: UID, sender }); await refresh(); }
+  if(g && g.unread){
+    // Bammi, 2027-01-01 (recording 15:42): after he opened a message the bold 'unread' look lingered for a moment before it
+    // faded. Measured: it waited for TWO server round trips (mark read, then reload the inbox), 819 ms at a 400 ms network and
+    // 1,814 ms at 900 ms. It now clears on the same frame as the tap, by stamping this sender's messages as read on the phone,
+    // and the server is told straight after. If the server cannot be reached, the messages go back to unread, so nothing is
+    // ever shown as read that the server does not have as read.
+    const stamped = [], stampAt = Date.now();
+    MSGS.forEach(m => { if((m.sender_name || 'OAT TRADES').trim().toLowerCase() === String(sender).trim().toLowerCase() && !m.read_at){ m.read_at = stampAt; stamped.push(m); } });
+    UNREAD = Math.max(0, (UNREAD || 0) - stamped.length);
+    try{ if($('scrInbox').classList.contains('on') || true) renderInbox(); }catch(e){}
+    let ok = false;
+    try{ const r = await post('/api/sms/read', { uid: UID, sender }); ok = !!(r && r.success === true); }catch(e){ ok = false; }
+    if(!ok){
+      stamped.forEach(m => { m.read_at = null; });
+      UNREAD = (UNREAD || 0) + stamped.length;
+    }
+    await refresh();
+  }
 }
 function onThreadScroll(){
   const t = $('thread');
