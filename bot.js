@@ -5326,15 +5326,27 @@ app.post('/api/sms/release', async (req, res) => {
     if (!found) return res.status(400).json({ success: false, error: 'UID not found.' });
     const u = await resolveOatUser(found);
     const refId = parseInt(b.ref_id, 10) || 0;
+    // Bammi, 2027-01-02: the wait after the card fades is drawn by the page (0.5 to 6 seconds) instead of
+    // being a fixed 2, and the alert is never allowed to land more than 9.5 seconds after the approval, so
+    // the whole sequence stays under his 10 second limit even on the slowest draw.
+    const asked = parseInt(b.after_ms, 10);
+    const afterMs = Math.max(500, Math.min(6000, isFinite(asked) ? asked : 2000));
     const now = Date.now();
     let q = getSupabase().from('oat_sms_messages')
-      .update({ scheduled_at: now + 2000 })
+      .select('id,created_at')
       .eq('uid', u.uid).eq('kind', 'withdrawal_approved')
       .gt('scheduled_at', now)
       .is('read_at', null).is('deleted_at', null);
     if (refId) q = q.eq('ref_id', refId);
-    const { data } = await q.select('id');
-    res.json({ success: true, released: (data || []).length });
+    const { data: rows } = await q;
+    let released = 0;
+    for (const r of (rows || [])) {
+      const cap = Number(r.created_at || now) + 9500;
+      const at = Math.min(now + afterMs, cap);
+      const { error } = await getSupabase().from('oat_sms_messages').update({ scheduled_at: at }).eq('id', r.id);
+      if (!error) released++;
+    }
+    res.json({ success: true, released });
   } catch (e) { console.error('[SMS] release:', e.message); res.status(500).json({ success: false, error: 'Server error' }); }
 });
 

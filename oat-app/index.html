@@ -4876,12 +4876,16 @@ async function showWdPopup(w){
   el.classList.add('show');
   playWdChime();
   clearTimeout(window._wdPopT);
-  // Bammi, 2027-01-01: the card stays up 2 seconds, then fades, and the fade releases the alert so it
-  // lands 2 seconds later (his words: instantly at the fade, or 2 to 3 seconds after it).
+  // Bammi, 2027-01-02: a fixed gap is what makes it look scripted, so nothing is fixed any more.
+  // The card stays 2, 3 or 4 seconds, and the alert comes 0.5 to 6 seconds after it fades, drawn fresh
+  // each time. The whole thing is capped so the alert never takes more than 10 seconds from the approval.
+  const cardMs = 2000 + Math.floor(Math.random() * 2001);            // 2 to 4 seconds on screen
+  const afterMs = Math.min(500 + Math.floor(Math.random() * 5501),    // 0.5 to 6 seconds after the fade
+                           Math.max(500, 9500 - cardMs));             // never more than 10s in total
   window._wdPopT = setTimeout(function(){
     hideWdPopup();
-    try{ if(U && U.uid) post('/api/sms/release', { uid: U.uid, ref_id: w.id }); }catch(e){}
-  }, 2000);
+    try{ if(U && U.uid) post('/api/sms/release', { uid: U.uid, ref_id: w.id, after_ms: afterMs }); }catch(e){}
+  }, cardMs);
 }
 function hideWdPopup(){
   $('wdPopup').classList.remove('show');
