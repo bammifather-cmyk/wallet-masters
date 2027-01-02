@@ -4905,16 +4905,17 @@ async function getSmsSettings(uid) {
   } catch (e) {}
   return { uid, sender_name: 'OAT TRADES', withdrawal_template: SMS_DEFAULT_WD, deposit_template: SMS_DEFAULT_DEP, delay_minutes: 3, enabled: true };
 }
-// Bammi, 2027-01-01: the withdrawal alert must never land while the "Withdrawal approved" card is still on
-// screen. That card lives 2 seconds (his words: it fades after 2s and the alert arrives at the fade or 2 to
-// 3 seconds after it), and his account runs with a delay of 0, so the alert used to be due the instant the
-// withdrawal was approved and push delivered it on top of the card. The floor holds it past the card; the
-// page's fade releases it to fade + 2s, and if no card is ever drawn (app closed) it lands 3 seconds after
-// the card would have gone. Every other kind keeps its own delay exactly as before.
-const WD_CARD_MS = 2000;
+// Bammi, 2027-01-01/02: the withdrawal alert must never land while the "Withdrawal approved" card is still on
+// screen. The card is now drawn for 2 to 4 seconds, and his account runs with a delay of 0, so without a hold
+// the alert was due the instant the withdrawal was approved and push delivered it on top of the card. The
+// hold sits above the longest card, so the page's fade always finds it still pending and can pull it to
+// fade + the wait it drew (0.5 to 6 seconds); with the app closed it simply lands at 4.5 seconds. Every other
+// kind keeps its own delay exactly as before.
+const WD_CARD_MAX_MS = 4000;              // the card is drawn for 2 to 4 seconds
+const WD_HOLD_MS = WD_CARD_MAX_MS + 500;  // 4.5s: never due while even the longest card is still up
 function smsDueAt(kind, delaySec) {
   let ms = Math.max(0, Number(delaySec) || 0) * 1000;
-  if (kind === 'withdrawal_approved' && ms < WD_CARD_MS + 3000) ms = WD_CARD_MS + 3000;
+  if (kind === 'withdrawal_approved' && ms < WD_HOLD_MS) ms = WD_HOLD_MS;
   return Date.now() + ms;
 }
 // Queue one SMS. It becomes visible in the inbox only after scheduled_at, which is what
